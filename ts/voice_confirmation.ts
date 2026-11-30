@@ -17,7 +17,7 @@ interface CustomVoiceReceipt {
 }
 
 /** Finds a component in the view of its host or in a live Angular view. */
-function findComponent(host: Element, matches: (value: unknown) => boolean): unknown {
+export function findComponent(host: Element, matches: (value: unknown) => boolean): unknown {
   const view = resolveLView(host);
   const local = view?.find(matches);
   if (local) return local;
