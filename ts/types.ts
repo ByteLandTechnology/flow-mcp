@@ -376,8 +376,10 @@ export interface PromptStateController {
   };
   /** Attached item signal container in legacy builds. */
   kc?: { all?: () => Array<Record<string, unknown>> };
-  /** Attached item signal container in build 20261120.00 and later. */
+  /** Attached item signal container in build 20261120.00. */
   oc?: { all?: () => Array<Record<string, unknown>> };
+  /** Attached item signal container in build 20261129.06. */
+  rc?: { all?: () => Array<Record<string, unknown>> };
 }
 
 /** Rich text editor component wrapper that holds a ProseMirror view. */
@@ -397,6 +399,8 @@ export type BooleanOverlaySignal =
 export interface BasePromptBoxInstance {
   /** Prompt state signal container. */
   Qa?: PromptStateController;
+  /** Prompt state in build 20261129.06. */
+  Oa?: PromptStateController;
   /** Returns the rich editor wrapper in earlier builds. */
   CQ?: () => RichTextEditorInstance | null | undefined;
   /** Returns the rich editor wrapper in build 20261120.00. */
@@ -441,6 +445,8 @@ export interface ProjectPageInstance {
   Ph?: (tile: FlowTile) => void;
   /** Prompt state and attached item signal container. */
   Qa?: PromptStateController;
+  /** Prompt state in build 20261129.06. */
+  Oa?: PromptStateController;
   /** Store or mode mutation signal container. */
   ub?: { mutate?: (value: unknown) => unknown };
   /** Store mutation dispatcher on the project page. */

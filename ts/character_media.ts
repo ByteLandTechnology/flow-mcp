@@ -4,44 +4,48 @@
 // Attach project assets, upload references, and generate character looks.
 
 import {
-  pickerAssetMatches,
-  pickerElementMatches,
-  readOwn,
-  resolveLView,
-  withLViewMapCapture,
-  type PickerMatchTarget,
+  pickerAssetMatches, pickerElementMatches, readOwn, resolveLView,
+  withLViewMapCapture, type PickerMatchTarget,
 } from "./angular";
+import { clearPreviewSlot } from "./character_extra";
 import {
-  clickButtonByRegex,
-  delay,
-  dismissOverlay,
-  elText,
-  findSnackbarMatch,
-  fifeBase,
-  hoverProbe,
-  isVisibleEnabled,
-  legacyMedia,
-  pickTileUrl,
-  setNativeValue,
+  clickButtonByRegex, delay, dismissOverlay, elText, findSnackbarMatch,
+  fifeBase, hoverProbe, isVisibleEnabled, legacyMedia, pickTileUrl, setNativeValue,
 } from "./dom";
-import {
-  characterPreviewFormat,
-  frontendBuild,
-  readBuildLabel,
-} from "./frontend_builds";
+import { characterPreviewFormat, frontendBuild, readBuildLabel } from "./frontend_builds";
 import { writePromptBox } from "./prompt_writer";
 import { runtimeState } from "./state";
-import type {
-  CharacterMediaOpRequest,
-  FlowMediaPayload,
-  NgLView,
-} from "./types";
+import type { CharacterMediaOpRequest, FlowMediaPayload, NgLView } from "./types";
 
 /** Image slot in the character editor. */
 type CharacterSlot = "portrait" | "body";
 
 /** Maximum wait for the editor to select and load an upload slot. */
 const UPLOAD_SLOT_TIMEOUT_MS = 30_000;
+
+/** Selector for editor controls that are outside the character preview slot action area. */
+const NON_SLOT_CONTROL_SELECTOR =
+  "flow-slot-chip-button, flow-character-form, flow-edit-character-footer, flow-character-prompt-box";
+
+/** Finds a visible enabled button inside the character preview panel matching `re`. */
+function findPreviewSlotActionButton(re: RegExp): HTMLElement | null {
+  for (const root of document.querySelectorAll("flow-character-preview-panel, flow-character-image-preview")) {
+    const hit = Array.from(root.querySelectorAll('button, flow-button, [role="button"]')).find(
+      (el): el is HTMLElement => {
+        if (el.closest(NON_SLOT_CONTROL_SELECTOR) || !isVisibleEnabled(el)) return false;
+        const aria = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
+        const raw = elText(el);
+        const tail = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).pop() || "";
+        return re.test(aria) || re.test(raw) || re.test(tail);
+      },
+    );
+    if (hit) {
+      const inner = hit.tagName === "FLOW-BUTTON" ? hit.querySelector("button") : null;
+      return inner instanceof HTMLElement ? inner : hit;
+    }
+  }
+  return null;
+}
 
 /** Character preview panel used to open the native picker and read slot state. */
 interface CharacterPreview {
@@ -114,7 +118,7 @@ function getCharacterPreviewInstance(): CharacterPreview | null {
           !(slot instanceof Node) &&
           !Array.isArray(slot) &&
           !(slot instanceof Map) &&
-          !(lc && typeof lc === "object" && readOwn(lc, "Va")) &&
+          !(lc && typeof lc === "object" && readOwn(lc, format.destroyed)) &&
           typeof readOwn(slot, format.upload) === "function" &&
           typeof readOwn(slot, format.marker) === "function"
         ) {
@@ -154,10 +158,17 @@ function readPreviewSlotState(slot: CharacterSlot): PreviewSlotState {
       .querySelector("flow-character-image-preview img.preview-image[src]")
       ?.getAttribute("src") || ""
   ).trim();
+  const soupyBusy = Array.from(
+    document.querySelectorAll("flow-character-preview-panel flow-soupy-overlay, flow-character-image-preview flow-soupy-overlay"),
+  ).some((ov) => {
+    const st = getComputedStyle(ov);
+    return st.display !== "none" && st.visibility !== "hidden" && ov.getClientRects().length > 0;
+  });
   const isAreaBusy =
+    soupyBusy ||
     Boolean(
       document.querySelector(
-        'flow-character-image-preview .image-area[aria-busy="true"]',
+        'flow-character-preview-panel [aria-busy="true"], flow-character-image-preview [aria-busy="true"]',
       ),
     ) || Boolean(previewComp?.busy());
   return { previewComp, slotMedia, slotMediaId, compSrc, imgSrc, isAreaBusy };
@@ -262,43 +273,8 @@ export async function characterMediaOp(
       return { ok: false, error: `character_${wantSlot}_slot_unavailable` };
     }
 
-    const findPreviewUploadButton = (): HTMLElement | null => {
-      for (const root of document.querySelectorAll(
-        "flow-character-image-preview, flow-character-preview-panel",
-      )) {
-        const hit = Array.from(
-          root.querySelectorAll('button, flow-button, [role="button"]'),
-        ).find((el): el is HTMLElement => {
-          if (
-            el.closest(
-              "flow-slot-chip-button, flow-character-form, flow-edit-character-footer, flow-character-prompt-box",
-            ) ||
-            !isVisibleEnabled(el)
-          ) {
-            return false;
-          }
-          const aria = (
-            el.getAttribute("aria-label") ||
-            el.getAttribute("title") ||
-            ""
-          ).trim();
-          const raw = elText(el);
-          const tail =
-            raw
-              .split(/\r?\n/)
-              .map((s) => s.trim())
-              .filter(Boolean)
-              .pop() || "";
-          return (
-            /^upload$|\bupload\b/i.test(aria) ||
-            /^upload$|\bupload\b/i.test(raw) ||
-            /^upload$|\bupload\b/i.test(tail)
-          );
-        });
-        if (hit) return hit;
-      }
-      return null;
-    };
+    const findPreviewUploadButton = (): HTMLElement | null =>
+      findPreviewSlotActionButton(/^upload$|\bupload\b/i);
 
     let state = readPreviewSlotState(wantSlot);
     if (!state.previewComp) {
@@ -500,6 +476,8 @@ export async function characterMediaOp(
           };
         }
       }
+      for (let w = 0; w < 30 && readPreviewSlotState("portrait").isAreaBusy; w++) await delay(100);
+      previewCompBefore = getCharacterPreviewInstance() ?? previewCompBefore;
       const hasSlotMedia = (slot: CharacterSlot): boolean => {
         if (previewCompBefore) {
           const media = previewCompBefore.media(slot);
@@ -509,35 +487,38 @@ export async function characterMediaOp(
       };
       const portraitOccupied = hasSlotMedia("portrait");
       const bodyOccupied = hasSlotMedia("body");
+      const bodyBtn = findPreviewSlotButton("body");
+      const canUseBody = isVisibleEnabled(bodyBtn);
       let wantBodySlot = false;
-      if (portraitOccupied && !bodyOccupied) {
-        const bodyBtn = findPreviewSlotButton("body");
-        if (isVisibleEnabled(bodyBtn)) {
-          wantBodySlot = true;
-          if (!bodyBtn.classList.contains("chip-button-active")) {
-            await captureLViewAndClick(() => bodyBtn.click());
-            await delay(250);
-          }
+      if (portraitOccupied && !bodyOccupied && canUseBody) {
+        wantBodySlot = true;
+        if (!bodyBtn.classList.contains("chip-button-active")) {
+          await captureLViewAndClick(() => bodyBtn.click());
+          await delay(250);
         }
+      } else if (portraitOccupied && (bodyOccupied || !canUseBody)) {
+        const clearSlot: CharacterSlot =
+          canUseBody && (idx > 0 || req.asset_ids.length === 1) ? "body" : "portrait";
+        wantBodySlot = clearSlot === "body";
+        const cleared = await clearPreviewSlot(clearSlot);
+        if (cleared.ok !== true || (cleared.deleted !== true && cleared.empty !== true)) {
+          return { ok: false, error: "character_slot_occupied", id: charId, applied, completed_assets: completedAssets };
+        }
+        previewCompBefore = getCharacterPreviewInstance();
+      } else if (!isPreviewSlotSelected("portrait")) {
+        await selectPreviewSlot("portrait", performance.now() + 5_000);
       }
       previewCompBefore ??= getCharacterPreviewInstance();
-      const prevSlotMedia = wantBodySlot
-        ? previewCompBefore?.media("body")
-        : previewCompBefore?.media("portrait");
+      const prevSlotMedia = wantBodySlot ? previewCompBefore?.media("body") : previewCompBefore?.media("portrait");
       const prevSlotMediaId = String(prevSlotMedia?.id || "").trim();
       const prevPreviewSrc = String(
-        document
-          .querySelector("flow-character-image-preview img.preview-image[src]")
-          ?.getAttribute("src") ||
-          previewCompBefore?.source() ||
-          "",
+        document.querySelector("flow-character-image-preview img.preview-image[src]")?.getAttribute("src") ||
+          previewCompBefore?.source() || "",
       ).trim();
 
       dismissAllSnackbars();
 
-      const imageFrame = document.querySelector(
-        "flow-character-image-preview .image-frame",
-      );
+      const imageFrame = document.querySelector("flow-character-image-preview .image-frame");
       if (imageFrame) {
         const fr = imageFrame.getBoundingClientRect();
         imageFrame.dispatchEvent(
@@ -552,45 +533,44 @@ export async function characterMediaOp(
 
       let clickedFromProject = false;
       await captureLViewAndClick(() => {
-        clickedFromProject = clickButtonByRegex(
-          /\badd from project\b/i,
-          document,
-        );
+        const btn = findPreviewSlotActionButton(/\badd from project\b/i);
+        if (btn) {
+          btn.click();
+          clickedFromProject = true;
+        }
       });
       if (!clickedFromProject) {
         let openedAdd = false;
         await captureLViewAndClick(() => {
-          openedAdd =
-            clickButtonByRegex(/\badd to character\b/i, document) ||
-            (() => {
-              const el = Array.from(
-                document.querySelectorAll("flow-add-menu button"),
-              ).find(
-                (btn): btn is HTMLElement =>
-                  !btn.closest("flow-character-form") && isVisibleEnabled(btn),
-              );
-              if (el) {
-                el.click();
-                return true;
-              }
-              return false;
-            })();
+          const btn =
+            findPreviewSlotActionButton(/\badd to character\b/i) ??
+            Array.from(
+              document.querySelectorAll(
+                "flow-character-preview-panel flow-add-menu button, flow-character-image-preview flow-add-menu button",
+              ),
+            ).find((el): el is HTMLElement => !el.closest(NON_SLOT_CONTROL_SELECTOR) && isVisibleEnabled(el)) ??
+            null;
+          if (btn) {
+            btn.click();
+            openedAdd = true;
+          }
         });
         if (!openedAdd) {
-          return {
-            ok: false,
-            error: "add_to_character_button_not_found",
-            id: charId,
-          };
+          const err = hasSlotMedia(wantBodySlot ? "body" : "portrait")
+            ? "character_slot_occupied"
+            : "add_to_character_button_not_found";
+          return { ok: false, error: err, id: charId, applied, completed_assets: completedAssets };
         }
         await delay(220);
-        if (!clickButtonByRegex(/\badd from project\b/i, document)) {
+        const directBtn = findPreviewSlotActionButton(/\badd from project\b/i);
+        const clickedMenu = directBtn
+          ? (directBtn.click(), true)
+          : Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="dialog"]'))
+              .filter((p) => !p.closest(NON_SLOT_CONTROL_SELECTOR))
+              .some((p) => clickButtonByRegex(/\badd from project\b/i, p));
+        if (!clickedMenu) {
           await dismissOverlay();
-          return {
-            ok: false,
-            error: "add_from_project_menu_not_found",
-            id: charId,
-          };
+          return { ok: false, error: "add_from_project_menu_not_found", id: charId, applied, completed_assets: completedAssets };
         }
       }
 
@@ -603,7 +583,7 @@ export async function characterMediaOp(
             ),
           ).find(
             (el) =>
-              !el.querySelector(".loading-container") &&
+              !el.querySelector(".loading-container, flow-voice-preview-pane") &&
               Boolean(
                 el.querySelector(
                   'flow-add-menu-asset-item, flow-grid-tile-container, [role="option"], img[src]',
