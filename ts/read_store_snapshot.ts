@@ -13,6 +13,7 @@ import {
   characterLookMedia,
   cleanMediaId,
   collectionIdOf,
+  createdIso,
   fifeEnv as getFifeEnv,
   isNonAssetTileType,
   isTrashedTile,
@@ -532,14 +533,7 @@ export function readStoreTiles(tileMap: Map<string, FlowTile>): {
                   : typeof t.Lf === "number"
                     ? t.Lf
                     : null,
-      created_at:
-        t.hc instanceof Date
-          ? t.hc.toISOString()
-          : t.hc
-            ? String(t.hc)
-            : t.createTime
-              ? String(t.createTime)
-              : null,
+      created_at: createdIso(t) ?? (t.createTime ? String(t.createTime) : null),
     };
     rawList.push(topEntry);
     byId.set(tid, topEntry);
@@ -650,29 +644,36 @@ export function readStoreTiles(tileMap: Map<string, FlowTile>): {
       const clipUrl = mNotReady ? null : rawClipUrl;
       const clipPrimaryReady =
         !mNotReady && Boolean(clipPrimaryMediaId || rawClipUrl);
-      const trimStartVal =
-        typeof clip?.Ji === "number" ? clip.Ji :
-        typeof mObj?.Jc === "number" ? mObj.Jc :
-        typeof mObj?.Ac === "number"
+      const trimFormat = snapshotFormat()?.trim;
+      const readClip = (key: string | undefined): number | null => {
+        const value = key ? (clip as Record<string, unknown> | undefined)?.[key] : undefined;
+        return typeof value === "number" ? value : null;
+      };
+      const readMedia = (key: string | undefined): number | null => {
+        const value = key ? (mObj as Record<string, unknown> | undefined)?.[key] : undefined;
+        return typeof value === "number" ? value : null;
+      };
+      const trimStartVal = trimFormat
+        ? readClip(trimFormat.clipStart) ?? readMedia(trimFormat.mediaStart)
+        : typeof mObj?.Ac === "number"
           ? mObj.Ac
           : typeof mObj?.Cg === "number"
             ? mObj.Cg
             : typeof clip?.Mh === "number"
               ? clip.Mh
               : null;
-      const trimEndVal =
-        typeof clip?.Ci === "number" ? clip.Ci :
-        typeof mObj?.Pc === "number" ? mObj.Pc :
-        typeof mObj?.Ic === "number"
+      const trimEndVal = trimFormat
+        ? readClip(trimFormat.clipEnd) ?? readMedia(trimFormat.mediaEnd)
+        : typeof mObj?.Ic === "number"
           ? mObj.Ic
           : typeof mObj?.Rf === "number"
             ? mObj.Rf
             : typeof clip?.Eh === "number"
               ? clip.Eh
               : null;
-      const durVal =
-        typeof clip?.nc === "number" ? clip.nc :
-        typeof clip?.rc === "number"
+      const durVal = trimFormat && readClip(trimFormat.clipDuration) !== null
+        ? readClip(trimFormat.clipDuration)
+        : typeof clip?.rc === "number"
           ? clip.rc
           : typeof mObj?.durationSeconds === "number"
             ? mObj.durationSeconds
@@ -686,16 +687,7 @@ export function readStoreTiles(tileMap: Map<string, FlowTile>): {
         : mObj?.inputs?.prompt
           ? String(mObj.inputs.prompt)
           : null;
-      const clipCreated =
-        mObj?.hc instanceof Date
-          ? mObj.hc.toISOString()
-          : mObj?.hc
-            ? String(mObj.hc)
-            : st.hc instanceof Date
-              ? st.hc.toISOString()
-              : st.hc
-                ? String(st.hc)
-                : null;
+      const clipCreated = createdIso(mObj) ?? createdIso(st);
       const sceneEntry: Omit<SnapshotAssetItem, "collection_name"> = {
         id: wfId,
         name: String((mObj as FlowTile | null)?.displayName || st.displayName || ""),

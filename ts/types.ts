@@ -185,7 +185,7 @@ export interface SceneClipItem {
 }
 
 /** Project tile model stored inside the Angular tile map. */
-export interface FlowTile extends Omit<FlowMediaPayload, "Cg"> {
+export interface FlowTile extends FlowMediaPayload {
   /** Tile workflow or entity identifier. */
   id?: string | number;
   /** Alias workflow identifier. */
@@ -256,16 +256,8 @@ export interface FlowTile extends Omit<FlowMediaPayload, "Cg"> {
   history?: FlowMediaPayload[];
   /** Scene clip array. */
   Oc?: SceneClipItem[];
-  /** Scene clip array in build 20261117.10. */
-  Tc?: SceneClipItem[];
-  /** Scene clip array in build 20261120.00. */
-  Uc?: SceneClipItem[];
   /** Scene clip workflow history lookup. */
   Yf?: Map<string, FlowMediaPayload[]> | Record<string, FlowMediaPayload[]>;
-  /** Scene clip workflow history lookup in build 20261117.10. */
-  tg?: Map<string, FlowMediaPayload[]> | Record<string, FlowMediaPayload[]>;
-  /** Scene clip workflow history lookup in build 20261120.00, or legacy trim start in seconds. */
-  Cg?: number | Map<string, FlowMediaPayload[]> | Record<string, FlowMediaPayload[]>;
   /** Tile width alias. */
   width?: number;
   /** Tile height alias. */
@@ -340,8 +332,10 @@ export interface PromptStateController {
   };
   /** Attached item signal container in legacy builds. */
   kc?: { all?: () => Array<Record<string, unknown>> };
-  /** Attached item signal container in build 20261120.00 and later. */
+  /** Attached item signal container in build 20261120.00. */
   oc?: { all?: () => Array<Record<string, unknown>> };
+  /** Attached item signal container in build 20261129.06. */
+  rc?: { all?: () => Array<Record<string, unknown>> };
 }
 
 /** Rich text editor component wrapper that holds a ProseMirror view. */
@@ -361,6 +355,8 @@ export type BooleanOverlaySignal =
 export interface BasePromptBoxInstance {
   /** Prompt state signal container. */
   Qa?: PromptStateController;
+  /** Prompt state in build 20261129.06. */
+  Oa?: PromptStateController;
   /** Returns the rich editor wrapper in earlier builds. */
   CQ?: () => RichTextEditorInstance | null | undefined;
   /** Returns the rich editor wrapper in build 20261120.00. */
@@ -405,6 +401,8 @@ export interface ProjectPageInstance {
   Ph?: (tile: FlowTile) => void;
   /** Prompt state and attached item signal container. */
   Qa?: PromptStateController;
+  /** Prompt state in build 20261129.06. */
+  Oa?: PromptStateController;
   /** Store or mode mutation signal container. */
   ub?: { mutate?: (value: unknown) => unknown };
   /** Store mutation dispatcher on the project page. */

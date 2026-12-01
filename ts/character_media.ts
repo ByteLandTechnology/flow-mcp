@@ -114,7 +114,7 @@ function getCharacterPreviewInstance(): CharacterPreview | null {
           !(slot instanceof Node) &&
           !Array.isArray(slot) &&
           !(slot instanceof Map) &&
-          !(lc && typeof lc === "object" && readOwn(lc, "Va")) &&
+          !(lc && typeof lc === "object" && readOwn(lc, format.destroyed)) &&
           typeof readOwn(slot, format.upload) === "function" &&
           typeof readOwn(slot, format.marker) === "function"
         ) {

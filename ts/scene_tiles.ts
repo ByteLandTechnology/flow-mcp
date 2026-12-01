@@ -27,32 +27,8 @@ function toHistoryArray(val: unknown): FlowMediaPayload[] {
 /** Returns the clip list and history of a scene in the active build. */
 export function sceneContents(tile: FlowTile) {
   const format = frontendBuild(readBuildLabel())?.projectStore.scene;
-  const ownValues = tile && typeof tile === "object" ? Object.values(tile) : [];
-  const clips =
-    [format && readOwn(tile, format.clips), tile.Uc, tile.Tc, tile.Oc].find(
-      Array.isArray,
-    ) ??
-    ownValues.find(
-      (v) =>
-        Array.isArray(v) &&
-        v.some(
-          (item) =>
-            Boolean(item) &&
-            typeof item === "object" &&
-            ("workflowId" in item || "primaryMediaId" in item),
-        ),
-    );
-  const history =
-    [format && readOwn(tile, format.history), tile.Cg, tile.tg, tile.Yf].find(
-      isHistoryLookup,
-    ) ??
-    ownValues.find(
-      (v): v is Map<string, unknown> =>
-        v instanceof Map &&
-        Array.from(v.values()).some(
-          (item) => Array.isArray(item) || Array.isArray(readOwn(item, "history")),
-        ),
-    );
+  const clips = [format && readOwn(tile, format.clips), tile.Oc].find(Array.isArray);
+  const history = [format && readOwn(tile, format.history), tile.Yf].find(isHistoryLookup);
   const entries: Iterable<[unknown, unknown]> =
     history instanceof Map
       ? history.entries()
@@ -60,7 +36,7 @@ export function sceneContents(tile: FlowTile) {
         ? Object.entries(history)
         : [];
   return {
-    clips: Array.isArray(clips) ? (clips as SceneClipItem[]) : [],
+    clips: clips ? (clips as SceneClipItem[]) : [],
     history: new Map(
       Array.from(entries, ([id, media]) => [String(id), toHistoryArray(media)]),
     ),

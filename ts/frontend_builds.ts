@@ -8,6 +8,20 @@ import type { AgentExport } from "./agent_protocol";
 import type { AgentWireFormat } from "./agent_wire";
 import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
+import {
+  NOVEMBER_29_BIO,
+  NOVEMBER_29_COLLECTION,
+  NOVEMBER_29_CREATE,
+  NOVEMBER_29_PREVIEW,
+  NOVEMBER_29_SNAPSHOT,
+  NOVEMBER_29_STORE,
+  NOVEMBER_29_TRASH,
+  NOVEMBER_29_VOICE,
+  NOVEMBER_29_VOICE_CONFIRMATION,
+} from "./frontend_nov29";
+import { NOVEMBER_29_AGENT } from "./frontend_nov29_agent";
+import { NOVEMBER_29_AGENT_SETTINGS } from "./frontend_nov29_settings";
+import { NOVEMBER_29_ATTACHMENTS, NOVEMBER_29_PAGE } from "./frontend_nov29_upload";
 
 /** Field names for the collection write requests of one build. */
 export interface CollectionWriteFormat {
@@ -163,6 +177,25 @@ export interface AgentSettingsFormat {
   exports: Readonly<Record<AgentSettingsExport, string>>;
   /** New names for project settings methods and catalogue fields. */
   wire?: AgentSettingsWireFormat;
+  /** Values that the build keeps inside its modules and does not export. */
+  local?: AgentSettingsLocalFormat;
+}
+
+/** Values that the runtime builds for a build with no export for them. */
+export interface AgentSettingsLocalFormat {
+  /** Query key of the model catalogue. */
+  modelKey: readonly unknown[];
+  /** Method on the model service that loads the catalogue. */
+  fetchModels: string;
+  /** Fields of the settings update method descriptor. */
+  updateMethod: {
+    /** Plain values by descriptor field. */
+    values: Readonly<Record<string, unknown>>;
+    /** Namespace exports by descriptor field. */
+    exports: Readonly<Record<string, string>>;
+    /** Namespace export with the marker symbol. */
+    marker: string;
+  };
 }
 
 /** Methods and fields used to read and encode one build's Agent settings. */
@@ -201,6 +234,8 @@ export interface AgentChatFormat {
   injector: string;
   /** Exported Agent composer controller. */
   composer: string;
+  /** Method on the composer that reports whether the page can send. Default `wb`. */
+  canSend?: string;
   /** Exported permission response service. */
   permissions: string;
   /** Exported question response service. */
@@ -262,6 +297,8 @@ export interface MediaUploadFields {
   dimensions: string;
   /** Completion callbacks in the upload request. */
   completion: string;
+  /** Project ID in the upload request. */
+  project: string;
 }
 
 /** Project page fields and exports for Agent attachments. */
@@ -570,7 +607,7 @@ const NOVEMBER_18_ATTACHMENTS: AgentAttachmentFormat = {
   fields: {
     character: "Nc", text: "Lc", references: "nc", accepted: "mA", errors: "ir",
     duration: "Tt", workflow: "hf", media: "wh", file: "yn", date: "kc",
-    dimensions: "Ac", completion: "sm",
+    dimensions: "Ac", completion: "sm", project: "ua",
   },
 };
 
@@ -589,7 +626,7 @@ const NOVEMBER_20_ATTACHMENTS: AgentAttachmentFormat = {
   fields: {
     character: "Oc", text: "Nc", references: "oc", accepted: "IA", errors: "Ir",
     duration: "pu", workflow: "lf", media: "Eh", file: "Nn", date: "lc",
-    dimensions: "Bc", completion: "Jm",
+    dimensions: "Bc", completion: "Jm", project: "ua",
   },
 };
 
@@ -609,6 +646,10 @@ export interface SnapshotMediaFormat {
   duration: string;
   /** Creation date property on a tile or media payload. */
   date: string;
+  /** Boolean property that is true on uploaded media that Flow finished. */
+  uploaded: string;
+  /** Namespace export with the source symbol of uploaded media. */
+  uploadSource: string;
 }
 
 /** Verified character tile and entity protobuf fields used during snapshot reads. */
@@ -655,8 +696,34 @@ export interface SnapshotCreditsFormat {
   balanceMethod: string;
 }
 
+/** Verified tile fields that every project tile carries. */
+export interface SnapshotTileFormat {
+  /** Soft-trash flag on a tile. */
+  trashed: string;
+  /** Parent collection ID on a tile. */
+  parentCollection: string;
+}
+
+/** Verified trim bounds on a video media payload and scene clip fields. */
+export interface SnapshotTrimFormat {
+  /** Trim start in seconds on a trimmed video media payload. */
+  mediaStart: string;
+  /** Trim end in seconds on a trimmed video media payload. */
+  mediaEnd: string;
+  /** Start of a scene clip in seconds. */
+  clipStart: string;
+  /** End of a scene clip in seconds. */
+  clipEnd: string;
+  /** Duration of a scene clip in seconds. */
+  clipDuration: string;
+}
+
 /** Verified snapshot field map for one frontend build. */
 export interface SnapshotFormat {
+  /** Tile-level flags and references. */
+  tile: SnapshotTileFormat;
+  /** Trim and scene clip time fields. */
+  trim: SnapshotTrimFormat;
   /** Media payload and URL properties. */
   media: SnapshotMediaFormat;
   /** Character look, preview, and entity properties. */
@@ -669,6 +736,8 @@ export interface SnapshotFormat {
 
 /** Snapshot format of build 20261120.00. */
 const NOVEMBER_20_SNAPSHOT: SnapshotFormat = {
+  tile: { trashed: "Cb", parentCollection: "Dc" },
+  trim: { mediaStart: "Jc", mediaEnd: "Pc", clipStart: "Ji", clipEnd: "Ci", clipDuration: "nc" },
   media: {
     container: "Kb",
     url: "kc",
@@ -677,6 +746,8 @@ const NOVEMBER_20_SNAPSHOT: SnapshotFormat = {
     dimensions: "Bc",
     duration: "Cf",
     date: "lc",
+    uploaded: "vp",
+    uploadSource: "QE",
   },
   character: {
     entity: "Rc",
@@ -721,7 +792,7 @@ interface FrontendBuildFields {
 }
 
 /** A verified build with full or pre-Agent operation coverage. */
-type FrontendBuild = FrontendBuildFields & (
+export type FrontendBuild = FrontendBuildFields & (
   | { legacy?: false; operations: FrontendFormats }
   | { legacy: true; operations: Pick<FrontendFormats, "collection_write" | "asset_trash_store" | "character_bio"> & Partial<FrontendFormats> }
 );
@@ -730,6 +801,8 @@ type FrontendBuild = FrontendBuildFields & (
 export interface CharacterPreviewFormat {
   /** Lifecycle controller on the panel. */
   lifecycle: string;
+  /** Destroyed flag on the lifecycle controller. */
+  destroyed: string;
   /** Method that opens the native file picker for the active slot. */
   upload: string;
   /** Method that identifies the preview panel. */
@@ -764,8 +837,8 @@ export interface CharacterVoiceFormat {
   selectedRecord: string;
   /** Output emitter that commits a voice change. */
   changeEmitter: string;
-  /** Signal that reports whether the form is busy. */
-  busy: string;
+  /** Signal that reports whether the form is busy, when the build has one. */
+  busy?: string;
   /** True when the build keeps the form voice map empty while idle. */
   emptyMap: boolean;
 }
@@ -812,7 +885,7 @@ export interface VoiceConfirmationFormat {
 
 /** Character preview format of earlier builds. */
 const LEGACY_CHARACTER_PREVIEW: CharacterPreviewFormat = {
-  lifecycle: "Ca", upload: "JR", marker: "Si", portrait: "ka", body: "ma",
+  lifecycle: "Ca", destroyed: "Va", upload: "JR", marker: "Si", portrait: "ka", body: "ma",
   source: "psa", busy: "zy", footerBusy: "Th", pickerAssets: "Hi", pickerSelect: "Sla",
 };
 
@@ -875,7 +948,7 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
       previewSaved: "MK", pickerSelection: "Qn",
     },
     characterPreview: {
-      lifecycle: "Ba", upload: "NV", marker: "hh", portrait: "ka", body: "ma",
+      lifecycle: "Ba", destroyed: "Va", upload: "NV", marker: "hh", portrait: "ka", body: "ma",
       source: "Gza", busy: "mB", footerBusy: "Zh", pickerAssets: "xZ", pickerSelect: "Qda",
     },
     characterVoice: {
@@ -900,6 +973,24 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
       agent_attachments: NOVEMBER_20_ATTACHMENTS,
       project_upload: { page: NOVEMBER_20_AGENT, media: NOVEMBER_20_ATTACHMENTS },
       agent_settings: NOVEMBER_20_AGENT_SETTINGS,
+    },
+  }],
+  ["boq_labs-ai-sandbox-frontend_20261129.06_p0", {
+    projectStore: NOVEMBER_29_STORE,
+    snapshot: NOVEMBER_29_SNAPSHOT,
+    voiceConfirmation: NOVEMBER_29_VOICE_CONFIRMATION,
+    characterPreview: NOVEMBER_29_PREVIEW,
+    characterVoice: NOVEMBER_29_VOICE,
+    characterCreate: NOVEMBER_29_CREATE,
+    projectTitle: { saveEmitter: "cYa", stateSignal: "state" },
+    operations: {
+      collection_write: NOVEMBER_29_COLLECTION,
+      asset_trash_store: NOVEMBER_29_TRASH,
+      character_bio: NOVEMBER_29_BIO,
+      agent_chat: NOVEMBER_29_AGENT,
+      agent_attachments: NOVEMBER_29_ATTACHMENTS,
+      project_upload: { page: NOVEMBER_29_PAGE, media: NOVEMBER_29_ATTACHMENTS },
+      agent_settings: NOVEMBER_29_AGENT_SETTINGS,
     },
   }],
 ]);
@@ -948,9 +1039,6 @@ export function withMutationAliases(payload: Record<string, unknown>): Record<st
   if (format && payload.type === "add_workflows_to_scene") {
     return { ...payload, [format.sceneId]: payload.Lc, [format.sceneWorkflows]: payload.rg };
   }
-  if (format && payload.type === "create_entity") {
-    return { ...payload, pM: payload.pM ?? 1 };
-  }
   return payload;
 }
 
@@ -972,6 +1060,12 @@ export function characterCreateFormat(): CharacterCreateFormat {
 /** Returns the editable project title mapping for the active build. */
 export function projectTitleFormat(): ProjectTitleFormat {
   return frontendBuild(readBuildLabel())?.projectTitle ?? LEGACY_PROJECT_TITLE;
+}
+
+/** Returns the uploaded-media flag and source symbol names of the active build. */
+export function uploadMediaFields(): { uploaded: string; uploadSource: string } {
+  const media = snapshotFormat()?.media;
+  return { uploaded: media?.uploaded ?? "vp", uploadSource: media?.uploadSource ?? "QE" };
 }
 
 /** Returns the verified snapshot field descriptors for the active build. */
