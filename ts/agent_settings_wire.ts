@@ -5,7 +5,7 @@
 
 import { readOwn } from "./angular";
 import type { AgentSettingsExports, ModelCatalogue, NativeSettings } from "./agent_settings_protocol";
-import type { AgentSettingsWireFormat } from "./frontend_builds";
+import type { AgentSettingsFormat, AgentSettingsWireFormat } from "./frontend_builds";
 
 /** Methods that return a nested settings message. */
 const MESSAGE_METHODS = new Set(["PH", "QH", "rR", "sR", "clone"]);
@@ -97,4 +97,29 @@ export function settingsRequest(flow: AgentSettingsExports, message: object, wir
   const encode = readOwn(descriptor, wire?.encode ?? "Db");
   if (typeof encode !== "function") throw new Error("Project settings request is unavailable");
   return encode.call(descriptor, message) as object;
+}
+
+/** Reads the settings exports from the namespace and builds the values that the build does not export. */
+export function resolveSettingsExports(format: AgentSettingsFormat, namespace: unknown): AgentSettingsExports {
+  const exports: Record<string, unknown> = Object.fromEntries(
+    Object.entries(format.exports).map(([key, name]) => [key, readOwn(namespace, name)]),
+  );
+  const local = format.local;
+  if (local) {
+    const descriptor: Record<string | symbol, unknown> = { ...local.updateMethod.values };
+    for (const [field, name] of Object.entries(local.updateMethod.exports)) {
+      descriptor[field] = readOwn(namespace, name);
+    }
+    const marker = readOwn(namespace, local.updateMethod.marker);
+    if (typeof marker === "symbol") descriptor[marker] = true;
+    const models = readOwn(namespace, format.exports.modelService);
+    const prototype: unknown = typeof models === "function" ? models.prototype : undefined;
+    const load = readOwn(prototype, local.fetchModels);
+    exports.modelKey = [...local.modelKey];
+    exports.updateMethod = typeof marker === "symbol" ? descriptor : undefined;
+    exports.fetchModels = typeof load === "function"
+      ? (service: object) => (load as () => Promise<unknown>).call(service)
+      : undefined;
+  }
+  return exports as unknown as AgentSettingsExports;
 }
