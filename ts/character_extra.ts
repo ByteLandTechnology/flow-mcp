@@ -92,8 +92,7 @@ function parseVoiceMeta(raw: unknown, mapKey?: unknown): VoiceMeta | null {
   if (!name && !rawId) return null;
   const description = readStr(raw, "description") || null;
   const custom =
-    Boolean(mediaId || workflowId) || readOwn(raw, "isCustom") === true ||
-    readOwn(raw, "custom") === true || UUID_VOICE_RE.test(bareId);
+    readOwn(raw, "isCustom") === true || readOwn(raw, "custom") === true || UUID_VOICE_RE.test(bareId);
   const id = custom
     ? bareId || (mediaId ?? workflowId ?? name).replace(/^voices\//i, "")
     : /^voices\//i.test(rawId) ? rawId : `voices/${bareId || name}`;
@@ -754,7 +753,7 @@ async function auditionVoice(req: CharacterExtraOpRequest): Promise<Record<strin
   try {
     result = src ? await audioResult(src, fallbacks) : { ok: false, error: "voice_audition_audio_not_found" };
   } catch (e) {
-    result = { ok: false, error: `voice_audition_fetch_failed:${String(e)}` };
+    result = { ok: false, error: `voice_audition_fetch_failed:${String(e)}`, url: src };
   }
   await dismissOverlay();
   return { ...result, voice: row.name };
