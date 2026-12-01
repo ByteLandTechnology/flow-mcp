@@ -4,7 +4,7 @@
 // Check the build and runtime requirements of internal Flow operations.
 
 import { readOwn } from "./angular";
-import { AGENT_ATTACHMENT_EXPORTS, AGENT_EXPORTS, AGENT_SETTINGS_EXPORTS, FRONTEND_OPERATIONS, frontendBuild, MEDIA_UPLOAD_EXPORTS, readBuildLabel, withMutationAliases } from "./frontend_builds";
+import { AGENT_ATTACHMENT_EXPORTS, AGENT_EXPORTS, AGENT_SETTINGS_EXPORTS, FRONTEND_OPERATIONS, frontendBuild, MEDIA_UPLOAD_EXPORTS, readBuildLabel, uploadMediaFields, withMutationAliases } from "./frontend_builds";
 export { withMutationAliases };
 import type {
   AgentAttachmentFormat,
@@ -16,6 +16,7 @@ import type {
   FrontendFormats,
   ProjectUploadFormat,
 } from "./frontend_builds";
+import { resolveSettingsExports } from "./agent_settings_wire";
 import { findProjectPage } from "./project_upload";
 import { projectMetadataChecks } from "./project_metadata";
 import { projectWriteChecks } from "./project_store";
@@ -146,8 +147,9 @@ function agentSettingsExportChecks(
   format: AgentSettingsFormat,
   namespace: unknown,
 ): StoreProbeCheck[] {
+  const resolved = resolveSettingsExports(format, namespace);
   return AGENT_SETTINGS_EXPORTS.map((name) => {
-    const value = readOwn(namespace, format.exports[name]);
+    const value: unknown = resolved[name];
     return {
       name,
       ok:
@@ -350,14 +352,15 @@ function projectPageOperationChecks(
 /** Non-completed generation states that do not carry a final media URL yet. */
 const INCOMPLETE_MEDIA_STATUSES = new Set(["pending", "scheduled", "failed", "canceled"]);
 
-/** Returns true when `raw` or `media` carries an uploaded user media marker (`_.QE`). */
+/** Returns true when `raw` or `media` carries an uploaded user media marker (the upload source symbol). */
 function isUploadedMediaTile(raw: FlowTile, media: object, namespace: unknown): boolean {
-  const qe = readOwn(namespace, "QE");
+  const fields = uploadMediaFields();
+  const qe = readOwn(namespace, fields.uploadSource);
   const values = [...Object.values(media), ...Object.values(raw)];
   if (typeof qe === "symbol") {
-    return values.includes(qe) || readOwn(media, "vp") === true;
+    return values.includes(qe) || readOwn(media, fields.uploaded) === true;
   }
-  return values.some((v) => typeof v === "symbol") || readOwn(media, "vp") === true;
+  return values.some((v) => typeof v === "symbol") || readOwn(media, fields.uploaded) === true;
 }
 
 /** Returns true when a media tile carries a valid in-progress status or a readable URL. */

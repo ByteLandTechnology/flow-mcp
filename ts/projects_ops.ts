@@ -11,7 +11,7 @@ import {
   type NgContextCarrier,
 } from "./angular";
 import { delay, elText, setNativeValue } from "./dom";
-import { projectTitleFormat } from "./frontend_builds";
+import { activeProjectMetadataFormat, projectTitleFormat } from "./frontend_builds";
 import {
   MAX_GRID_PAGES,
   advanceProjectsGridPage,
@@ -119,12 +119,13 @@ export async function projectsOp(req: ProjectsOpRequest): Promise<unknown> {
       return null;
     }
     seen.add(obj);
-    const ubFn = readOwn(obj, "Ub");
-    if (typeof ubFn === "function") {
+    const idGetter = activeProjectMetadataFormat()?.cardIdGetter;
+    const idFn = idGetter ? readOwn(obj, idGetter) : undefined;
+    if (typeof idFn === "function") {
       try {
-        const rawUb: unknown = ubFn.call(obj);
-        if (typeof rawUb === "string" && rawUb.trim()) {
-          return rawUb.trim();
+        const rawId: unknown = idFn.call(obj);
+        if (typeof rawId === "string" && rawId.trim()) {
+          return rawId.trim();
         }
       } catch {
         // Ignore getter failure and inspect plain keys.

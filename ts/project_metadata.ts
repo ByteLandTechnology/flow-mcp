@@ -602,9 +602,10 @@ async function resolveProjectsGridQueries(waitMount: boolean): Promise<ResolvedG
   if (!grid) return null;
   const ownedQuery = readOwn(grid, format.ownedQuery) as InfiniteQuerySignal | undefined;
   const sharedQuery = readOwn(grid, format.sharedQuery) as InfiniteQuerySignal | undefined;
+  const sharedFlag = format.sharedEnabled ?? "zf";
   const sharedEnabled =
-    typeof readOwn(grid, "zf") === "function"
-      ? callBool(grid, "zf")
+    typeof readOwn(grid, sharedFlag) === "function"
+      ? callBool(grid, sharedFlag)
       : Boolean(
           callGetter(sharedQuery, "data") !== undefined ||
             callBool(sharedQuery, "isFetching") ||
@@ -730,8 +731,9 @@ export function isProjectsGridFetching(): boolean {
   const grid = locateProjectsGridSync(format);
   if (!grid) return false;
   const ownedBusy = callBool(readOwn(grid, format.ownedQuery), "isFetching");
+  const sharedFlag = format.sharedEnabled ?? "zf";
   const sharedBusy =
-    callBool(grid, "zf") && callBool(readOwn(grid, format.sharedQuery), "isFetching");
+    callBool(grid, sharedFlag) && callBool(readOwn(grid, format.sharedQuery), "isFetching");
   return ownedBusy || sharedBusy;
 }
 
