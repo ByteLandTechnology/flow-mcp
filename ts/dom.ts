@@ -195,8 +195,25 @@ export function legacyTile<T extends FlowTile | null | undefined>(t: T): T {
   return { ...t, Fb: legacyMedia(media), hc: t.hc ?? created };
 }
 
+/** Returns the creation time of a tile or media payload as an ISO string, or null. The key `hc` holds a date in older builds and a media URL in later builds. */
+export function createdIso(source: unknown): string | null {
+  const mapped = snapshotFormat()?.media.date;
+  const candidates = [mapped ? readMediaField(source, mapped) : undefined, readMediaField(source, "hc")];
+  for (const value of candidates) {
+    if (value instanceof Date) return value.toISOString();
+  }
+  const hc = readMediaField(source, "hc");
+  if (typeof hc === "string" && hc && !/^(?:https?|data):/i.test(hc)) return hc;
+  return null;
+}
+
 /** Reads the parent collection ID from the known project tile fields. */
 export function parentCollectionId(tile: FlowTile): string | null {
+  const mapped = snapshotFormat()?.tile.parentCollection;
+  if (mapped) {
+    const value = readMediaField(tile, mapped);
+    return typeof value === "string" && value ? value : null;
+  }
   if (typeof tile.Dc === "string" && tile.Dc) return tile.Dc;
   return typeof tile.Cc === "string" && tile.Cc ? tile.Cc : null;
 }
@@ -219,6 +236,8 @@ export function collectionIdOf(
 
 /** Returns true when the project store marks the tile as trashed. */
 export function isTrashedTile(t: FlowTile): boolean {
+  const mapped = snapshotFormat()?.tile.trashed;
+  if (mapped) return readMediaField(t, mapped) === true;
   return t.trashed === true || t.isTrashed === true || t.Cb === true ||
     t.Bb === true || t.yb === true || t.Ab === true;
 }
@@ -574,6 +593,15 @@ export function videoTrimBounds(
   const t = legacyTile(rawTile);
   if (!t) return { start: null, end: null };
   const isVideo = String(t.type ?? "VIDEO").toUpperCase() === "VIDEO";
+  const trim = snapshotFormat()?.trim;
+  if (trim) {
+    const start = isVideo ? readMediaField(t.Fb, trim.mediaStart) : undefined;
+    const end = isVideo ? readMediaField(t.Fb, trim.mediaEnd) : undefined;
+    return {
+      start: typeof start === "number" ? start : null,
+      end: typeof end === "number" ? end : null,
+    };
+  }
   const start =
     isVideo && typeof t.Fb?.Jc === "number"
       ? t.Fb.Jc

@@ -103,15 +103,32 @@ const REQUIRED_AGENT_ATTACHMENT_EXPORTS: &[&str] = &[
     "confirmUpload",
 ];
 
+/// Modules with format constants that `ts/frontend_builds.ts` registers in `VERIFIED_BUILDS`.
+const BUILD_FORMAT_MODULES: &[&str] = &[
+    "ts/frontend_nov29.ts",
+    "ts/frontend_nov29_agent.ts",
+    "ts/frontend_nov29_settings.ts",
+    "ts/frontend_nov29_upload.ts",
+];
+
 /// Validates `VERIFIED_BUILDS`, export tables, and registered stores offline.
 pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
     let mut errors = Vec::new();
     let builds_rel = "ts/frontend_builds.ts";
     let builds_path = root.join(builds_rel);
-    let Ok(raw_builds) = fs::read_to_string(&builds_path) else {
+    let Ok(mut raw_builds) = fs::read_to_string(&builds_path) else {
         errors.push(format!("{builds_rel}: cannot read Flow build definitions"));
         return errors;
     };
+    for extra_rel in BUILD_FORMAT_MODULES {
+        match fs::read_to_string(root.join(extra_rel)) {
+            Ok(extra) => {
+                raw_builds.push('\n');
+                raw_builds.push_str(&extra);
+            }
+            Err(_) => errors.push(format!("{extra_rel}: cannot read Flow build formats")),
+        }
+    }
     let clean = strip_ts_comments(&raw_builds);
 
     check_string_array(

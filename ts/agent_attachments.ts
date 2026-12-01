@@ -5,6 +5,7 @@
 
 import { readOwn } from "./angular";
 import { cleanMediaId, findMediaContainer, isTrashedTile, legacyMedia } from "./dom";
+import { uploadMediaFields } from "./frontend_builds";
 import { agentAttachmentCompatibility } from "./frontend_compatibility";
 import { bindMediaUpload, uploadMediaFiles, waitForMedia } from "./project_upload";
 import type { MediaUploadExport, UploadProgress } from "./project_upload";
@@ -91,7 +92,7 @@ function isMediaTile(tile: AttachmentTile): boolean {
 function isReadyVariant(variant: FlowMediaPayload | undefined): boolean {
   if (!variant || typeof variant !== "object") return true;
   const source = readOwn(variant, "source");
-  const uploaded = readOwn(variant, "vp");
+  const uploaded = readOwn(variant, uploadMediaFields().uploaded);
   if (uploaded === false) return false;
   const status = legacyMedia(variant).Zc?.toLowerCase();
   if (source === "GENERATED") return status === "success";
