@@ -14,12 +14,7 @@ import {
 import { splitFlowPath } from "./flow_route";
 import { frontendBuild, readBuildLabel } from "./frontend_builds";
 import { runtimeState } from "./state";
-import type {
-  AngularRouter,
-  FlowStoreHandle,
-  FlowTile,
-  NgLView,
-} from "./types";
+import type { AngularRouter, FlowStoreHandle, FlowTile, NgLView } from "./types";
 
 /** Object with optional Angular Ivy `__ngContext__` or internal `lView` links. */
 export interface NgContextCarrier {
@@ -37,20 +32,6 @@ export function readOwn(obj: unknown, key: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-/** Returns `true` when `val` is a non-null, non-array, non-`Map`, non-DOM object. */
-export function isPlainRecord(val: unknown): val is Record<string, unknown> {
-  return Boolean(
-    val &&
-      typeof val === "object" &&
-      val !== window &&
-      val !== document &&
-      val !== window.navigation &&
-      !(val instanceof Node) &&
-      !Array.isArray(val) &&
-      !(val instanceof Map),
-  );
 }
 
 /** Returns `lv` if `lv` is a live Angular LView whose host node remains connected. */
@@ -204,6 +185,10 @@ function activeProjectPrefix(): string {
   const path = location.pathname || "";
   const { prefix } = splitFlowPath(path);
   if (prefix) return prefix;
+  const projectIdx = path.indexOf("/project/");
+  if (projectIdx >= 0) {
+    return path.slice(0, projectIdx).replace(/\/+$/, "");
+  }
   const baseHref = document.head?.querySelector("base")?.getAttribute("href");
   if (baseHref) {
     try {
@@ -225,15 +210,32 @@ function routerQueryParamsKey(router: AngularRouter): string {
   const candidateKeys = Array.from(new Set([...Object.keys(router), "urlSerializer"]));
   for (const key of candidateKeys) {
     const serializer = readOwn(router, key);
-    if (!isPlainRecord(serializer)) continue;
+    if (
+      !serializer ||
+      typeof serializer !== "object" ||
+      serializer === window ||
+      serializer === document ||
+      serializer instanceof Node
+    ) {
+      continue;
+    }
     const parse = readOwn(serializer, "parse");
     if (typeof parse !== "function") continue;
     try {
-      const tree = (parse as (url: string) => unknown).call(serializer, "/?__flow_qp=1");
-      if (!isPlainRecord(tree)) continue;
-      for (const treeKey of new Set([...Object.keys(tree), "queryParams"])) {
+      const tree = (parse as (url: string) => unknown).call(
+        serializer,
+        "/?__flow_qp=1",
+      );
+      if (!tree || typeof tree !== "object") continue;
+      const treeKeys = Array.from(new Set([...Object.keys(tree), "queryParams"]));
+      for (const treeKey of treeKeys) {
         const qp = readOwn(tree, treeKey);
-        if (isPlainRecord(qp) && readOwn(qp, "__flow_qp") === "1") {
+        if (
+          qp &&
+          typeof qp === "object" &&
+          !Array.isArray(qp) &&
+          readOwn(qp, "__flow_qp") === "1"
+        ) {
           routerQueryParamKeys.set(router, treeKey);
           return treeKey;
         }
@@ -277,12 +279,23 @@ export function buildProjectUrl(
   return url.href;
 }
 
-/** Host selectors searched first for Angular Ivy `LView` trees and root injectors. */
-export const ANGULAR_SHELL_SELECTOR =
-  "flow-project-shell, flow-project-page, flow-character-edit-page, flow-editor-dispatcher, flow-editor-page, flow-scene-builder, router-outlet, aisandbox-root, app-root, main, header";
+/** Searches visible shell nodes and captured LViews for the active Angular `Router` instance. */
+export function findRouter(): AngularRouter | null {
+  const isRouter = (cand: unknown): cand is AngularRouter =>
+    Boolean(
+      cand &&
+        typeof cand === "object" &&
+        cand !== window &&
+        cand !== document &&
+        cand !== window.navigation &&
+        !(cand instanceof Node) &&
+        !Array.isArray(cand) &&
+        !(cand instanceof Map) &&
+        typeof (cand as Partial<AngularRouter>).navigate === "function" &&
+        "location" in cand &&
+        "options" in cand,
+    );
 
-/** Searches visible shell nodes, injectors, and captured LViews for a service matching `match`. */
-export function findInAngular<T>(match: (cand: unknown) => cand is T): T | null {
   const ownMaps = (obj: object): Array<Map<unknown, unknown>> => {
     const maps: Array<Map<unknown, unknown>> = [];
     const named = readOwn(obj, "records");
@@ -300,49 +313,25 @@ export function findInAngular<T>(match: (cand: unknown) => cand is T): T | null 
   const seenObjs = new Set<object>();
   const seenInjectors = new Set<object>();
 
-  const inspectInjector = (injRoot: object): T | null => {
+  const inspectInjector = (injRoot: object): AngularRouter | null => {
     let inj: object | null = injRoot;
-    for (let d = 0; d < 10 && inj && typeof inj === "object"; d += 1) {
+    for (let d = 0; d < 6 && inj && typeof inj === "object"; d += 1) {
       if (seenInjectors.has(inj)) break;
       seenInjectors.add(inj);
       for (const records of ownMaps(inj)) {
         for (const rec of records.values()) {
-          if (match(rec)) return rec;
+          if (isRouter(rec)) return rec;
           const recVal = readOwn(rec, "value");
-          if (match(recVal)) return recVal;
-          if (isPlainRecord(recVal) && !seenObjs.has(recVal)) {
-            seenObjs.add(recVal);
-            const rKeys = Object.keys(recVal);
-            for (let i = 0; i < rKeys.length && i < 16; i += 1) {
-              const nested = readOwn(recVal, rKeys[i]);
-              if (match(nested)) return nested;
-            }
-          }
+          if (isRouter(recVal)) return recVal;
         }
       }
       const parent = readOwn(inj, "parent");
-      if (parent && typeof parent === "object" && !(parent instanceof Node)) {
-        inj = parent;
-        continue;
-      }
-      let nextInj: object | null = null;
-      for (const key of Object.keys(inj)) {
-        const candParent = readOwn(inj, key);
-        if (
-          isPlainRecord(candParent) &&
-          !seenInjectors.has(candParent) &&
-          ownMaps(candParent).length > 0
-        ) {
-          nextInj = candParent;
-          break;
-        }
-      }
-      inj = nextInj;
+      inj = parent && typeof parent === "object" ? parent : null;
     }
     return null;
   };
 
-  const inspectLViewTree = (startLv: NgLView | null): T | null => {
+  const inspectLViewTree = (startLv: NgLView | null): AngularRouter | null => {
     if (!Array.isArray(startLv)) return null;
     const queue: Array<[NgLView, number]> = [[startLv, 0]];
     while (queue.length > 0) {
@@ -355,19 +344,26 @@ export function findInAngular<T>(match: (cand: unknown) => cand is T): T | null 
         if (!slot || typeof slot !== "object" || slot instanceof Node) {
           continue;
         }
-        if (match(slot)) return slot;
+        if (isRouter(slot)) return slot;
         if ("parent" in slot || ownMaps(slot).length > 0) {
           const fromInj = inspectInjector(slot);
           if (fromInj) return fromInj;
         }
         if (seenObjs.has(slot)) continue;
         seenObjs.add(slot);
-        if (isPlainRecord(slot)) {
+        if (!Array.isArray(slot) && !(slot instanceof Map)) {
           const keys = Object.keys(slot);
           for (let i = 0; i < keys.length && i < 30; i += 1) {
             const val = readOwn(slot, keys[i]);
-            if (match(val)) return val;
-            if (isPlainRecord(val) && ("parent" in val || ownMaps(val).length > 0)) {
+            if (isRouter(val)) return val;
+            if (
+              val &&
+              typeof val === "object" &&
+              !(val instanceof Node) &&
+              !Array.isArray(val) &&
+              !(val instanceof Map) &&
+              ("parent" in val || ownMaps(val).length > 0)
+            ) {
               const fromNested = inspectInjector(val);
               if (fromNested) return fromNested;
             }
@@ -382,7 +378,10 @@ export function findInAngular<T>(match: (cand: unknown) => cand is T): T | null 
     return null;
   };
 
-  for (const el of document.querySelectorAll(ANGULAR_SHELL_SELECTOR)) {
+  const els = document.querySelectorAll(
+    "flow-project-shell, flow-project-page, flow-character-edit-page, flow-editor-dispatcher, flow-editor-page, flow-scene-builder, router-outlet, aisandbox-root, app-root, main",
+  );
+  for (const el of els) {
     const hit = inspectLViewTree(resolveLView(el));
     if (hit) return hit;
   }
@@ -392,26 +391,7 @@ export function findInAngular<T>(match: (cand: unknown) => cand is T): T | null 
       if (hit) return hit;
     }
   }
-  const all = document.querySelectorAll("*");
-  const limit = Math.min(all.length, 200);
-  for (let i = 0; i < limit; i += 1) {
-    if ("__ngContext__" in all[i]) {
-      const hit = inspectLViewTree(resolveLView(all[i]));
-      if (hit) return hit;
-    }
-  }
   return null;
-}
-
-/** Searches visible shell nodes and captured LViews for the active Angular `Router` instance. */
-export function findRouter(): AngularRouter | null {
-  return findInAngular(
-    (cand): cand is AngularRouter =>
-      isPlainRecord(cand) &&
-      typeof (cand as Partial<AngularRouter>).navigate === "function" &&
-      "location" in cand &&
-      "options" in cand,
-  );
 }
 
 /** Maximum time to confirm scene creation and the initial clip load. */
@@ -582,7 +562,16 @@ function scanLViewTooltip(lv: NgLView, hostNode: Element, seen = new Set<NgLView
   }
   for (const key of ["message", "Sf", "CA"]) {
     for (const cand of lv) {
-      if (!isPlainRecord(cand) || cand instanceof Error) continue;
+      if (
+        !cand ||
+        typeof cand !== "object" ||
+        cand instanceof Node ||
+        cand instanceof Error ||
+        Array.isArray(cand) ||
+        cand instanceof Map
+      ) {
+        continue;
+      }
       const text = readTooltipSlotValue(cand, key);
       if (text) return text;
     }

@@ -17,8 +17,8 @@ use crate::config::{
     FLOW_SSO_URL, FLOW_URL, chrome_profile_dir, cookies_path, has_persisted_session,
 };
 use crate::cookies::{has_google_auth_cookies, read_cookies_file};
-use crate::engine::{ChromeEngine, ENGINE_NAME};
-use crate::flow_url::{is_about_landing_url, is_signed_in_flow_url};
+use crate::engine::{ChromeEngine, ENGINE_NAME, LoginPollStatus};
+use crate::flow_url::{flow_ineligible_route_reason, is_about_landing_url, is_signed_in_flow_url};
 
 /// Maximum number of `/about` passive SSO redirect attempts during session promotion.
 const MAX_ABOUT_SSO_RETRIES: usize = 2;
@@ -40,9 +40,6 @@ pub(crate) struct LoginParams {
 
 /// Evaluates `checkAuth` once in the active page, retrying brief context resets during navigation.
 async fn eval_check_auth_once(engine: &ChromeEngine) -> Option<Value> {
-    let _ = engine
-        .bind_angular_views("aisandbox-root, app-root, router-outlet")
-        .await;
     for _ in 0..3 {
         match engine.call_flow_async("checkAuth", json!([])).await {
             Ok(v) => return Some(v),
@@ -172,6 +169,19 @@ async fn ensure_flow_session_url(engine: &ChromeEngine) {
     }
 }
 
+/// Builds an error when Google Flow blocks the account by country or age policy.
+fn ineligible_account_error(reason: &str) -> Option<anyhow::Error> {
+    match reason {
+        "unsupported_country" => Some(anyhow::anyhow!(
+            "Google Flow is not available in the country or region of this Google account (unsupported_country)."
+        )),
+        "age_restricted" => Some(anyhow::anyhow!(
+            "Google Flow is age-restricted for this Google account (age_restricted)."
+        )),
+        _ => None,
+    }
+}
+
 /// Promotes the interactive Chrome profile into background CDP mode and verifies Google Flow sign-in.
 async fn finalize_promoted_login(engine: &ChromeEngine, start_url: &str) -> Result<Option<Value>> {
     engine.promote_login_chrome(start_url).await?;
@@ -180,6 +190,12 @@ async fn finalize_promoted_login(engine: &ChromeEngine, start_url: &str) -> Resu
         let cur = engine.current_url().await.unwrap_or_default();
         if is_interactive_signin_url(&cur) {
             break;
+        }
+        if let Some(reason) = flow_ineligible_route_reason(&cur)
+            && let Some(err) = ineligible_account_error(reason)
+        {
+            engine.shutdown().await;
+            return Err(err);
         }
         if is_about_landing_url(&cur) {
             if about_retries >= MAX_ABOUT_SSO_RETRIES {
@@ -208,11 +224,11 @@ async fn finalize_promoted_login(engine: &ChromeEngine, start_url: &str) -> Resu
                         )));
                     }
                 }
-                if matches!(
-                    auth.get("reason").and_then(Value::as_str),
-                    Some("unsupported_country" | "age_restricted")
-                ) {
-                    break;
+                if let Some(reason) = auth.get("reason").and_then(Value::as_str)
+                    && let Some(err) = ineligible_account_error(reason)
+                {
+                    engine.shutdown().await;
+                    return Err(err);
                 }
             }
         }
@@ -220,6 +236,43 @@ async fn finalize_promoted_login(engine: &ChromeEngine, start_url: &str) -> Resu
     }
     engine.shutdown().await;
     Ok(None)
+}
+
+/// Settles an active `LoginChrome` session, promotes it into CDP Chrome, and verifies Flow access.
+async fn promote_ready_login_chrome(
+    engine: &ChromeEngine,
+    st: LoginPollStatus,
+    fallback_flow_url: Option<&str>,
+) -> Result<Value> {
+    let exited = st.exited;
+    let mut target_flow_url = st
+        .flow_url
+        .or_else(|| fallback_flow_url.map(str::to_string));
+    if st.has_google_auth_cookies && !exited {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        if let Some(after_settle) = engine.poll_login_chrome().await? {
+            if let Some(rejected) = after_settle.rejected_url {
+                engine.shutdown().await;
+                anyhow::bail!(
+                    "Google Accounts rejected sign-in in this browser session (URL: {}).",
+                    rejected
+                );
+            }
+            if after_settle.flow_url.is_some() {
+                target_flow_url = after_settle.flow_url;
+            }
+        }
+    }
+    let target_url = target_flow_url.as_deref().unwrap_or(FLOW_URL);
+    if let Some(res) = finalize_promoted_login(engine, target_url).await? {
+        return Ok(res);
+    }
+    if exited {
+        anyhow::bail!("Sign-in window was closed before Google Sign-In completed.");
+    }
+    anyhow::bail!(
+        "Google Sign-In wrote authentication cookies, but workspace verification did not succeed. Run flow_login again."
+    );
 }
 
 /// Signs in to Google Flow using standard Chrome and promotes the session into background CDP Chrome.
@@ -243,32 +296,7 @@ async fn login_with_chrome(
                 );
             }
             if st.exited || st.has_google_auth_cookies {
-                let mut target_flow_url = st.flow_url;
-                if st.has_google_auth_cookies && !st.exited {
-                    tokio::time::sleep(Duration::from_secs(4)).await;
-                    if let Some(after_settle) = engine.poll_login_chrome().await? {
-                        if let Some(rejected) = after_settle.rejected_url {
-                            engine.shutdown().await;
-                            anyhow::bail!(
-                                "Google Accounts rejected sign-in in this browser session (URL: {}).",
-                                rejected
-                            );
-                        }
-                        if after_settle.flow_url.is_some() {
-                            target_flow_url = after_settle.flow_url;
-                        }
-                    }
-                }
-                let target_url = target_flow_url.as_deref().unwrap_or(FLOW_URL);
-                if let Some(res) = finalize_promoted_login(engine, target_url).await? {
-                    return Ok(res);
-                }
-                if st.exited {
-                    anyhow::bail!("Sign-in window was closed before Google Sign-In completed.");
-                }
-                anyhow::bail!(
-                    "Google Sign-In wrote authentication cookies, but workspace verification did not succeed. Run flow_login again."
-                );
+                return promote_ready_login_chrome(engine, st, None).await;
             }
         }
     } else {
@@ -323,38 +351,18 @@ async fn login_with_chrome(
         }
 
         if st.exited || st.has_google_auth_cookies {
-            let mut target_flow_url = st.flow_url.or_else(|| last_flow_url.clone());
-            if st.has_google_auth_cookies && !st.exited {
-                tokio::time::sleep(Duration::from_secs(4)).await;
-                if let Some(after_settle) = engine.poll_login_chrome().await? {
-                    if let Some(rejected) = after_settle.rejected_url {
-                        engine.shutdown().await;
-                        anyhow::bail!(
-                            "Google Accounts rejected sign-in in this browser session (URL: {}).",
-                            rejected
-                        );
-                    }
-                    if after_settle.flow_url.is_some() {
-                        target_flow_url = after_settle.flow_url;
-                    }
-                }
-            }
-            let target_url = target_flow_url.as_deref().unwrap_or(FLOW_URL);
-            if let Some(res) = finalize_promoted_login(engine, target_url).await? {
-                return Ok(res);
-            }
-            if st.exited {
-                anyhow::bail!("Sign-in window was closed before Google Sign-In completed.");
-            }
-            anyhow::bail!(
-                "Google Sign-In wrote authentication cookies, but workspace verification did not succeed. Run flow_login again."
-            );
+            return promote_ready_login_chrome(engine, st, last_flow_url.as_deref()).await;
         }
 
         if Instant::now() >= deadline {
             let target_url = last_flow_url.as_deref().unwrap_or(FLOW_URL);
-            if let Ok(Some(res)) = finalize_promoted_login(engine, target_url).await {
-                return Ok(res);
+            match finalize_promoted_login(engine, target_url).await {
+                Ok(Some(res)) => return Ok(res),
+                Ok(None) => {}
+                Err(err) => {
+                    engine.shutdown().await;
+                    return Err(err);
+                }
             }
             engine.shutdown().await;
             anyhow::bail!(

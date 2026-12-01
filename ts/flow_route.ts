@@ -1,7 +1,7 @@
 // Copyright 2026 ByteLand Technology Limited
 // SPDX-License-Identifier: MIT
 
-// Parse Google Flow URL prefixes, workspace route allowlists, and request identifiers.
+// Parse Google Flow URL prefixes, non-workspace route denylists, and account query parameters.
 
 /** Parsed prefix and normalized route details of a Flow pathname. */
 export interface StrippedFlowPath {
@@ -37,7 +37,39 @@ const RESERVED_FLOW_SEGMENTS = new Set([
   "404",
   "login",
   "debug",
+  "api",
+  "_",
 ]);
+
+/** Non-workspace Flow routes matched by exact segment or segment prefix after prefix stripping. */
+const NON_WORKSPACE_SEGMENT_PREFIXES = [
+  "/unsupported-country",
+  "/unsupported-browser",
+  "/unavailable",
+  "/age-restricted",
+  "/privacy",
+  "/credits-terms",
+  "/about",
+  "/flow/about",
+  "/academy",
+  "/shared/tool",
+  "/shared",
+  "/flow/shared/tool",
+  "/flow/shared",
+  "/tools/flow/shared/tool",
+  "/tools/flow/shared",
+  "/404",
+  "/login",
+  "/tools/flow/about",
+  "/tools/flow/login",
+  "/api",
+  "/_",
+];
+
+/** Returns `true` when `path` equals `prefix` or starts with `prefix` followed by `/`. */
+function hasSegmentPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`);
+}
 
 /** Strips `/fx/tools/flow`, `/fx`, `/u/<digits>`, and `/<org>/global` prefixes from `pathname`. */
 export function splitFlowPath(
@@ -77,43 +109,17 @@ export function splitFlowPath(
   return { prefix, route, hasLabsFlowPrefix, pathAuthuser };
 }
 
-/** Returns `true` when a prefix-stripped lowercase `route` is a recognized Flow workspace path. */
+/** Returns `true` when a prefix-stripped lowercase `route` is outside the Flow non-workspace denylist. */
 export function isWorkspaceFlowRoute(route: string): boolean {
-  if (
-    route === "/" ||
-    route === "/projects" ||
-    route === "/search" ||
-    route === "/changelogs"
-  ) {
-    return true;
+  if (route === "/flow") {
+    return false;
   }
-  if (!route.startsWith("/project/")) return false;
-  const [projectId, ...sub] = route.slice("/project/".length).split("/");
-  if (!projectId) return false;
-  if (sub.length === 0) return true;
-  if (sub.length === 1) {
-    return ["character", "tools", "create-tool", "trash", "chat"].includes(
-      sub[0],
-    );
-  }
-  if (sub.length === 2) {
-    return (
-      Boolean(sub[1]) &&
-      ["character", "scene", "edit", "tool", "collection", "chat"].includes(
-        sub[0],
-      )
-    );
-  }
-  if (sub.length === 3) {
-    return (
-      (sub[0] === "collection" && Boolean(sub[1]) && sub[2] === "character") ||
-      (sub[0] === "trash" && sub[1] === "collection" && Boolean(sub[2]))
-    );
-  }
-  return false;
+  return !NON_WORKSPACE_SEGMENT_PREFIXES.some((prefix) =>
+    hasSegmentPrefix(route, prefix),
+  );
 }
 
-/** Returns `true` when `hostname` and `pathname` target an allowlisted Flow workspace route. */
+/** Returns `true` when `hostname` and `pathname` target an active Flow workspace route. */
 export function isWorkspaceLocation(
   hostname: string,
   pathname: string,
@@ -130,25 +136,12 @@ export function isWorkspaceLocation(
   return isWorkspaceFlowRoute(stripped.route);
 }
 
-/** Resolves the active `authuser` value from URL query, `/u/<digits>` prefix, or `WIZ_global_data`. */
+/** Resolves the active `authuser` value from the URL query or `/u/<digits>` prefix. */
 export function resolveFlowAuthuser(
   search: string = location.search,
   pathname: string = location.pathname,
 ): string | null {
   const fromQuery = new URLSearchParams(search).get("authuser")?.trim();
   if (fromQuery) return fromQuery;
-  const { pathAuthuser } = splitFlowPath(pathname);
-  if (pathAuthuser) return pathAuthuser;
-  const fromWiz = window.WIZ_global_data?.QrtxK;
-  return typeof fromWiz === "string" && fromWiz.trim() ? fromWiz.trim() : null;
-}
-
-/** Resolves the active `pageId` value from URL query or `WIZ_global_data.S06Grb`. */
-export function resolveFlowPageId(
-  search: string = location.search,
-): string | null {
-  const fromQuery = new URLSearchParams(search).get("pageId")?.trim();
-  if (fromQuery) return fromQuery;
-  const fromWiz = window.WIZ_global_data?.S06Grb;
-  return typeof fromWiz === "string" && fromWiz.trim() ? fromWiz.trim() : null;
+  return splitFlowPath(pathname).pathAuthuser;
 }

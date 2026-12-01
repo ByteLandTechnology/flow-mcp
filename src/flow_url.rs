@@ -5,6 +5,31 @@
 
 use url::Url;
 
+/// Non-workspace Flow routes matched by exact segment or segment prefix after prefix stripping.
+const NON_WORKSPACE_SEGMENT_PREFIXES: [&str; 21] = [
+    "/unsupported-country",
+    "/unsupported-browser",
+    "/unavailable",
+    "/age-restricted",
+    "/privacy",
+    "/credits-terms",
+    "/about",
+    "/flow/about",
+    "/academy",
+    "/shared/tool",
+    "/shared",
+    "/flow/shared/tool",
+    "/flow/shared",
+    "/tools/flow/shared/tool",
+    "/tools/flow/shared",
+    "/404",
+    "/login",
+    "/tools/flow/about",
+    "/tools/flow/login",
+    "/api",
+    "/_",
+];
+
 /// Parsed components of a Google Flow URL path after stripping active prefixes.
 pub(crate) struct StrippedFlowPath {
     /// Active route prefix starting with `/` when present, keeping original case.
@@ -64,6 +89,8 @@ fn is_reserved_flow_segment(seg: &str) -> bool {
             | "404"
             | "login"
             | "debug"
+            | "api"
+            | "_"
     )
 }
 
@@ -115,45 +142,29 @@ pub(crate) fn split_flow_path(path: &str) -> StrippedFlowPath {
     }
 }
 
-/// Returns `true` when lowercase segments after `/project/<id>` match a recognized Flow project subroute.
-fn is_project_subroute_segments(segs: &[&str]) -> bool {
-    match segs {
-        ["character" | "tools" | "create-tool" | "trash" | "chat"] => true,
-        [
-            "character" | "scene" | "edit" | "tool" | "collection" | "chat",
-            id,
-        ] => !id.is_empty(),
-        ["collection", id, "character"] | ["trash", "collection", id] => !id.is_empty(),
-        _ => false,
-    }
-}
-
 /// Returns `true` when lowercase segments after `/project/<id>` match a non-grid editor or view subroute.
 pub(crate) fn is_non_grid_project_subroute_segments(segs: &[&str]) -> bool {
     match segs {
-        ["character" | "tools" | "create-tool" | "trash" | "chat"] => true,
-        ["character" | "scene" | "edit" | "tool" | "chat", id] => !id.is_empty(),
-        ["collection", id, "character"] | ["trash", "collection", id] => !id.is_empty(),
+        [
+            "character" | "scene" | "edit" | "chat" | "tool" | "tools" | "create-tool" | "trash",
+            ..,
+        ] => true,
+        ["collection", cid, "character", ..] => !cid.is_empty(),
         _ => false,
     }
 }
 
-/// Returns `true` when a prefix-stripped lowercase `route` is a recognized Flow workspace path.
+/// Returns `true` when a prefix-stripped lowercase `route` is outside the Flow non-workspace denylist.
 pub(crate) fn is_workspace_flow_route(route: &str) -> bool {
-    if matches!(route, "/" | "/projects" | "/search" | "/changelogs") {
-        return true;
+    if route == "/flow" {
+        return false;
     }
-    let Some(rest) = route.strip_prefix("/project/") else {
-        return false;
-    };
-    let segs: Vec<&str> = rest.split('/').collect();
-    let Some((&project_id, sub)) = segs.split_first() else {
-        return false;
-    };
-    !project_id.is_empty() && (sub.is_empty() || is_project_subroute_segments(sub))
+    !NON_WORKSPACE_SEGMENT_PREFIXES
+        .iter()
+        .any(|prefix| has_segment_prefix(route, prefix))
 }
 
-/// Returns `true` when `parsed` points to a Google Flow workspace host and allowlisted route.
+/// Returns `true` when `parsed` points to a Google Flow workspace host and non-denylisted route.
 pub(crate) fn is_signed_in_parsed_flow_url(parsed: &Url) -> bool {
     if !matches!(parsed.scheme(), "http" | "https") || !is_flow_origin_host(parsed.host_str()) {
         return false;
@@ -167,7 +178,7 @@ pub(crate) fn is_signed_in_parsed_flow_url(parsed: &Url) -> bool {
     is_workspace_flow_route(&stripped.route)
 }
 
-/// Returns `true` when `raw` points to a Google Flow workspace host and allowlisted route.
+/// Returns `true` when `raw` points to a Google Flow workspace host and non-denylisted route.
 pub(crate) fn is_signed_in_flow_url(raw: &str) -> bool {
     Url::parse(raw).is_ok_and(|parsed| is_signed_in_parsed_flow_url(&parsed))
 }
@@ -186,4 +197,21 @@ pub(crate) fn is_about_landing_url(url: &str) -> bool {
         || has_segment_prefix(rel, "/about")
         || has_segment_prefix(rel, "/flow/about")
         || has_segment_prefix(rel, "/tools/flow/about")
+}
+
+/// Returns the eligibility failure code when `raw` points to `/unsupported-country` or `/age-restricted`.
+pub(crate) fn flow_ineligible_route_reason(raw: &str) -> Option<&'static str> {
+    let parsed = Url::parse(raw).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") || !is_flow_origin_host(parsed.host_str()) {
+        return None;
+    }
+    let stripped = split_flow_path(parsed.path());
+    let rel = stripped.route.as_str();
+    if has_segment_prefix(rel, "/unsupported-country") {
+        Some("unsupported_country")
+    } else if has_segment_prefix(rel, "/age-restricted") {
+        Some("age_restricted")
+    } else {
+        None
+    }
 }

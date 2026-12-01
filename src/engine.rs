@@ -872,14 +872,6 @@ async fn bind_browser_instances(
 ) -> Result<Option<Value>> {
     let group = format!("flow-bind-{}", uuid::Uuid::new_v4());
     let result = async {
-        let installed = eval_runtime(cdp, "Boolean(window.__flowMcp)", false, Duration::from_secs(5))
-            .await
-            .ok()
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        if !installed {
-            eval_runtime(cdp, FLOW_RUNTIME_JS, false, Duration::from_secs(30)).await?;
-        }
         let prototype = cdp
             .call(
                 "Runtime.evaluate",

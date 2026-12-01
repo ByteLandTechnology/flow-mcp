@@ -68,7 +68,14 @@ pub(crate) fn is_project_subroute_url(url: &str) -> bool {
 
 /// Extracts the active route prefix from a Flow URL path.
 fn flow_route_prefix(path: &str) -> String {
-    split_flow_path(path).prefix
+    let stripped = split_flow_path(path);
+    if !stripped.prefix.is_empty() {
+        return stripped.prefix;
+    }
+    if let Some((before, _)) = path.split_once("/project/") {
+        return before.trim_end_matches('/').to_string();
+    }
+    String::new()
 }
 
 /// Builds a Google Flow `/project/<id>` or subroute URL with active prefixes, `hl=en`, and `authuser`.
