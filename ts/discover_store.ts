@@ -9,10 +9,9 @@ import { activeProjectStoreFormat } from "./frontend_builds";
 import {
   clearProjectStore,
   currentProjectStore,
-  inspectProjectStoreInView,
+  findProjectStoreInView,
   installProjectStore,
   isCurrent,
-  isProjectRouteLoading,
   projectInRoute,
   selectProjectStoreCandidate,
 } from "./project_store";
@@ -24,13 +23,11 @@ import type { DiscoverStoreResult, NgLView } from "./types";
 const STORE_HOST_SELECTORS = [
   "flow-project-shell",
   "flow-project-page",
-  "flow-character-page",
   "flow-character-edit-page",
   "flow-character-edit-header",
   "flow-character-form",
   "flow-character-preview-panel",
   "flow-character-image-preview",
-  "flow-create-character-footer",
   "flow-edit-character-footer",
   "flow-character-header",
   "flow-editor-dispatcher",
@@ -47,25 +44,14 @@ const STORE_HOST_SELECTORS = [
   "main",
 ] as const;
 
-/** Result of a DOM or map-capture store scan. */
-interface StoreDiscoveryScan {
-  /** Selected verified store for the active project, if ready to bind. */
-  readonly store: ProjectStore | null;
-  /** True when a live verified store throws `NG0950` for an unset project input. */
-  readonly inputPending: boolean;
-}
-
 /** Walks connected DOM elements and parent LViews to find a verified `ProjectStore`. */
-function scanDomStore(projectId: string): StoreDiscoveryScan {
+function scanDomStore(projectId: string): ProjectStore | null {
   const seen = new Set<object>();
   const candidates: ProjectStore[] = [];
-  let inputPending = false;
   const collectFromElement = (el: Element): void => {
     let view: NgLView | null = resolveLView(el);
     for (let depth = 0; depth < 6 && Array.isArray(view); depth += 1) {
-      const scan = inspectProjectStoreInView(view, projectId, seen);
-      candidates.push(...scan.matches);
-      inputPending ||= scan.inputPending;
+      candidates.push(...findProjectStoreInView(view, projectId, seen));
       view = Array.isArray(view[3]) ? view[3] : Array.isArray(view[15]) ? view[15] : null;
     }
   };
@@ -77,17 +63,14 @@ function scanDomStore(projectId: string): StoreDiscoveryScan {
       cur = cur.parentElement;
     }
   }
-  if (!candidates.length && !inputPending) {
+  if (!candidates.length) {
     const allElements = document.querySelectorAll("*");
     const limit = Math.min(allElements.length, 600);
     for (let i = 0; i < limit; i += 1) {
       collectFromElement(allElements[i]);
     }
   }
-  return {
-    store: selectProjectStoreCandidate(candidates) ?? null,
-    inputPending,
-  };
+  return selectProjectStoreCandidate(candidates) ?? null;
 }
 
 /** Captures Angular's LView map via hover probing when not yet recorded in `runtimeState`. */
@@ -109,7 +92,7 @@ async function captureStoreDuring(
   projectId: string,
   allMaps: Set<Map<unknown, unknown>>,
   probe: () => Promise<void>,
-): Promise<StoreDiscoveryScan> {
+): Promise<ProjectStore | null> {
   const seenViews = new Set<NgLView>();
   await withLViewMapCapture(probe, (map, value) => {
     allMaps.add(map);
@@ -118,11 +101,8 @@ async function captureStoreDuring(
 
   const seen = new Set<object>();
   const candidates: ProjectStore[] = [];
-  let inputPending = false;
   for (const view of seenViews) {
-    const scan = inspectProjectStoreInView(view, projectId, seen);
-    candidates.push(...scan.matches);
-    inputPending ||= scan.inputPending;
+    candidates.push(...findProjectStoreInView(view, projectId, seen));
   }
   for (const map of allMaps) {
     if (!(runtimeState.ngLViewMap instanceof Map) && isNgLViewMap(map)) {
@@ -130,18 +110,13 @@ async function captureStoreDuring(
     }
     try {
       for (const value of map.values()) {
-        const scan = inspectProjectStoreInView(value, projectId, seen);
-        candidates.push(...scan.matches);
-        inputPending ||= scan.inputPending;
+        candidates.push(...findProjectStoreInView(value, projectId, seen));
       }
     } catch {
       // Skip non-Map prototypes or concurrent map mutations.
     }
   }
-  return {
-    store: selectProjectStoreCandidate(candidates) ?? null,
-    inputPending,
-  };
+  return selectProjectStoreCandidate(candidates) ?? null;
 }
 
 /** Binds the verified project store from DOM contexts or transient Angular view activity. */
@@ -164,16 +139,10 @@ export async function discoverStore(): Promise<DiscoverStoreResult> {
 
   clearProjectStore();
 
-  const initial = scanDomStore(projectId);
-  let found = initial.store;
-  let inputPending = initial.inputPending;
+  let found = scanDomStore(projectId);
   if (found) {
     await ensureLViewMap();
-    if (!isCurrent(found)) {
-      const rescan = scanDomStore(projectId);
-      found = rescan.store;
-      inputPending ||= rescan.inputPending;
-    }
+    if (!isCurrent(found)) found = scanDomStore(projectId);
     if (found) {
       installProjectStore(found);
       return { bound: true, newlyDiscovered: true };
@@ -186,26 +155,20 @@ export async function discoverStore(): Promise<DiscoverStoreResult> {
   }
 
   for (const selector of STORE_HOST_SELECTORS) {
-    if (found || inputPending) break;
+    if (found) break;
     const targets = document.querySelectorAll(selector);
     if (targets.length === 0) continue;
-    const captured = await captureStoreDuring(projectId, allMaps, async () => {
+    found = await captureStoreDuring(projectId, allMaps, async () => {
       await hoverProbe(Array.from(targets).slice(0, 6), 25);
     });
-    found = captured.store;
-    inputPending ||= captured.inputPending;
-    if (!found && !inputPending) {
-      const domScan = scanDomStore(projectId);
-      found = domScan.store;
-      inputPending ||= domScan.inputPending;
-    }
+    if (!found) found = scanDomStore(projectId);
   }
 
-  if (!found && !inputPending) {
+  if (!found) {
     const scroller = document.querySelector(".page-container, cdk-virtual-scroll-viewport");
     if (scroller) {
       const prev = scroller.scrollTop;
-      const captured = await captureStoreDuring(projectId, allMaps, async () => {
+      found = await captureStoreDuring(projectId, allMaps, async () => {
         scroller.scrollTop = Math.min(scroller.scrollHeight, prev + 200);
         scroller.dispatchEvent(new Event("scroll"));
         await delay(50);
@@ -213,25 +176,16 @@ export async function discoverStore(): Promise<DiscoverStoreResult> {
         scroller.dispatchEvent(new Event("scroll"));
         await delay(50);
       });
-      found = captured.store;
-      inputPending ||= captured.inputPending;
     }
   }
 
   if (found) {
     await ensureLViewMap();
-    if (!isCurrent(found)) {
-      const rescan = scanDomStore(projectId);
-      found = rescan.store;
-      inputPending ||= rescan.inputPending;
-    }
+    if (!isCurrent(found)) found = scanDomStore(projectId);
     if (found) {
       installProjectStore(found);
       return { bound: true, newlyDiscovered: true };
     }
-  }
-  if (inputPending || isProjectRouteLoading()) {
-    return { bound: false, newlyDiscovered: false, error: "store_loading" };
   }
   return { bound: false, newlyDiscovered: false };
 }

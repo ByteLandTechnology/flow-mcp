@@ -1,5 +1,31 @@
 # Changelog
 
+## [2.4.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.3.0...v2.4.0) (2026-12-01)
+
+
+### Features
+
+* support Flow front end build 20261129.06 ([47de826](https://github.com/ByteLandTechnology/flow-mcp/commit/47de8265ec7238fc8bbc182eda5ea77af8428a6d))
+
+## [2.3.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.2.2...v2.3.0) (2026-11-28)
+
+
+### Features
+
+* add Claude Code, Codex, and Antigravity plugins ([04dbd43](https://github.com/ByteLandTechnology/flow-mcp/commit/04dbd43a700d0eb0faa79d5a58357750d438f5c6))
+
+
+### Bug Fixes
+
+* **flow:** wait for voice rows before selecting a voice ([894f059](https://github.com/ByteLandTechnology/flow-mcp/commit/894f0599f3468d5f1c4325590d7da14b897381f0))
+
+## [2.2.2](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.2.1...v2.2.2) (2026-11-26)
+
+
+### Bug Fixes
+
+* **flow:** repair voice audition for base voices ([018f49b](https://github.com/ByteLandTechnology/flow-mcp/commit/018f49bcb390f9e0602563a01d15d21e19d8e1de))
+
 ## [2.2.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.2.0...v2.2.1) (2026-11-24)
 
 

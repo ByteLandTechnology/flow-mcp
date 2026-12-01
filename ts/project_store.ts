@@ -3,7 +3,7 @@
 
 // Bind, validate, read, and mutate the active project store from verified build formats.
 
-import { bindAngularViews, isNgLViewMap, readOwn, resolveLView } from "./angular";
+import { isNgLViewMap, readOwn } from "./angular";
 import { delay } from "./dom";
 import { activeProjectStoreFormat, readBuildLabel, withMutationAliases } from "./frontend_builds";
 import type { ProjectStoreFormat } from "./frontend_builds";
@@ -14,8 +14,8 @@ import type { FlowStoreHandle, FlowTile, NgLView, StoreProbeCheck } from "./type
 interface ProjectTileQuery {
   /** Key that includes the project ID. */
   queryKey: unknown;
-  /** Most recent query status, fetch state, and result. */
-  state: { status: string; fetchStatus?: string; data: unknown };
+  /** Most recent query status and result. */
+  state: { status: string; data: unknown };
   /** Runs the query and returns the fetched result. */
   fetch: (options: undefined, settings: { cancelRefetch: boolean }) => Promise<unknown>;
 }
@@ -52,91 +52,21 @@ let boundStore: ProjectStore | null = null;
 let boundHandle: FlowStoreHandle | null = null;
 /** Promise chain that serializes general store mutations in this document. */
 let mutationChain: Promise<void> = Promise.resolve();
-
-/** Route host elements that appear when the active `/project/<id>` view bundle initializes. */
-const PROJECT_ROUTE_HOST_SELECTOR = [
-  "flow-project-shell",
-  "flow-project-page",
-  "flow-character-page",
-  "flow-character-edit-page",
-  "flow-character-preview-panel",
-  "flow-create-character-footer",
-  "flow-edit-character-footer",
-  "flow-scene-builder",
-  "flow-editor-dispatcher",
-  "flow-editor-page",
-  "flow-applet-view-header",
-  "flow-agent-panel",
-].join(", ");
-
-/** Shell banner hosts inside `aisandbox-root` before the primary route outlet activates. */
-const SHELL_BANNER_SELECTOR =
-  "flow-banner, flow-g1-promotional-banner, flow-retention-optin-banner";
-
-/** Angular error code for a required input that has no value yet. */
-const ANGULAR_REQUIRED_INPUT_ERROR = "NG0950";
-
-/** Result of reading the project signal on a verified store instance. */
-type StoreProjectState =
-  | { readonly state: "ready"; readonly projectId: string }
-  | { readonly state: "loading" }
-  | { readonly state: "invalid" };
-
-/** Result of scanning one Angular view for verified `ProjectStore` instances. */
-export interface StoreViewScan {
-  /** Live verified stores whose project signal matches the requested project ID. */
-  readonly matches: ProjectStore[];
-  /** True when a live verified store throws `NG0950` for an unset project input. */
-  readonly inputPending: boolean;
-}
+/** Per-payload gates that unblock `mutationChain` when the server confirms a mutation early. */
+const mutationGates = new WeakMap<Record<string, unknown>, Promise<void>>();
 
 /** Returns the project ID in the current route. */
 export function projectInRoute(): string | null {
   return /\/project\/([^/?#]+)/.exec(location.pathname)?.[1] ?? null;
 }
 
-/** Returns true when `error` reports an unset Angular required input (`NG0950`). */
-function isRequiredInputError(error: unknown): boolean {
-  const code = readOwn(error, "code");
-  if (code === 950 || code === -950) return true;
-  const rawMessage = error instanceof Error
-    ? error.message
-    : typeof error === "string"
-      ? error
-      : readOwn(error, "message");
-  if (typeof rawMessage !== "string") return false;
-  return rawMessage
-    .split(/[^A-Za-z0-9]+/)
-    .includes(ANGULAR_REQUIRED_INPUT_ERROR);
-}
-
-/** Returns true while the lifecycle controller of `service` exists and is not destroyed. */
-function isStoreLifecycleLive(service: object, format: ProjectStoreFormat): boolean {
-  const lifecycle = readOwn(service, format.lifecycle);
-  return Boolean(lifecycle) && !readOwn(lifecycle, format.destroyed);
-}
-
-/** Reads the project ID signal of `service` and reports unset required inputs (`NG0950`). */
-function readStoreProjectId(service: object, format: ProjectStoreFormat): StoreProjectState {
-  const getter = readOwn(service, format.projectId);
-  if (typeof getter !== "function") return { state: "invalid" };
-  try {
-    const value: unknown = getter.call(service);
-    return typeof value === "string" && value
-      ? { state: "ready", projectId: value }
-      : { state: "invalid" };
-  } catch (error) {
-    return isRequiredInputError(error) ? { state: "loading" } : { state: "invalid" };
-  }
-}
-
 /** Checks the active route, lifecycle flag, and project signal of `store`. */
 export function isCurrent({ projectId, service, format }: ProjectStore): boolean {
-  if (!projectId || projectInRoute() !== projectId || !isStoreLifecycleLive(service, format)) {
-    return false;
-  }
-  const project = readStoreProjectId(service, format);
-  return project.state === "ready" && project.projectId === projectId;
+  const currentProject = readOwn(service, format.projectId);
+  const lifecycle = readOwn(service, format.lifecycle);
+  return projectInRoute() === projectId &&
+    Boolean(lifecycle) && !readOwn(lifecycle, format.destroyed) &&
+    typeof currentProject === "function" && currentProject.call(service) === projectId;
 }
 
 /** Clears both the direct store binding and `runtimeState.store`. */
@@ -166,7 +96,7 @@ export function currentProjectStore(projectId: string): ProjectStore | null {
   return active?.projectId === projectId ? active : null;
 }
 
-/** Finds the query by its full project key and initializes the signal query when needed. */
+/** Finds the query by its full project key. */
 function projectQuery({ projectId, service, format }: ProjectStore): ProjectTileQuery | undefined {
   const tiles = readOwn(service, format.tilesService);
   const queryKey = readOwn(tiles, "queryKey");
@@ -175,14 +105,7 @@ function projectQuery({ projectId, service, format }: ProjectStore): ProjectTile
   if (typeof queryKey !== "function" || typeof find !== "function") return undefined;
   const key: unknown = queryKey.call(tiles, projectId);
   if (!isProjectKey(key, projectId)) return undefined;
-  let query = find.call(cache, { queryKey: key, exact: true }) as ProjectTileQuery | undefined;
-  if (!query) {
-    const signalQuery = readOwn(service, format.tileQuery);
-    if (signalQuery && typeof signalQuery === "object") {
-      void readQueryField(signalQuery, "status");
-      query = find.call(cache, { queryKey: key, exact: true }) as ProjectTileQuery | undefined;
-    }
-  }
+  const query = find.call(cache, { queryKey: key, exact: true }) as ProjectTileQuery | undefined;
   return isProjectKey(query?.queryKey, projectId) ? query : undefined;
 }
 
@@ -191,39 +114,17 @@ function isProjectKey(key: unknown, projectId: string): boolean {
   return Array.isArray(key) && key.length === 2 && key[0] === "PROJECT_TILES" && key[1] === projectId;
 }
 
-/** Reads a boolean or status field from a TanStack signal query proxy without throwing. */
-function readQueryField(signalQuery: object, key: string): unknown {
-  try {
-    if (!(key in signalQuery)) return undefined;
-    const prop = readOwn(signalQuery, key);
-    return typeof prop === "function" ? prop.call(signalQuery) : prop;
-  } catch (error) {
-    return isRequiredInputError(error) ? ANGULAR_REQUIRED_INPUT_ERROR : undefined;
-  }
-}
-
 /** Returns true while the verified tile query of `store` loads initial rows. */
 export function isProjectStorePending(store: ProjectStore): boolean {
   if (!isCurrent(store)) return false;
   const signalQuery = readOwn(store.service, store.format.tileQuery);
-  if (signalQuery && typeof signalQuery === "object") {
-    const loading = readQueryField(signalQuery, "isLoading");
-    const fetchStatus = readQueryField(signalQuery, "fetchStatus");
-    const status = readQueryField(signalQuery, "status");
-    if (
-      loading === ANGULAR_REQUIRED_INPUT_ERROR ||
-      fetchStatus === ANGULAR_REQUIRED_INPUT_ERROR ||
-      status === ANGULAR_REQUIRED_INPUT_ERROR
-    ) {
+  if (signalQuery && typeof signalQuery === "object" && "isPending" in signalQuery) {
+    const isPending = readOwn(signalQuery, "isPending");
+    if (typeof isPending === "function" ? Boolean(isPending.call(signalQuery)) : isPending === true) {
       return true;
     }
-    if (typeof loading === "boolean") return loading;
-    if (typeof fetchStatus === "string") {
-      return status === "pending" && fetchStatus === "fetching";
-    }
   }
-  const state = projectQuery(store)?.state;
-  return state?.status === "pending" && state.fetchStatus === "fetching";
+  return projectQuery(store)?.state.status === "pending";
 }
 
 /** Indexes a validated tile row array by tile ID. */
@@ -255,13 +156,8 @@ export function readProjectStore(store: ProjectStore): Map<string, FlowTile> | n
   }
   const signalQuery = readOwn(store.service, store.format.tileQuery);
   if (!signalQuery || typeof signalQuery !== "object" || !("data" in signalQuery)) return null;
-  let signalData: unknown;
-  try {
-    const readData = readOwn(signalQuery, "data");
-    signalData = typeof readData === "function" ? readData.call(signalQuery) : readData;
-  } catch {
-    return null;
-  }
+  const readData = readOwn(signalQuery, "data");
+  const signalData: unknown = typeof readData === "function" ? readData.call(signalQuery) : readData;
   return indexTileRows(signalData) ?? tileMap(signalData, store.format.rows);
 }
 
@@ -286,7 +182,7 @@ function resolveAsyncMutator(
   }
   if (!mutator || typeof mutator !== "object") return null;
   const keys = Reflect.ownKeys(mutator);
-  for (const key of ["mutateAsync", "oe", "re"]) {
+  for (const key of ["mutateAsync", "oe", "re", "Ie"]) {
     if (!keys.includes(key)) continue;
     const fn = readOwn(mutator, key);
     if (typeof fn === "function" && !isAngularSignal(fn)) {
@@ -389,8 +285,12 @@ async function dispatchStoreMutation(
 
 /** Serializes general store mutations in the current page session. */
 function mutateStore(store: ProjectStore, payload: Record<string, unknown>): Promise<unknown> {
-  const run = mutationChain.then(() => dispatchStoreMutation(store, payload));
-  mutationChain = run.then(() => undefined, () => undefined);
+  const gate = mutationGates.get(payload);
+  mutationGates.delete(payload);
+  const prev = mutationChain;
+  const run = prev.then(() => dispatchStoreMutation(store, payload));
+  const settled = run.then(() => undefined, () => undefined);
+  mutationChain = gate ? prev.then(() => Promise.race([settled, gate])) : settled;
   return run;
 }
 
@@ -427,125 +327,33 @@ function verifiedStoreLayout(): { format: ProjectStoreFormat; storeClass: Functi
   return typeof storeClass === "function" ? { format, storeClass } : null;
 }
 
-/** Scans one Angular `LView` array for matching or input-pending verified `ProjectStore` instances. */
-export function inspectProjectStoreInView(
+/** Collects live `ProjectStore` candidates from one Angular `LView` array. */
+export function findProjectStoreInView(
   view: unknown,
   projectId: string,
   seen = new Set<object>(),
-): StoreViewScan {
-  if (!Array.isArray(view)) return { matches: [], inputPending: false };
+): ProjectStore[] {
+  if (!Array.isArray(view)) return [];
   const layout = verifiedStoreLayout();
-  if (!layout) return { matches: [], inputPending: false };
+  if (!layout) return [];
   const { format, storeClass } = layout;
   const matches: ProjectStore[] = [];
-  let inputPending = false;
   const consider = (value: unknown): void => {
     if (!value || typeof value !== "object" || seen.has(value)) return;
     seen.add(value);
-    if (!(value instanceof storeClass) || !isStoreLifecycleLive(value, format)) return;
-    const project = readStoreProjectId(value, format);
-    if (project.state === "loading") {
-      inputPending = true;
-      return;
-    }
-    if (project.state === "ready" && project.projectId === projectId && projectInRoute() === projectId) {
-      matches.push({ projectId, service: value, format });
-    }
+    if (!(value instanceof storeClass)) return;
+    const candidate: ProjectStore = { projectId, service: value, format };
+    if (isCurrent(candidate)) matches.push(candidate);
   };
 
   for (const slot of view) {
     consider(slot);
-    if (
-      !slot ||
-      typeof slot !== "object" ||
-      Array.isArray(slot) ||
-      slot instanceof Node ||
-      slot instanceof Map ||
-      slot instanceof Set
-    ) {
-      continue;
-    }
-    const checked = new Set<string>();
+    if (!slot || typeof slot !== "object" || slot instanceof Node) continue;
     for (const key of format.componentSlots) {
-      checked.add(key);
-      consider(Object.getOwnPropertyDescriptor(slot, key)?.value);
-    }
-    for (const key of Object.keys(slot)) {
-      if (checked.has(key)) continue;
       consider(Object.getOwnPropertyDescriptor(slot, key)?.value);
     }
   }
-  return { matches, inputPending };
-}
-
-/** Scans connected project route hosts and parent `LView` chains for verified stores. */
-function scanConnectedRouteViews(
-  projectId: string,
-  seen = new Set<object>(),
-): { matches: Array<{ store: ProjectStore; view: NgLView }>; inputPending: boolean } {
-  const matches: Array<{ store: ProjectStore; view: NgLView }> = [];
-  let inputPending = false;
-  const seenViews = new Set<NgLView>();
-  const listedHosts = Array.from(document.querySelectorAll(PROJECT_ROUTE_HOST_SELECTOR));
-  const fallbackHost = listedHosts.length === 0
-    ? document.querySelector("aisandbox-root router-outlet:not([name]), app-root router-outlet:not([name])")
-        ?.nextElementSibling ?? null
-    : null;
-  const hosts = fallbackHost ? [fallbackHost] : listedHosts;
-  for (const host of hosts) {
-    let cur: Element | null = host;
-    for (let steps = 0; cur && steps < 6; steps += 1) {
-      let view: NgLView | null = resolveLView(cur);
-      for (let depth = 0; depth < 6 && Array.isArray(view); depth += 1) {
-        if (!seenViews.has(view)) {
-          seenViews.add(view);
-          const scan = inspectProjectStoreInView(view, projectId, seen);
-          for (const store of scan.matches) {
-            matches.push({ store, view });
-          }
-          inputPending ||= scan.inputPending;
-        }
-        view = Array.isArray(view[3]) ? view[3] : Array.isArray(view[15]) ? view[15] : null;
-      }
-      cur = cur.parentElement;
-    }
-  }
-  return { matches, inputPending };
-}
-
-/** Returns true when registered or connected views hold a verified store with an unset input. */
-function hasPendingProjectStoreInput(projectId: string): boolean {
-  const seen = new Set<object>();
-  if (runtimeState.ngLViewMap instanceof Map) {
-    for (const view of runtimeState.ngLViewMap.values()) {
-      if (inspectProjectStoreInView(view, projectId, seen).inputPending) return true;
-    }
-  }
-  return scanConnectedRouteViews(projectId, seen).inputPending;
-}
-
-/** Returns true while the `/project/<id>` route view is not in the document yet. */
-export function isProjectRouteLoading(): boolean {
-  if (document.querySelector(PROJECT_ROUTE_HOST_SELECTOR)) return false;
-  if (document.querySelector("flow-landing-page")) return false;
-  if (document.querySelector("flow-loading-page, .projects-loading-container")) return true;
-  if (document.readyState !== "complete") return true;
-  const root = document.querySelector("aisandbox-root, app-root");
-  if (!root) return false;
-  if (root.childElementCount === 0) return true;
-  const outlet = root.querySelector("router-outlet:not([name])");
-  if (!outlet || outlet.nextElementSibling) return false;
-  for (const el of root.querySelectorAll("*")) {
-    if (
-      el !== outlet &&
-      el.tagName.includes("-") &&
-      !el.matches(SHELL_BANNER_SELECTOR) &&
-      !el.closest(SHELL_BANNER_SELECTOR)
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return matches;
 }
 
 /** Reports whether the current runtime has a bound and ready store for `projectId`. */
@@ -557,11 +365,7 @@ export function projectStoreStatus(projectId: string): ProjectStoreStatus {
   }
   if (projectInRoute() !== projectId) return { ok: false, error: "project_changed" };
   const store = currentProjectStore(projectId);
-  if (!store) {
-    return isProjectRouteLoading() || hasPendingProjectStoreInput(projectId)
-      ? { ok: false, error: "store_loading" }
-      : { ok: false, error: "collection_store_not_bound" };
-  }
+  if (!store) return { ok: false, error: "collection_store_not_bound" };
   if (isProjectStorePending(store)) {
     return { ok: false, bound: true, error: "store_loading" };
   }
@@ -589,49 +393,26 @@ export function bindProjectStore(maps: unknown[], projectId: string): ProjectSto
   if (projectInRoute() !== projectId) return { ok: false, error: "project_changed" };
   if (!verifiedStoreLayout()) {
     clearProjectStore();
-    return isProjectRouteLoading()
-      ? { ok: false, error: "store_loading" }
-      : { ok: false, error: "collection_store_not_bound" };
-  }
-
-  if (!(runtimeState.ngLViewMap instanceof Map)) {
-    bindAngularViews(maps, `${PROJECT_ROUTE_HOST_SELECTOR}, aisandbox-root, app-root`);
+    return { ok: false, error: "collection_store_not_bound" };
   }
 
   const seen = new Set<object>();
-  const candidates: Array<{ store: ProjectStore; views?: Map<number, NgLView> }> = [];
-  const viewMaps: Array<Map<number, NgLView>> = [];
-  let inputPending = false;
+  const candidates: Array<{ store: ProjectStore; views: Map<number, NgLView> }> = [];
   for (const map of maps) {
     if (!isNgLViewMap(map)) continue;
-    viewMaps.push(map);
     for (const view of map.values()) {
-      const scan = inspectProjectStoreInView(view, projectId, seen);
-      inputPending ||= scan.inputPending;
-      for (const store of scan.matches) {
+      for (const store of findProjectStoreInView(view, projectId, seen)) {
         candidates.push({ store, views: map });
       }
     }
-  }
-  const connected = scanConnectedRouteViews(projectId, seen);
-  inputPending ||= connected.inputPending;
-  for (const { store, view } of connected.matches) {
-    const slotId = view[19];
-    const views = typeof slotId === "number"
-      ? viewMaps.find((map) => map.get(slotId) === view)
-      : undefined;
-    candidates.push({ store, views });
   }
 
   const selectedStore = selectProjectStoreCandidate(candidates.map(({ store }) => store));
   const selected = candidates.find(({ store }) => store === selectedStore);
   if (!selected) {
     clearProjectStore();
-    if (candidates.length > 1) {
-      return { ok: false, error: "ambiguous_collection_store" };
-    }
-    return inputPending || isProjectRouteLoading()
-      ? { ok: false, error: "store_loading" }
+    return candidates.length > 1
+      ? { ok: false, error: "ambiguous_collection_store" }
       : { ok: false, error: "collection_store_not_bound" };
   }
   installProjectStore(selected.store, selected.views);
@@ -684,10 +465,42 @@ export async function refreshProjectStore(store: ProjectStore): Promise<Map<stri
 const MUTATION_TIMEOUT_MS = 10_000;
 /** Time between checks for a submitted change. */
 const MUTATION_CHECK_INTERVAL_MS = 250;
-/** True until the previous project submission settles. */
+/** Active submissions that have not settled or been confirmed by the server. */
+const activeProjectMutations = new Set<symbol>();
+/** True until all active project submissions settle or are confirmed by the server. */
 export let projectMutationPending = false;
 /** Projects that need a new query result after a mutation. */
 export const projectsToRefresh = new Set<string>();
+
+/** Guard for one active project submission and its optional `mutationChain` gate. */
+export interface ProjectMutationGuard {
+  /** Marks this submission settled or confirmed and releases its gate. */
+  readonly finish: () => void;
+  /** Binds this submission's gate to a `mutateStore` payload. */
+  readonly attach: <T extends Record<string, unknown>>(payload: T) => T;
+}
+
+/** Marks one project submission as pending and returns its idempotent guard. */
+export function beginProjectMutation(): ProjectMutationGuard {
+  const token = Symbol("project_mutation");
+  activeProjectMutations.add(token);
+  projectMutationPending = true;
+  let releaseGate: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve;
+  });
+  return {
+    finish: () => {
+      if (!activeProjectMutations.delete(token)) return;
+      projectMutationPending = activeProjectMutations.size > 0;
+      releaseGate?.();
+    },
+    attach: <T extends Record<string, unknown>>(payload: T): T => {
+      mutationGates.set(payload, gate);
+      return payload;
+    },
+  };
+}
 
 /** Sends one mutation and confirms it from a new server result. */
 export async function mutateAndVerify(
@@ -695,7 +508,7 @@ export async function mutateAndVerify(
   payload: Record<string, unknown>,
   verified: (tiles: Map<string, FlowTile>) => boolean,
 ): Promise<Map<string, FlowTile> | null> {
-  projectMutationPending = true;
+  const mutation = beginProjectMutation();
   projectsToRefresh.add(store.projectId);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
@@ -722,7 +535,7 @@ export async function mutateAndVerify(
     } catch {
       return null;
     } finally {
-      projectMutationPending = false;
+      mutation.finish();
     }
   })();
   try {
@@ -732,19 +545,26 @@ export async function mutateAndVerify(
   }
 }
 
-/** Refreshes the project before the next operation after an unknown result. */
-export async function refreshAfterUnknown(store: ProjectStore): Promise<Map<string, FlowTile> | null> {
+/** Fetches a new tile result from the server within the mutation time limit. */
+export async function fetchProjectStore(
+  store: ProjectStore,
+): Promise<Map<string, FlowTile> | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), MUTATION_TIMEOUT_MS);
   });
   try {
-    const tiles = await Promise.race([refreshProjectStore(store), timeout]);
-    if (tiles) projectsToRefresh.delete(store.projectId);
-    return tiles;
+    return await Promise.race([refreshProjectStore(store), timeout]);
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Refreshes the project before the next operation after an unknown result. */
+export async function refreshAfterUnknown(store: ProjectStore): Promise<Map<string, FlowTile> | null> {
+  const tiles = await fetchProjectStore(store);
+  if (tiles) projectsToRefresh.delete(store.projectId);
+  return tiles;
 }

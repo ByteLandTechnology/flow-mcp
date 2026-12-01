@@ -107,12 +107,8 @@ function liveBinding(projectId: string): Binding | undefined {
     | undefined;
   if (life?.[format.destroyed] !== false) return;
   const project = Reflect.get(page, format.project);
-  if (typeof project !== "function") return;
-  try {
-    if (project.call(page) === projectId) return binding;
-  } catch {
-    return;
-  }
+  if (typeof project === "function" && project.call(page) === projectId)
+    return binding;
 }
 
 /** Returns true if the active document has a binding for this project. */
@@ -169,8 +165,9 @@ export function bindAgent(
       const ns = namespace();
       const injector = page[format.injector] as AgentInjector | undefined;
       const composer = injector?.get?.(ns[format.composer]) as
-        | { wb?: () => boolean }
+        | Record<string, unknown>
         | undefined;
+      const canSendField = format.canSend ?? "wb";
       const permissions = injector?.get?.(ns[format.permissions]) as
         | object
         | undefined;
@@ -199,7 +196,7 @@ export function bindAgent(
         typeof transport.ev !== "function" ||
         typeof questions?.OA !== "function" ||
         !permissions ||
-        typeof composer?.wb !== "function"
+        typeof composer?.[canSendField] !== "function"
       )
         continue;
       binding = {
@@ -211,7 +208,7 @@ export function bindAgent(
         questions,
         permissions,
         flow,
-        canSend: () => composer.wb?.() === true,
+        canSend: () => (composer[canSendField] as () => boolean)() === true,
         drafts: binding?.page === page ? binding.drafts : new Set(),
       };
       return true;

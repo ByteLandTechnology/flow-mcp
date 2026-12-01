@@ -6,7 +6,7 @@
 import { isLiveLView, readOwn, resolveLView } from "./angular";
 import { cleanMediaId, delay, legacyMedia, legacyTile, readMediaUrl } from "./dom";
 import { projectUploadCompatibility } from "./frontend_compatibility";
-import { MEDIA_UPLOAD_EXPORTS } from "./frontend_builds";
+import { MEDIA_UPLOAD_EXPORTS, uploadMediaFields } from "./frontend_builds";
 import type { MediaUploadFields, MediaUploadFormat, ProjectUploadFormat } from "./frontend_builds";
 import { uploadUiAction } from "./open_upload_trigger";
 import { projectStore } from "./project_store";
@@ -264,7 +264,7 @@ function videoTranscodeState(
 ): { state: "ready"; tile: UploadedTile } | { state: "pending" } | { state: "failed"; message: string } {
   const media = tileMediaPayload(tile);
   const status = media?.Zc?.toLowerCase();
-  const uploadedFlag = readOwn(media, "vp");
+  const uploadedFlag = readOwn(media, uploadMediaFields().uploaded);
   if (
     tile.type === "FAILED_ASSET" ||
     status === "failed" ||
@@ -362,7 +362,7 @@ async function uploadFile(
     const initial = await new Promise<UploadedTile>((resolve, reject) => {
       submit({
         type: video ? "upload_video" : "upload_image",
-        ua: input.projectId,
+        [fields.project]: input.projectId,
         ...(input.collectionId ? { tb: input.collectionId } : {}),
         [fields.workflow]: workflow,
         [fields.media]: media,
@@ -428,14 +428,9 @@ function projectWorkspaceRoute(pathname: string): { projectId: string; collectio
 /** Checks the route and lifecycle of a project workspace component. */
 function isCurrentPage(page: object, format: ProjectUploadFormat["page"], projectId: string): boolean {
   if (projectWorkspaceRoute(location.pathname)?.projectId !== projectId) return false;
-  if (readOwn(readOwn(page, format.lifecycle), format.destroyed) !== false) return false;
   const project = readOwn(page, format.project);
-  if (typeof project !== "function") return false;
-  try {
-    return project.call(page) === projectId;
-  } catch {
-    return false;
-  }
+  return readOwn(readOwn(page, format.lifecycle), format.destroyed) === false &&
+    typeof project === "function" && project.call(page) === projectId;
 }
 
 /** Finds the live project page that owns the upload services. */

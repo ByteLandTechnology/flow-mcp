@@ -3,7 +3,7 @@
 
 // List and assign Google Flow character voices inside the character editor.
 
-import { readLViewSlotId, readOwn, resolveLView, startMapCapture } from "./angular";
+import { readOwn, startMapCapture, type NgContextCarrier } from "./angular";
 import { VOICE_ICON_WORDS, voicePane } from "./character_extra";
 import {
   clickButtonByRegex,
@@ -55,7 +55,7 @@ export async function characterVoiceOp(
   const format = characterVoiceFormat();
 
   function isFormBusy(comp: CharacterFormComponent | null): boolean {
-    const busyFn = readOwn(comp, format.busy);
+    const busyFn = format.busy ? readOwn(comp, format.busy) : undefined;
     return typeof busyFn === "function" && Boolean(busyFn.call(comp));
   }
 
@@ -118,15 +118,14 @@ export async function characterVoiceOp(
       };
       return walk(rootLv, 0);
     };
-    const resolvedLv = resolveLView(form);
+    const formNg = (form as NgContextCarrier).__ngContext__;
     const direct =
-      scanLView(resolvedLv, isExactComp) || scanLView(resolvedLv, isFormComp);
+      scanLView(formNg, isExactComp) || scanLView(formNg, isFormComp);
     if (direct) {
       formComponents.set(form, direct);
       return direct;
     }
-    const formSlotId = readLViewSlotId(form);
-    if (formSlotId === null || probedForms.has(form)) {
+    if (typeof formNg !== "number" || probedForms.has(form)) {
       return null;
     }
     probedForms.add(form);
@@ -182,7 +181,7 @@ export async function characterVoiceOp(
     } finally {
       stop();
     }
-    const idx = formSlotId;
+    const idx = formNg;
     const findAcrossCaptured = (
       predicate: (c: unknown) => c is CharacterFormComponent,
     ): CharacterFormComponent | null => {
