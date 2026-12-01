@@ -5,10 +5,10 @@
 
 import {
   buildProjectUrl,
+  readLViewSlotId,
   readOwn,
   resolveLView,
   withMapCapture,
-  type NgContextCarrier,
 } from "./angular";
 import { delay, elText, setNativeValue } from "./dom";
 import { projectTitleFormat } from "./frontend_builds";
@@ -137,19 +137,22 @@ export async function projectsOp(req: ProjectsOpRequest): Promise<unknown> {
         }
       }
       if (!pid) {
-        const ng = (card as NgContextCarrier).__ngContext__;
-        if (Array.isArray(ng)) {
-          pid = extractIdFromObject(ng, 0, new Set());
-        } else if (typeof ng === "number") {
-          for (const sm of seenMaps) {
-            try {
-              const lv = sm.get(ng);
-              if (Array.isArray(lv)) {
-                pid = extractIdFromObject(lv, 0, new Set());
-                if (pid) break;
+        const resolved = resolveLView(card);
+        if (resolved) {
+          pid = extractIdFromObject(resolved, 0, new Set());
+        } else {
+          const slotId = readLViewSlotId(card);
+          if (slotId !== null) {
+            for (const sm of seenMaps) {
+              try {
+                const lv = sm.get(slotId);
+                if (Array.isArray(lv)) {
+                  pid = extractIdFromObject(lv, 0, new Set());
+                  if (pid) break;
+                }
+              } catch {
+                // Ignore map read error.
               }
-            } catch {
-              // Ignore map read error.
             }
           }
         }

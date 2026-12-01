@@ -17,10 +17,12 @@ import type { AngularRouter, FlowStoreHandle, FlowTile, NgLView } from "./types"
 
 /** Object with optional Angular Ivy `__ngContext__` or internal `lView` links. */
 export interface NgContextCarrier {
-  /** Angular Ivy LView array or registry slot index. */
+  /** Angular Ivy LView array, registry slot index, or upgraded LContext wrapper. */
   __ngContext__?: number | NgLView | Record<string, unknown>;
   /** Embedded view LView reference. */
   lView?: NgLView;
+  /** Registry slot ID on an upgraded LContext wrapper. */
+  lViewId?: number;
 }
 
 /** Reads an own or prototype property safely without triggering exceptions. */
@@ -53,13 +55,30 @@ export function isNgLViewMap(m: unknown): m is Map<number, NgLView> {
   return false;
 }
 
+/** Reads the Angular `LView` registry slot ID from a host node or context value. */
+export function readLViewSlotId(elOrCtx: unknown): number | null {
+  const ctxObj =
+    elOrCtx && typeof elOrCtx === "object"
+      ? (elOrCtx as NgContextCarrier)
+      : null;
+  const raw: unknown =
+    ctxObj && "__ngContext__" in ctxObj ? ctxObj.__ngContext__ : elOrCtx;
+  if (typeof raw === "number") return raw;
+  if (raw && typeof raw === "object" && !(raw instanceof Node)) {
+    const id = readOwn(raw, "lViewId");
+    if (typeof id === "number") return id;
+  }
+  const view = resolveLView(elOrCtx);
+  return typeof view?.[19] === "number" ? view[19] : null;
+}
+
 /** Binds the live Angular view registry that contains the selected host context. */
 export function bindAngularViews(maps: unknown[], selector: string): boolean {
   for (const host of document.querySelectorAll(selector)) {
-    const context = readOwn(host, "__ngContext__");
-    if (typeof context !== "number") continue;
+    const slotId = readLViewSlotId(host);
+    if (slotId === null) continue;
     const views = maps.find((map): map is Map<number, NgLView> =>
-      isNgLViewMap(map) && isLiveLView(map.get(context)),
+      isNgLViewMap(map) && isLiveLView(map.get(slotId)),
     );
     if (views) {
       runtimeState.ngLViewMap = views;
@@ -83,12 +102,16 @@ export function resolveLView(elOrCtx: unknown): NgLView | null {
       ? runtimeState.ngLViewMap.get(raw) || null
       : null;
   }
-  if (raw && typeof raw === "object") {
+  if (raw && typeof raw === "object" && !(raw instanceof Node)) {
     const lView = readOwn(raw, "lView");
     if (Array.isArray(lView)) return lView;
     const contextField = frontendBuild(readBuildLabel())?.projectStore.lContextView;
     const verifiedView = contextField ? readOwn(raw, contextField) : undefined;
-    return Array.isArray(verifiedView) ? verifiedView : null;
+    if (Array.isArray(verifiedView)) return verifiedView;
+    const id = readOwn(raw, "lViewId");
+    if (typeof id === "number" && runtimeState.ngLViewMap instanceof Map) {
+      return runtimeState.ngLViewMap.get(id) || null;
+    }
   }
   return null;
 }
