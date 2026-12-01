@@ -58,7 +58,7 @@ interface IngredientTarget {
 
 /** Checks whether a prompt item refers to the exact requested asset or character. */
 function itemMatchesTarget(item: unknown, target: IngredientTarget): boolean {
-  const ids = ["id", "workflowId", "entityId", "mediaId", "primaryMediaId", "Oc"]
+  const ids = ["id", "workflowId", "entityId", "mediaId", "primaryMediaId", "Oc", "vc"]
     .map((field) => readOwn(item, field))
     .map((value) => cleanMediaId(typeof value === "number" ? String(value) : value))
     .filter(Boolean);
@@ -72,9 +72,9 @@ function itemMatchesTarget(item: unknown, target: IngredientTarget): boolean {
 
 /** Returns true while a prompt item is loading or when it cannot be submitted. */
 function itemNotReady(item: unknown): boolean {
-  const invalid = /^(?:INVALID|ERROR|FAILED|PENDING|LOADING)(?:_|$)/i;
+  const invalid = /^(?:INVALID|ERROR|FAILED|PENDING|LOADING)(?:_|$)|_NOT_SUPPORTED$/i;
   return readOwn(item, "isLoading") === true ||
-    ["Rp", "tl"].some((field) => {
+    ["Rp", "tl", "Gq"].some((field) => {
       const state = readOwn(item, field);
       return typeof state === "string" && invalid.test(state);
     });
@@ -83,10 +83,12 @@ function itemNotReady(item: unknown): boolean {
 /** Verifies the requested frame in each slot before the prompt can be submitted. */
 function framesReady(items: unknown[] | null, targets: IngredientTarget[]): boolean {
   if (!items || items.length !== targets.length) return false;
-  const hasSlots = items.some((item) => readOwn(item, "Ud") != null);
+  const hasSlots = items.some((item) => readOwn(item, "Ud") != null || readOwn(item, "Xd") === "FIRST_FRAME");
   return targets.every((target, index) => {
     const slot = index === 0 ? "FIRST_FRAME" : "LAST_FRAME";
-    const item = hasSlots ? items.find((entry) => readOwn(entry, "Ud") === slot) : items[index];
+    const item = hasSlots
+      ? items.find((entry) => readOwn(entry, "Ud") === slot || readOwn(entry, "Xd") === slot)
+      : items[index];
     return !itemNotReady(item) && itemMatchesTarget(item, target);
   });
 }
@@ -231,6 +233,8 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     ux?: ReturnType<typeof findLiveBasePromptBox>,
   ): Array<Record<string, unknown>> | null => {
     const raw =
+      page?.Oa?.rc?.all?.() ??
+      ux?.Oa?.rc?.all?.() ??
       page?.Qa?.oc?.all?.() ??
       page?.Qa?.kc?.all?.() ??
       page?.oc?.all?.() ??
@@ -267,7 +271,8 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     ? findLiveBasePromptBox(false, findPromptBoxHost(initialPage))
     : null;
   const initialQaMode = String(
-    initialPage?.Qa?.config?.mode?.() || initialUx?.Qa?.config?.mode?.() || "",
+    initialPage?.Oa?.config?.mode?.() || initialPage?.Qa?.config?.mode?.() ||
+      initialUx?.Qa?.config?.mode?.() || "",
   );
   const hasAddIngredientsBtn = ingSearchRoots.some((root) =>
     Array.from(root.querySelectorAll('button, [role="button"]')).some(

@@ -5,6 +5,7 @@
 
 import { isLiveLView, readAngularTooltip, readOwn, resolveLView, withLViewMapCapture } from "./angular";
 import { delay, elText, isDisabledProp, isVisibleEnabled } from "./dom";
+import { frontendBuild, readBuildLabel } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type {
   BasePromptBoxInstance,
@@ -129,10 +130,8 @@ export async function ensureManualComposer(): Promise<HTMLElement | null> {
 
 /** Finds the live `flow-project-page` Angular component instance. */
 export function findProjectPageInstance(): ProjectPageInstance | null {
-  const pageCtor = readOwn(
-    readOwn(window, "default_AiSandboxAngularFrontend"),
-    "uu",
-  );
+  const pageName = frontendBuild(readBuildLabel())?.operations.project_upload?.page.page ?? "uu";
+  const pageCtor = readOwn(readOwn(window, "default_AiSandboxAngularFrontend"), pageName);
   const isProjPage = (cand: unknown): cand is ProjectPageInstance => {
     if (!cand || typeof cand !== "object" || cand instanceof Node) return false;
     if (typeof pageCtor === "function" && cand instanceof pageCtor) return true;
