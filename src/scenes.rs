@@ -181,7 +181,8 @@ fn runtime_scene_error(res: Value) -> anyhow::Error {
 /// Returns `true` when `call_flow_async` failed after the CDP evaluation request left for the page.
 fn write_could_have_happened(error: &anyhow::Error) -> bool {
     let message = error.to_string();
-    if message.starts_with("Timed out waiting for CDP command Runtime.evaluate")
+    if message.starts_with("JavaScript error")
+        || message.starts_with("Timed out waiting for CDP command Runtime.evaluate")
         || message.starts_with("Chrome CDP closed during Runtime.evaluate")
         || message == "Chrome CDP connection closed"
     {

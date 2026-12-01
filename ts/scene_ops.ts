@@ -4,7 +4,7 @@
 // Create Google Flow scenes and append workflow clips via bound store state.
 
 import { createScene } from "./angular";
-import { delay, isTrashedTile, legacyTile } from "./dom";
+import { delay, findMediaContainer, isTrashedTile, legacyTile } from "./dom";
 import { activeProjectStoreFormat, readBuildLabel } from "./frontend_builds";
 import {
   beginProjectMutation,
@@ -19,6 +19,10 @@ import { sceneContents } from "./scene_tiles";
 import { clearStore, runtimeState } from "./state";
 import type { FlowTile, SceneClipItem, SceneOpRequest } from "./types";
 
+/** Number of reads that confirm a scene change after the callback times out. */
+const SCENE_CONFIRM_ATTEMPTS = 8;
+/** Time between two confirmation reads. */
+const SCENE_CONFIRM_INTERVAL_MS = 1_000;
 /** Maximum time in milliseconds to wait for a scene clip addition callback. */
 const SCENE_ADD_CLIPS_TIMEOUT_MS = 10_000;
 
@@ -66,13 +70,7 @@ function readClipIdentity(clip: SceneClipItem | undefined): ClipIdentity {
 /** Reads the primary media ID of a source project tile when present. */
 function sourcePrimaryMediaId(rawTile: FlowTile | undefined): string | null {
   const tile = legacyTile(rawTile);
-  const raw =
-    tile?.primaryMediaId ??
-    tile?.Fb?.id ??
-    tile?.Fb?.mediaId ??
-    tile?.fb?.mediaId ??
-    tile?.mediaId ??
-    null;
+  const raw = tile?.primaryMediaId ?? (rawTile ? findMediaContainer(rawTile)?.[1].id : undefined) ?? null;
   return raw == null || raw === "" ? null : String(raw);
 }
 
@@ -269,6 +267,8 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
     const projectId = helper.projectId;
     const store = projectId ? currentProjectStore(projectId) : null;
     const mutation = beginProjectMutation();
+    let baseline: ReturnType<typeof readClipIdentity>[] | null;
+    let expectedClips: ExpectedClip[];
     try {
       if (projectId && projectsToRefresh.has(projectId)) {
         const refreshed = store ? await refreshAfterUnknown(store) : null;
@@ -282,6 +282,18 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
         mutation.finish();
         return { ok: false, error: "scene_not_found", scene_id: sceneId };
       }
+      const beforeScene = findLiveSceneTile(tileMap, sceneId);
+      baseline = beforeScene
+        ? sceneContents(beforeScene).clips.map(readClipIdentity)
+        : null;
+      expectedClips = assetIds.map((assetId) => {
+        const rawSource = tileMap?.get(assetId);
+        return {
+          assetId,
+          workflowId: String(rawSource?.workflowId || assetId),
+          primaryMediaId: sourcePrimaryMediaId(rawSource),
+        };
+      });
     } catch (err) {
       mutation.finish();
       return {
@@ -289,19 +301,6 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
         error: err instanceof Error ? err.message : String(err ?? "project_refresh_failed"),
       };
     }
-
-    const beforeScene = findLiveSceneTile(tileMap, sceneId);
-    const baseline = beforeScene
-      ? sceneContents(beforeScene).clips.map(readClipIdentity)
-      : null;
-    const expectedClips: ExpectedClip[] = assetIds.map((assetId) => {
-      const rawSource = tileMap?.get(assetId);
-      return {
-        assetId,
-        workflowId: String(rawSource?.workflowId || assetId),
-        primaryMediaId: sourcePrimaryMediaId(rawSource),
-      };
-    });
     const workflowIds = expectedClips.map((clip) => clip.workflowId);
 
     let callbackErr: unknown = null;
@@ -325,7 +324,6 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
 
     if (projectId) projectsToRefresh.add(projectId);
     let mutateSettled = false;
-    let mutateSucceeded = false;
     let releaseOnMutateSettle = false;
     let lateError: string | null = null;
     const payload = mutation.attach({
@@ -344,9 +342,6 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
     void mutatePromise.then(
       () => {
         mutateSettled = true;
-        if (callbackErr === null) {
-          mutateSucceeded = true;
-        }
         completion.resolve();
         if (releaseOnMutateSettle) {
           mutation.finish();
@@ -418,13 +413,18 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
       }
 
       if (outcome.kind === "timeout") {
-        const freshTiles = store ? await fetchProjectStore(store) : null;
-        const afterScene = findLiveSceneTile(freshTiles, sceneId);
-        if (
-          baseline !== null &&
-          afterScene !== null &&
-          sceneClipsConfirmed(baseline, afterScene, expectedClips, req.position)
-        ) {
+        let confirmed = false;
+        for (let attempt = 0; attempt < SCENE_CONFIRM_ATTEMPTS && !confirmed; attempt += 1) {
+          if (attempt > 0) await delay(SCENE_CONFIRM_INTERVAL_MS);
+          const freshTiles = store ? await fetchProjectStore(store) : null;
+          const afterScene = findLiveSceneTile(freshTiles, sceneId);
+          confirmed =
+            baseline !== null &&
+            afterScene !== null &&
+            sceneClipsConfirmed(baseline, afterScene, expectedClips, req.position);
+          if (lateError !== null) break;
+        }
+        if (confirmed) {
           mutation.finish();
           if (projectId) projectsToRefresh.delete(projectId);
           return {
@@ -441,12 +441,6 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
             releaseOnMutateSettle = true;
           }
           return { ok: false, error: lateError };
-        }
-        if (mutateSucceeded) {
-          mutation.finish();
-          if (projectId) projectsToRefresh.delete(projectId);
-          await delay(400);
-          return { ok: true, scene_id: sceneId, added: assetIds.length };
         }
         if (mutateSettled) {
           mutation.finish();
@@ -467,7 +461,7 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
       if (projectId) projectsToRefresh.delete(projectId);
       await delay(400);
       return { ok: true, scene_id: sceneId, added: assetIds.length };
-    } catch {
+    } catch (err) {
       if (mutateSettled) {
         mutation.finish();
       } else {
@@ -476,6 +470,7 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
       return {
         ok: false,
         error: "outcome_unknown",
+        detail: err instanceof Error ? err.message : String(err),
         project_id: projectId,
         stage: "add_clips",
         scene_id: sceneId,
