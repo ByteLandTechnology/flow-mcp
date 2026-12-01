@@ -623,7 +623,9 @@ export interface ProjectMetadataFormat {
   /** Infinite query and page items property for `SHARED_PROJECTS` on `flow-projects-grid`. */
   sharedQuery: string;
   /** Feature-flag method on `flow-projects-grid` reporting whether `SHARED_PROJECTS` is enabled. */
-  sharedEnabled?: string;
+  sharedEnabled: string;
+  /** Injected feature-flags service property on `flow-projects-grid`. */
+  gridFlags: string;
   /** Getter method returning the project ID on a card or details protobuf message. */
   cardIdGetter: string;
   /** Getter method returning the card metadata protobuf message. */

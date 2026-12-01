@@ -969,8 +969,9 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
       metadataService: "Rb", metadataServiceClass: "$N", metadataQuery: "Ag",
       metadataMutator: "Lc", metadataDispatcher: "YJ", titleSignal: "Jk", titleField: "Sg",
       projectKey: "pM", projectInfoGetter: "AE", projectTitleGetter: "tI", gridClass: "Y7",
-      ownedQuery: "Id", sharedQuery: "xs", sharedEnabled: "zf", cardIdGetter: "Ub",
-      cardMetadataGetter: "getMetadata", cardTitleGetter: "Qd", sharedProjectGetter: "Jn",
+      ownedQuery: "Id", sharedQuery: "xs", sharedEnabled: "zf", gridFlags: "ha",
+      cardIdGetter: "Ub", cardMetadataGetter: "getMetadata", cardTitleGetter: "Qd",
+      sharedProjectGetter: "Jn",
     },
     operations: {
       collection_write: {
@@ -1052,10 +1053,9 @@ export function withMutationAliases(payload: Record<string, unknown>): Record<st
   if (format && payload.type === "add_workflows_to_scene") {
     return { ...payload, [format.sceneId]: payload.Lc, [format.sceneWorkflows]: payload.rg };
   }
-  const metadata = build?.projectMetadata;
-  if (metadata && payload.type === "set_project_title") {
-    const title = payload[metadata.titleField] ?? payload.title ?? payload.Sg;
-    if (typeof title === "string") return { ...payload, [metadata.titleField]: title };
+  const title = payload[build?.projectMetadata?.titleField ?? ""] ?? payload.title ?? payload.Sg;
+  if (build?.projectMetadata && payload.type === "set_project_title" && typeof title === "string") {
+    return { ...payload, [build.projectMetadata.titleField]: title };
   }
   return payload;
 }

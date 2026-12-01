@@ -18,7 +18,7 @@ import {
   isProjectsGridFetching,
   listCachedProjects,
   snapshotLoadedGridProjects,
-} from "./project_metadata";
+} from "./projects_grid_cache";
 import type { ProjectsOpRequest } from "./types";
 
 /** Internal card descriptor captured on the Flow projects grid. */

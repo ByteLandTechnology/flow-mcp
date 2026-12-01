@@ -29,7 +29,7 @@ export const NOVEMBER_29_STORE: ProjectStoreFormat = {
   tileQuery: "mc",
   mutator: "Md",
   errorStream: "ta",
-  componentSlots: ["ha", "la", "ka", "na", "Hg", "OR", "ma", "Ba", "Mx", "ya"],
+  componentSlots: ["ha", "la", "ka", "na", "Hg", "OR", "ma", "Ba", "Mx", "ya", "Ca", "Ad"],
   lContextView: "lq",
   scene: { clips: "Pc", history: "Xg" },
   mutations: {
@@ -54,6 +54,7 @@ export const NOVEMBER_29_METADATA: ProjectMetadataFormat = {
   ownedQuery: "Dd",
   sharedQuery: "ot",
   sharedEnabled: "nf",
+  gridFlags: "ha",
   cardIdGetter: "Sb",
   cardMetadataGetter: "getMetadata",
   cardTitleGetter: "Ud",
