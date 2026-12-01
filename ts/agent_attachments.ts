@@ -5,7 +5,7 @@
 
 import { readOwn } from "./angular";
 import { cleanMediaId, findMediaContainer, isTrashedTile, legacyMedia } from "./dom";
-import { frontendBuild, readBuildLabel } from "./frontend_builds";
+import { frontendBuild, readBuildLabel, uploadMediaFields } from "./frontend_builds";
 import { agentAttachmentCompatibility } from "./frontend_compatibility";
 import { bindMediaUpload, uploadMediaFiles, waitForMedia } from "./project_upload";
 import type { MediaUploadExport, UploadProgress } from "./project_upload";
@@ -19,8 +19,6 @@ export interface AttachmentTile extends FlowTile {
   primaryMediaId?: string;
   /** Edit and generation media variants stored on the tile. */
   history?: FlowMediaPayload[];
-  /** Upsampled video media variants stored on the tile. */
-  yn?: FlowMediaPayload[];
   /** Type of asset. */
   type: string;
 }
@@ -92,7 +90,7 @@ function isMediaTile(tile: AttachmentTile): boolean {
 export function isReadyVariant(variant: FlowMediaPayload | undefined): boolean {
   if (!variant || typeof variant !== "object") return true;
   const source = readOwn(variant, "source");
-  const uploaded = readOwn(variant, "vp");
+  const uploaded = readOwn(variant, uploadMediaFields().uploaded);
   if (uploaded === false) return false;
   const status = legacyMedia(variant).Zc?.toLowerCase();
   if (source === "GENERATED") return status === "success";
@@ -100,7 +98,7 @@ export function isReadyVariant(variant: FlowMediaPayload | undefined): boolean {
   return status === undefined || status === "success";
 }
 
-/** Finds the media variant matching `mediaId` in `history`, `yn`, or the primary container. */
+/** Finds the media variant matching `mediaId` in `history`, upsampled variants, or the primary container. */
 function findVariantByMediaId(
   tile: AttachmentTile,
   mediaId: string,
@@ -112,8 +110,11 @@ function findVariantByMediaId(
     ? tile.history.find((item) => cleanMediaId(readOwn(item, "id")) === wanted)
     : undefined;
   if (inHistory) return inHistory;
-  const inUpsampled = Array.isArray(tile.yn)
-    ? tile.yn.find((item) => cleanMediaId(readOwn(item, "id")) === wanted)
+  const upsampledKey =
+    frontendBuild(readBuildLabel())?.operations.agent_attachments?.fields.upsampled ?? "yn";
+  const upsampled = readOwn(tile, upsampledKey);
+  const inUpsampled = Array.isArray(upsampled)
+    ? (upsampled as FlowMediaPayload[]).find((item) => cleanMediaId(readOwn(item, "id")) === wanted)
     : undefined;
   if (inUpsampled) return inUpsampled;
   return primary && cleanMediaId(readOwn(primary, "id")) === wanted ? primary : undefined;

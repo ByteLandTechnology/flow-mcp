@@ -14,6 +14,8 @@ export interface AgentWireFormat {
   methods: Fields;
   /** Writable session ID signals on the turn store. */
   sessionSignals?: readonly string[];
+  /** Subscription property on a live stream entry. Default `Wj`. */
+  streamSubscription?: string;
   /** Request fields for a new message. */
   send: Fields;
   /** Fields for restoring saved turns. */

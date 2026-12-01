@@ -170,8 +170,9 @@ export function bindAgent(
       const ns = namespace();
       const injector = page[format.injector] as AgentInjector | undefined;
       const composer = injector?.get?.(ns[format.composer]) as
-        | { wb?: () => boolean }
+        | Record<string, unknown>
         | undefined;
+      const canSendField = format.canSend ?? "wb";
       const permissions = injector?.get?.(ns[format.permissions]) as
         | object
         | undefined;
@@ -200,7 +201,7 @@ export function bindAgent(
         typeof transport.ev !== "function" ||
         typeof questions?.OA !== "function" ||
         !permissions ||
-        typeof composer?.wb !== "function"
+        typeof composer?.[canSendField] !== "function"
       )
         continue;
       binding = {
@@ -213,7 +214,7 @@ export function bindAgent(
         permissions,
         flow,
         tiles: () => readAgentProjectTiles(page),
-        canSend: () => composer.wb?.() === true,
+        canSend: () => (composer[canSendField] as () => boolean)() === true,
         drafts: binding?.page === page ? binding.drafts : new Set(),
       };
       return true;
@@ -473,18 +474,19 @@ async function send(
 }
 
 /** Returns true when a stream or subscription handle is open. */
-function isOpenHandle(value: unknown): boolean {
+function isOpenHandle(value: unknown, subscriptionField: string): boolean {
   if (!value || typeof value !== "object") return false;
   if (readOwn(value, "closed") === true) return false;
-  if (readOwn(readOwn(value, "Wj"), "closed") === true) return false;
+  if (readOwn(readOwn(value, subscriptionField), "closed") === true) return false;
   if ("ha" in value && !readOwn(value, "ha")) return false;
   return true;
 }
 
 /** Returns true when a live transport entry holds an open stream. */
-function isStreamAttached(entry: unknown): boolean {
-  if (!isOpenHandle(entry)) return false;
-  if ("Ui" in (entry as object)) return isOpenHandle(readOwn(entry, "Ui"));
+function isStreamAttached(bound: Binding, entry: unknown): boolean {
+  const subscriptionField = bound.format.wire?.streamSubscription ?? "Wj";
+  if (!isOpenHandle(entry, subscriptionField)) return false;
+  if ("Ui" in (entry as object)) return isOpenHandle(readOwn(entry, "Ui"), subscriptionField);
   return true;
 }
 
@@ -521,7 +523,7 @@ function isActionStillUnaccepted(
 ): boolean {
   if (!attached) return false;
   const after = bound.transport.ha.get(sessionId);
-  if (after !== entry || !isStreamAttached(after)) return false;
+  if (after !== entry || !isStreamAttached(bound, after)) return false;
   if (!bound.transport.ka.ha().get(sessionId)?.xe) return false;
   return !isActionAccepted(bound, sessionId, kind, actionId);
 }
@@ -556,7 +558,7 @@ async function respond(
     }
     const entry = bound.transport.ha.get(id);
     if (!entry) return failure("agent_turn_not_active");
-    const attached = isStreamAttached(entry);
+    const attached = isStreamAttached(bound, entry);
     bound.flow.permission(bound.permissions, {
       sessionId: id,
       Ig: action.action_id,
@@ -579,7 +581,7 @@ async function respond(
     if (!answers) return failure("invalid_agent_question_answers");
     const entry = bound.transport.ha.get(id);
     if (!entry) return failure("agent_turn_not_active");
-    const attached = isStreamAttached(entry);
+    const attached = isStreamAttached(bound, entry);
     bound.questions.OA({
       sessionId: id,
       Ig: action.action_id,
@@ -638,7 +640,7 @@ export function agentReplay(projectId: string, entries: AgentReplayEntry[]) {
   let replayed = 0;
   for (const entry of entries) {
     const stream = bound.transport.ha.get(entry.session_id);
-    if (!isStreamAttached(stream)) continue;
+    if (!isStreamAttached(bound, stream)) continue;
     const local = bound.transport.ka.ha().get(entry.session_id);
     if (!local?.xe || local.Vh.length + 1 !== entry.turn) continue;
     const current = conversation(bound, entry.session_id, []).at(-1);
