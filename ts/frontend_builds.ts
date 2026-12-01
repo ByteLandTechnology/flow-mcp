@@ -841,6 +841,18 @@ export interface CharacterVoiceFormat {
   busy?: string;
   /** True when the build keeps the form voice map empty while idle. */
   emptyMap: boolean;
+  /** Boolean property that is true on a custom voice entry. */
+  customFlag?: string;
+  /** Boolean property that is true on a preset voice entry. */
+  presetFlag?: string;
+  /** Direct sample audio URL property on a voice entry. */
+  sampleUrl?: string;
+  /** Signal with the selected voice audio URL on the form component. */
+  audioSrc?: string;
+  /** Signal with the bound voice entry on `flow-add-menu-asset-item`. */
+  itemAsset?: string;
+  /** Signal with the active preview audio URL on `flow-voice-preview-pane`. */
+  previewAudio?: string;
 }
 
 /** Field names for character creation and store lifecycle checks. */

@@ -5,8 +5,9 @@
 
 import { isLiveLView, readOwn, resolveLView, withLViewMapCapture } from "./angular";
 import { characterVoice } from "./character_bio";
-import { clickButtonByRegex, delay, dismissOverlay, elText, findSnackbarMatch, hoverProbe, isVisibleEnabled, setNativeValue } from "./dom";
-import { characterPreviewFormat, characterVoiceFormat, frontendBuild, readBuildLabel, type VoiceConfirmationFormat } from "./frontend_builds";
+import { clickButtonByRegex, delay, dismissOverlay, elText, findSnackbarMatch, hoverProbe, isVisibleEnabled, normalizeFlowMediaUrl, setNativeValue } from "./dom";
+import { fetchMedia } from "./fetch_media";
+import { characterPreviewFormat, characterVoiceFormat, frontendBuild, readBuildLabel, type CharacterVoiceFormat, type VoiceConfirmationFormat } from "./frontend_builds";
 import { resolveVideoUrl } from "./resolve_video_url";
 import { runtimeState } from "./state";
 import type { CharacterExtraOpRequest } from "./types";
@@ -22,6 +23,8 @@ interface VoiceMeta {
   description: string | null;
   /** True when this entry represents a custom voice. */
   custom: boolean;
+  /** Direct sample audio URL when Flow binds one on the entry. */
+  sampleUrl: string | null;
   /** Optional media identifier for custom audio resolution. */
   mediaId: string | null;
   /** Optional workflow identifier for a custom voice. */
@@ -79,44 +82,45 @@ function readStr(obj: unknown, key: string): string {
 }
 
 /** Parses one voice entry from `pickerAssets` or `voiceMap` into `VoiceMeta`. */
-function parseVoiceMeta(raw: unknown, mapKey?: unknown): VoiceMeta | null {
+function parseVoiceMeta(raw: unknown, format: CharacterVoiceFormat, mapKey?: unknown): VoiceMeta | null {
   if (!raw || typeof raw !== "object") return null;
+  const kind = readStr(raw, "type");
+  if (kind && !/^(?:voice|audio)$/i.test(kind)) return null;
   const keyStr = typeof mapKey === "string" ? mapKey.trim() : "";
   const objId = readStr(raw, "id");
   const rawId = /^voices\//i.test(keyStr) && !/^voices\//i.test(objId) ? keyStr : objId || keyStr;
   const bareId = rawId.replace(/^voices\//i, "");
-  const mediaId = readStr(raw, "mediaId") || readStr(raw, "primaryMediaId") || null;
-  const workflowId = readStr(raw, "workflowId") || null;
-  const name =
-    readStr(raw, "title") || readStr(raw, "displayName") || readStr(raw, "name") || bareId;
+  const rawMedia = readStr(raw, "mediaId") || readStr(raw, "primaryMediaId");
+  const mediaId = rawMedia && !/^voices\//i.test(rawMedia) ? rawMedia : null;
+  const name = readStr(raw, "title") || readStr(raw, "displayName") || readStr(raw, "name") || bareId;
   if (!name && !rawId) return null;
-  const description = readStr(raw, "description") || null;
-  const custom =
-    readOwn(raw, "isCustom") === true || readOwn(raw, "custom") === true || UUID_VOICE_RE.test(bareId);
-  const id = custom
-    ? bareId || (mediaId ?? workflowId ?? name).replace(/^voices\//i, "")
+  const presetVal = format.presetFlag ? readOwn(raw, format.presetFlag) : undefined;
+  const customVal = format.customFlag ? readOwn(raw, format.customFlag) : undefined;
+  const custom = presetVal === true ? false : typeof customVal === "boolean" ? customVal : presetVal === false ? true :
+    /^voices\//i.test(rawId) ? false : readOwn(raw, "isCustom") === true || readOwn(raw, "custom") === true ||
+      UUID_VOICE_RE.test(bareId) || Boolean(mediaId && UUID_VOICE_RE.test(mediaId));
+  const workflowId = custom ? readStr(raw, "workflowId") || null : null;
+  const rawSample = (format.sampleUrl ? readStr(raw, format.sampleUrl) : "") ||
+    readStr(raw, "sampleUrl") || readStr(raw, "audioUrl") || readStr(raw, "url");
+  const sampleUrl = /^(?:https?:|blob:)/i.test(rawSample) && !PLACEHOLDER_SAMPLE_RE.test(rawSample) ? rawSample : null;
+  const id = custom ? bareId || (mediaId ?? workflowId ?? name).replace(/^voices\//i, "")
     : /^voices\//i.test(rawId) ? rawId : `voices/${bareId || name}`;
-  return { id, name: name || id, description, custom, mediaId, workflowId };
+  return { id, name: name || id, description: readStr(raw, "description") || null, custom, sampleUrl, mediaId: custom ? mediaId : null, workflowId };
 }
 
 /** Binds `voiceMap` on `flow-character-form` and `pickerAssets` on `flow-add-menu-popover-content`. */
-function readVoiceCatalog(pane: Element): { entries: VoiceMeta[]; byObject: Map<object, VoiceMeta> } {
+function readVoiceCatalog(pane: Element, format: CharacterVoiceFormat): { entries: VoiceMeta[]; byObject: Map<object, VoiceMeta> } {
   const entries: VoiceMeta[] = [];
   const byObject = new Map<object, VoiceMeta>();
   const merge = (meta: VoiceMeta, raw?: unknown): void => {
-    const existing = entries.find(
-      (e) =>
-        e.id.replace(/^voices\//i, "").toLowerCase() === meta.id.replace(/^voices\//i, "").toLowerCase() ||
-        (!e.custom && !meta.custom && e.name.toLowerCase() === meta.name.toLowerCase()),
-    );
+    const bare = meta.id.replace(/^voices\//i, "").toLowerCase();
+    const existing = entries.find((e) => e.custom === meta.custom && (
+      e.id.replace(/^voices\//i, "").toLowerCase() === bare || (!e.custom && e.name.toLowerCase() === meta.name.toLowerCase())
+    ));
     if (existing) {
-      if (meta.custom) {
-        existing.custom = true;
-        existing.id = meta.id.replace(/^voices\//i, "");
-      } else if (/^voices\//i.test(meta.id)) {
-        existing.id = meta.id;
-      }
+      if (!existing.custom && /^voices\//i.test(meta.id)) existing.id = meta.id;
       existing.description ??= meta.description;
+      existing.sampleUrl ??= meta.sampleUrl;
       existing.mediaId ??= meta.mediaId;
       existing.workflowId ??= meta.workflowId;
       if (raw && typeof raw === "object") byObject.set(raw, existing);
@@ -127,13 +131,13 @@ function readVoiceCatalog(pane: Element): { entries: VoiceMeta[]; byObject: Map<
   };
 
   const formHost = document.querySelector("flow-character-form");
-  const { voiceMap: voiceMapKey } = characterVoiceFormat();
-  const form = formHost ? findComponent(formHost, (v) => typeof readOwn(v, voiceMapKey) === "function") : undefined;
-  const mapFn = readOwn(form, voiceMapKey);
+  const form = formHost ? findComponent(formHost, (v) => typeof readOwn(v, format.voiceMap) === "function") : undefined;
+  const mapFn = readOwn(form, format.voiceMap);
   const rawMap: unknown = typeof mapFn === "function" ? mapFn.call(form) : null;
   if (rawMap instanceof Map) {
     for (const [k, v] of rawMap.entries()) {
-      const meta = parseVoiceMeta(v, k);
+      if (v && typeof v === "object" && byObject.has(v)) continue;
+      const meta = parseVoiceMeta(v, format, k);
       if (meta) merge(meta, v);
     }
   }
@@ -145,7 +149,8 @@ function readVoiceCatalog(pane: Element): { entries: VoiceMeta[]; byObject: Map<
   const rawList: unknown = typeof listFn === "function" ? listFn.call(menu) : null;
   if (Array.isArray(rawList)) {
     for (const item of rawList) {
-      const meta = parseVoiceMeta(item);
+      if (item && typeof item === "object" && byObject.has(item)) continue;
+      const meta = parseVoiceMeta(item, format);
       if (meta) merge(meta, item);
     }
   }
@@ -153,7 +158,7 @@ function readVoiceCatalog(pane: Element): { entries: VoiceMeta[]; byObject: Map<
 }
 
 /** Looks up `VoiceMeta` from the Angular view bound to a rendered row element. */
-function rowObjectMeta(el: HTMLElement, byObject: Map<object, VoiceMeta>): VoiceMeta | undefined {
+function rowObjectMeta(el: HTMLElement, byObject: Map<object, VoiceMeta>, format: CharacterVoiceFormat): VoiceMeta | undefined {
   const itemEl = el.closest("flow-add-menu-asset-item") ?? el.querySelector("flow-add-menu-asset-item") ?? el;
   const views: unknown[][] = [];
   for (const host of [itemEl, el]) {
@@ -163,15 +168,16 @@ function rowObjectMeta(el: HTMLElement, byObject: Map<object, VoiceMeta>): Voice
       if (isLiveLView(cand) && cand[0] === host && !views.includes(cand)) views.push(cand);
     }
   }
+  const assetKey = format.itemAsset || "asset";
   for (const lv of views) {
     for (const slot of lv) {
       if (!slot || typeof slot !== "object" || slot instanceof Node) continue;
       const directHit = byObject.get(slot);
       if (directHit) return directHit;
-      const assetProp = readOwn(slot, "asset");
+      const assetProp = readOwn(slot, assetKey) ?? (assetKey !== "asset" ? readOwn(slot, "asset") : undefined);
       const inner: unknown = typeof assetProp === "function" ? assetProp.call(slot) : assetProp;
       if (inner && typeof inner === "object") {
-        const innerHit = byObject.get(inner) ?? parseVoiceMeta(inner) ?? undefined;
+        const innerHit = byObject.get(inner) ?? parseVoiceMeta(inner, format) ?? undefined;
         if (innerHit) return innerHit;
       }
     }
@@ -212,7 +218,8 @@ export function voicePane(): Element | null {
 
 /** Parses the voice rows that the dialog has rendered now. */
 function renderedRows(pane: Element): VoiceRow[] {
-  const { entries, byObject } = readVoiceCatalog(pane);
+  const format = characterVoiceFormat();
+  const { entries, byObject } = readVoiceCatalog(pane, format);
   const used = new Set<VoiceMeta>();
   const rows: VoiceRow[] = [];
   for (const b of Array.from(pane.querySelectorAll("button"))) {
@@ -225,23 +232,25 @@ function renderedRows(pane: Element): VoiceRow[] {
     const name = title || words[0] || "";
     if (!name) continue;
     const domDesc = title ? desc || null : words.slice(1).join(" ") || null;
-    const domCustom = lines.includes("settings_2");
+    const domCustom = lines.includes("settings_2") || Boolean(b.querySelector(".custom-voice-badge"));
+    const hasAssetItem = Boolean(b.querySelector("flow-add-menu-asset-item") || b.closest("flow-add-menu-asset-item"));
     const low = name.toLowerCase();
+    const directMeta = rowObjectMeta(b, byObject, format);
     const meta =
-      rowObjectMeta(b, byObject) ??
+      directMeta ??
       entries.find((m) => !used.has(m) && m.name.toLowerCase() === low && m.custom === domCustom) ??
-      entries.find((m) => !used.has(m) && m.name.toLowerCase() === low) ??
-      entries.find((m) => m.name.toLowerCase() === low && m.custom === domCustom) ??
-      entries.find((m) => m.name.toLowerCase() === low);
+      (!hasAssetItem ? entries.find((m) => !used.has(m) && m.name.toLowerCase() === low) : undefined) ??
+      entries.find((m) => m.name.toLowerCase() === low && m.custom === domCustom);
     if (meta) used.add(meta);
-    const custom = meta ? meta.custom || domCustom : domCustom;
+    const custom = directMeta ? directMeta.custom : hasAssetItem ? domCustom : Boolean(meta?.custom || domCustom);
     const rawMetaId = meta?.id || "";
     const id = custom
       ? (rawMetaId || name).replace(/^voices\//i, "")
       : /^voices\//i.test(rawMetaId) ? rawMetaId : `voices/${rawMetaId || name}`;
     rows.push({
       id, name: title || meta?.name || name, description: domDesc ?? meta?.description ?? null,
-      custom, mediaId: meta?.mediaId ?? null, workflowId: meta?.workflowId ?? null, el: b,
+      custom, sampleUrl: meta?.sampleUrl ?? null,
+      mediaId: custom ? meta?.mediaId ?? null : null, workflowId: custom ? meta?.workflowId ?? null : null, el: b,
     });
   }
   return rows;
@@ -260,18 +269,14 @@ async function openDialog(): Promise<Element | null> {
   const existing = voicePane();
   if (existing) {
     if (!(runtimeState.ngLViewMap instanceof Map)) {
-      await withLViewMapCapture(() =>
-        hoverProbe([existing, ...Array.from(existing.querySelectorAll("button")).slice(0, 3)]),
-      );
+      await withLViewMapCapture(() => hoverProbe([existing, ...Array.from(existing.querySelectorAll("button")).slice(0, 3)]));
     }
     return existing;
   }
+  const sel = 'flow-character-voice-button .voice-selector-empty-btn, flow-character-voice-button .voice-card-start-btn, flow-character-voice-button button:not([aria-label="Play preview"])';
   let btn: HTMLElement | null = null;
   for (let i = 0; i < 40 && !btn; i++) {
-    btn =
-      document.querySelector<HTMLElement>(
-        'flow-character-voice-button .voice-selector-empty-btn, flow-character-voice-button .voice-card-start-btn, flow-character-voice-button button:not([aria-label="Play preview"])',
-      ) ?? document.querySelector<HTMLElement>("flow-character-voice-button button");
+    btn = document.querySelector<HTMLElement>(sel) ?? document.querySelector<HTMLElement>("flow-character-voice-button button");
     if (!btn) await delay(100);
   }
   if (!btn) return null;
@@ -324,17 +329,11 @@ async function selectRow(pane: Element, query: string): Promise<VoiceRow | null>
     const row = rows.find((r) => rowMatchesQuery(r, want));
     if (row) {
       row.el.scrollIntoView({ block: "center" });
-      if (!isRowActive(row.el)) {
-        row.el.click();
-        await delay(700);
-      }
+      if (!isRowActive(row.el)) { row.el.click(); await delay(700); }
       return row;
     }
     // Flow renders the list after the dialog opens, so wait while no row exists.
-    if (!rows.length && i < 25) {
-      await delay(300);
-      continue;
-    }
+    if (!rows.length && i < 25) { await delay(300); continue; }
     sc ??= listScroller(curPane);
     if (!sc) break;
     const before = sc.scrollTop;
@@ -407,19 +406,14 @@ async function saveCustomVoice(
       }
       const current = voicePane();
       if (!current) {
-        return {
-          error: "outcome_unknown", stage: "save_custom_voice",
-          detail: "Flow closes the voice dialog before it confirms the save",
-        };
+        return { error: "outcome_unknown", stage: "save_custom_voice", detail: "Flow closes the voice dialog before it confirms the save" };
       }
       if (receipt) {
         const id = receipt.selected();
         if (id) return { name: savedName, id };
       } else {
-        const saved = renderedRows(current).find((row) =>
-          row.custom && row.name === savedName && !oldRows.has(row.el));
-        const saving = /\bsaving\b/i.test(elText(current.querySelector("button.voice-save-button")));
-        if (saved && !saving) {
+        const saved = renderedRows(current).find((row) => row.custom && row.name === savedName && !oldRows.has(row.el));
+        if (saved && !/\bsaving\b/i.test(elText(current.querySelector("button.voice-save-button")))) {
           if (!isRowActive(saved.el)) saved.el.click();
           return { name: savedName, id: saved.id };
         }
@@ -428,10 +422,7 @@ async function saveCustomVoice(
   } finally {
     receipt?.close();
   }
-  return {
-    error: "outcome_unknown", stage: "save_custom_voice",
-    detail: "Flow does not confirm the custom voice before the time limit",
-  };
+  return { error: "outcome_unknown", stage: "save_custom_voice", detail: "Flow does not confirm the custom voice before the time limit" };
 }
 
 /** Returns the text of the character voice button. */
@@ -454,10 +445,7 @@ async function applyVoice(req: CharacterExtraOpRequest): Promise<Record<string, 
   let pane = await openDialog();
   if (!pane) return { ok: false, error: "voice_dialog_not_available" };
   const confirm = format && bindVoiceConfirmation(format);
-  if (format && !confirm) {
-    await dismissOverlay();
-    return { ok: false, error: "voice_confirmation_unavailable" };
-  }
+  if (format && !confirm) { await dismissOverlay(); return { ok: false, error: "voice_confirmation_unavailable" }; }
   let row: VoiceRow | null = null;
   if (base) {
     row = await selectRow(pane, base);
@@ -471,10 +459,7 @@ async function applyVoice(req: CharacterExtraOpRequest): Promise<Record<string, 
   let expectedId: string | undefined = row?.id;
   if (custom) {
     const result = await saveCustomVoice(voicePane() ?? pane, { sample, performance, name, deadline }, format);
-    if ("error" in result) {
-      await dismissOverlay();
-      return { ok: false, ...result };
-    }
+    if ("error" in result) { await dismissOverlay(); return { ok: false, ...result }; }
     expected = result.name;
     expectedId = result.id;
     await delay(250);
@@ -486,37 +471,30 @@ async function applyVoice(req: CharacterExtraOpRequest): Promise<Record<string, 
   await delay(1500);
   if (voicePane()) await dismissOverlay();
   const shown = voiceButtonText();
-  const expect = expected.toLowerCase();
-  if (expect && !shown.toLowerCase().includes(expect)) {
-    return { ok: false, error: "voice_not_applied", shown };
-  }
-  if (confirm && !await confirm(expectedId)) {
-    return { ok: false, error: "outcome_unknown", stage: "set_character_voice" };
-  }
+  if (expected && !shown.toLowerCase().includes(expected.toLowerCase())) return { ok: false, error: "voice_not_applied", shown };
+  if (confirm && !await confirm(expectedId)) return { ok: false, error: "outcome_unknown", stage: "set_character_voice" };
   return { ok: true, applied: [custom ? "custom_voice" : "voice"], shown };
 }
 
-/** Returns true when `url` is Flow's `/voices/samples/<uuid>.wav` placeholder path. */
-function isPlaceholderVoiceSampleUrl(url: string): boolean {
-  return PLACEHOLDER_SAMPLE_RE.test(url);
-}
-
-/** Fetches the first reachable URL in `[src, ...fallbacks]` and returns a base64 audio result. */
-async function audioResult(src: string, fallbacks: readonly string[] = []): Promise<Record<string, unknown>> {
+/** Fetches the first reachable audio URL in `[src, ...fallbacks]` and returns a base64 audio result. */
+async function audioResult(src: string, fallbacks: readonly string[] = [], errPrefix = "voice_preview_fetch_failed"): Promise<Record<string, unknown>> {
   for (const a of Array.from(document.querySelectorAll("audio"))) a.pause();
-  let lastStatus = 0;
-  for (const url of new Set([src, ...fallbacks].filter(Boolean))) {
-    const res = await fetch(url);
-    if (!res.ok) {
-      lastStatus = res.status;
-      continue;
-    }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { ok: true, mime: res.headers.get("content-type") || "audio/wav", data: btoa(bin), voice: voiceButtonText() };
+  const candidates = new Set<string>();
+  for (const raw of [src, ...fallbacks]) {
+    if (!raw) continue;
+    candidates.add(normalizeFlowMediaUrl(raw, "audio"));
+    candidates.add(raw);
   }
-  return { ok: false, error: `voice_preview_fetch_failed:${lastStatus}` };
+  let lastErr = "0";
+  for (const url of candidates) {
+    try {
+      const res = await fetchMedia(url, "audio");
+      return { ok: true, mime: res.contentType || "audio/wav", data: res.b64, voice: voiceButtonText() };
+    } catch (e) {
+      lastErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+  return { ok: false, error: `${errPrefix}:${lastErr}` };
 }
 
 /** Reads a non-placeholder audio URL from `a`, ignoring empty `src=""` reflections. */
@@ -524,7 +502,7 @@ function audioElementUrl(a: HTMLAudioElement): string {
   const rawAttr = a.getAttribute("src")?.trim() || "";
   const url = (a.currentSrc || (rawAttr ? a.src : "")).trim();
   if (!/^(?:https?:|blob:)/i.test(url) || url === location.href || url === document.baseURI) return "";
-  return isPlaceholderVoiceSampleUrl(url) ? "" : url;
+  return PLACEHOLDER_SAMPLE_RE.test(url) ? "" : url;
 }
 
 /** Returns every non-placeholder audio URL that the page has played or loaded. */
@@ -534,26 +512,31 @@ function knownAudioUrls(): string[] {
     .filter((e) => (e as PerformanceResourceTiming).initiatorType === "audio" ||
       /flow-content\.google\/audio\/|\/(?:voices\/)?samples\/[^/?#]+\.wav/i.test(e.name))
     .map((e) => e.name);
-  return [...fromEls, ...fromNet].filter(
-    (s) => /^(?:https?:|blob:)/i.test(s) && s !== location.href && !isPlaceholderVoiceSampleUrl(s),
-  );
+  return [...fromEls, ...fromNet].filter((s) => /^(?:https?:|blob:)/i.test(s) && s !== location.href && !PLACEHOLDER_SAMPLE_RE.test(s));
 }
 
-/** Reads the `<audio>` URL inside `flow-voice-preview-pane` when available and valid. */
+/** Reads the `<audio>` or component preview URL inside `flow-voice-preview-pane` when valid. */
 function previewPaneAudioUrl(pane: Element): string {
   const activePane = voicePane() ?? pane;
   const scope = activePane.querySelector("flow-voice-preview-pane") ?? activePane;
-  return Array.from(scope.querySelectorAll("audio")).map(audioElementUrl).find(Boolean) || "";
+  const domUrl = Array.from(scope.querySelectorAll("audio")).map(audioElementUrl).find(Boolean);
+  if (domUrl) return domUrl;
+  const { previewAudio } = characterVoiceFormat();
+  if (!previewAudio) return "";
+  const comp = findComponent(scope, (v) => typeof readOwn(v, previewAudio) === "function");
+  const fn = readOwn(comp, previewAudio);
+  const val: unknown = typeof fn === "function" ? fn.call(comp) : "";
+  return typeof val === "string" && /^(?:https?:|blob:)/i.test(val) && !PLACEHOLDER_SAMPLE_RE.test(val) ? val : "";
 }
 
 /** Resolves candidate custom voice media or entity IDs through `resolveVideoUrl`. */
 async function resolveCustomAudioCandidates(ids: ReadonlyArray<string | null | undefined>): Promise<string[]> {
   const seen = new Set<string>();
   for (const raw of ids) {
-    const clean = typeof raw === "string" ? raw.trim().replace(/^voices\//i, "") : "";
-    if (!clean || seen.has(clean)) continue;
-    seen.add(clean);
-    const r = await resolveVideoUrl(clean, 10_000);
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    if (!trimmed || /^voices\//i.test(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    const r = await resolveVideoUrl(trimmed, 10_000);
     if (r.ok) return Array.from(new Set([r.download_url, r.url, ...r.candidates].filter(Boolean)));
   }
   return [];
@@ -563,28 +546,31 @@ async function resolveCustomAudioCandidates(ids: ReadonlyArray<string | null | u
 async function resolveCharacterCustomVoiceUrls(): Promise<string[]> {
   const formHost = document.querySelector("flow-character-form");
   if (formHost && !(runtimeState.ngLViewMap instanceof Map)) {
-    await withLViewMapCapture(() =>
-      hoverProbe([formHost, ...Array.from(formHost.querySelectorAll("button")).slice(0, 3)]),
-    );
+    await withLViewMapCapture(() => hoverProbe([formHost, ...Array.from(formHost.querySelectorAll("button")).slice(0, 3)]));
   }
+  const fmt = characterVoiceFormat();
+  const urlKeys = [fmt.sampleUrl, "audioUrl", "sampleUrl", "previewUrl", "fifeUrl", "url"].filter((k): k is string => Boolean(k));
   const directUrls: string[] = [];
   const candidates: Array<string | null | undefined> = [];
+  const pushUrl = (u: unknown): void => {
+    if (typeof u === "string" && /^(?:https?:|blob:)/i.test(u) && !PLACEHOLDER_SAMPLE_RE.test(u)) directUrls.push(u);
+  };
   const pushRecord = (obj: unknown): void => {
     if (!obj || typeof obj !== "object") return;
-    for (const k of ["audioUrl", "sampleUrl", "previewUrl", "fifeUrl", "url"]) {
-      const u = readStr(obj, k);
-      if (/^(?:https?:|blob:)/i.test(u) && !isPlaceholderVoiceSampleUrl(u)) directUrls.push(u);
-    }
+    for (const k of urlKeys) pushUrl(readStr(obj, k));
     candidates.push(readStr(obj, "mediaId"), readStr(obj, "primaryMediaId"), readStr(obj, "id"), readStr(obj, "workflowId"));
   };
   for (const a of Array.from(document.querySelectorAll("audio"))) {
     const m = PLACEHOLDER_SAMPLE_RE.exec(a.getAttribute("src") || a.currentSrc || "");
     if (m?.[1]) candidates.push(m[1]);
   }
-  const fmt = characterVoiceFormat();
   const form = formHost ? findComponent(formHost, (v) =>
     typeof readOwn(v, fmt.selectedVoice) === "function" || typeof readOwn(v, fmt.voiceMap) === "function",
   ) : undefined;
+  if (fmt.audioSrc) {
+    const srcFn = readOwn(form, fmt.audioSrc);
+    pushUrl(typeof srcFn === "function" ? srcFn.call(form) : undefined);
+  }
   const recFn = readOwn(form, fmt.selectedRecord);
   pushRecord(typeof recFn === "function" ? recFn.call(form) : undefined);
   const selFn = readOwn(form, fmt.selectedVoice);
@@ -616,6 +602,7 @@ async function resolveCharacterCustomVoiceUrls(): Promise<string[]> {
   const paneSrc = previewPaneAudioUrl(pane);
   await dismissOverlay();
   if (paneSrc && !STATIC_SAMPLE_RE.test(paneSrc)) return [paneSrc];
+  if (matched?.sampleUrl && !STATIC_SAMPLE_RE.test(matched.sampleUrl)) return [matched.sampleUrl];
   return matched ? resolveCustomAudioCandidates([matched.mediaId, matched.id, matched.workflowId]) : [];
 }
 
@@ -648,19 +635,20 @@ async function previewVoice(): Promise<Record<string, unknown>> {
     }
   }
   if (!src) return { ok: false, error: "voice_preview_audio_not_found" };
-  return audioResult(src, fallbacks);
+  const first = await audioResult(src, fallbacks);
+  if (first.ok || fallbacks.length > 0) return first;
+  const extra = await resolveCharacterCustomVoiceUrls();
+  return extra.length > 0 ? audioResult(extra[0], extra.slice(1)) : first;
 }
 
 /** Returns true when `url` is a valid plain-audition sample URL for `row`. */
 function matchesPlainAuditionUrl(url: string, row: VoiceRow, priorPaneSrc: string, switched: boolean): boolean {
-  if (!/^(?:https?:|blob:)/i.test(url) || isPlaceholderVoiceSampleUrl(url)) return false;
+  if (!/^(?:https?:|blob:)/i.test(url) || PLACEHOLDER_SAMPLE_RE.test(url)) return false;
   if (switched && priorPaneSrc && url === priorPaneSrc) return false;
   const staticMatch = STATIC_SAMPLE_RE.exec(url);
-  if (staticMatch) {
-    const norm = (s: string): string => s.toLowerCase().replace(/[-_\s]+/g, "_");
-    return !row.custom && norm(staticMatch[1]) === norm(row.name);
-  }
-  return true;
+  if (!staticMatch) return true;
+  const norm = (s: string): string => s.toLowerCase().replace(/[-_\s]+/g, "_");
+  return !row.custom && norm(staticMatch[1]) === norm(row.name);
 }
 
 /** Generates a preview of a voice in the voice dialog without saving or applying a voice. */
@@ -675,42 +663,44 @@ async function auditionVoice(req: CharacterExtraOpRequest): Promise<Record<strin
   const activeBefore = renderedRows(pane).find((r) => isRowActive(r.el));
   const priorPaneSrc = previewPaneAudioUrl(pane);
   const row = await selectRow(pane, base);
-  if (!row) {
-    await dismissOverlay();
-    return { ok: false, error: `voice_not_found:${base}` };
-  }
+  if (!row) { await dismissOverlay(); return { ok: false, error: `voice_not_found:${base}` }; }
   const switched = Boolean(activeBefore && activeBefore.id !== row.id);
   const generated = Boolean(sample || performance);
   let src = "";
   let fallbacks: string[] = [];
 
   if (!generated) {
+    const sampleSuffix = `/samples/${row.name.toLowerCase()}.wav`;
+    const gstaticSample = `https://www.gstatic.com/aitestkitchen/voices/samples/${encodeURIComponent(row.name)}.wav`;
+    const staticFallbacks = (): string[] => !row.custom ? [...knownAudioUrls().filter((u) => u.toLowerCase().includes(sampleSuffix)), gstaticSample] : [];
+    const presetSample = !row.custom && row.sampleUrl && matchesPlainAuditionUrl(row.sampleUrl, row, priorPaneSrc, switched) ? row.sampleUrl : "";
     const initialPane = previewPaneAudioUrl(pane);
-    if (matchesPlainAuditionUrl(initialPane, row, priorPaneSrc, switched)) {
+    if (presetSample) {
+      src = presetSample;
+      fallbacks = [initialPane, ...staticFallbacks()].filter((u) => matchesPlainAuditionUrl(u, row, priorPaneSrc, switched));
+    } else if (matchesPlainAuditionUrl(initialPane, row, priorPaneSrc, switched)) {
       src = initialPane;
+      fallbacks = [row.sampleUrl || "", ...staticFallbacks()].filter(Boolean);
     } else {
       const before = new Set(knownAudioUrls());
       const curPane = voicePane() ?? pane;
-      const play = curPane.querySelector<HTMLElement>('flow-voice-preview-pane button[aria-label*="Play" i]') ??
-        paneButton(curPane, /preview/i);
+      const play = curPane.querySelector<HTMLElement>('flow-voice-preview-pane button[aria-label*="Play" i]') ?? paneButton(curPane, /preview/i);
       if (isVisibleEnabled(play)) play.click();
-      const sampleSuffix = `/samples/${row.name.toLowerCase()}.wav`;
       for (let i = 0; i < 16 && !src; i++) {
         await delay(250);
         const paneUrl = previewPaneAudioUrl(pane);
-        if (matchesPlainAuditionUrl(paneUrl, row, priorPaneSrc, switched)) {
-          src = paneUrl;
-          break;
-        }
+        if (matchesPlainAuditionUrl(paneUrl, row, priorPaneSrc, switched)) { src = paneUrl; break; }
         src = knownAudioUrls().find((u) => !before.has(u) && matchesPlainAuditionUrl(u, row, priorPaneSrc, switched)) || "";
-        if (!src && !row.custom && i >= 2) {
-          src = knownAudioUrls().find((u) => u.toLowerCase().includes(sampleSuffix)) || "";
+        if (!src && i >= 2) {
+          if (row.sampleUrl && matchesPlainAuditionUrl(row.sampleUrl, row, priorPaneSrc, switched)) src = row.sampleUrl;
+          else if (!row.custom) src = staticFallbacks()[0] || "";
         }
-        if (!src && i === 6 && (row.mediaId || row.custom)) {
-          const resolved = await resolveCustomAudioCandidates([row.mediaId, row.custom ? row.id : null, row.workflowId]);
+        if (!src && i === 6 && row.custom) {
+          const resolved = await resolveCustomAudioCandidates([row.mediaId, row.id, row.workflowId]);
           if (resolved.length > 0) [src, ...fallbacks] = resolved;
         }
       }
+      fallbacks = [row.sampleUrl || "", ...fallbacks, ...staticFallbacks()].filter((u) => Boolean(u && u !== src));
     }
   } else {
     const curPane = voicePane() ?? pane;
@@ -724,10 +714,7 @@ async function auditionVoice(req: CharacterExtraOpRequest): Promise<Record<strin
       play = paneButton(voicePane() ?? pane, /preview/i);
       if (!play) await delay(100);
     }
-    if (!play) {
-      await dismissOverlay();
-      return { ok: false, error: "voice_preview_button_not_found" };
-    }
+    if (!play) { await dismissOverlay(); return { ok: false, error: "voice_preview_button_not_found" }; }
     const genErrRe = /preview generation failed|failed to load audio preview/i;
     const priorErr = findSnackbarMatch(genErrRe);
     const beforePane = previewPaneAudioUrl(pane);
@@ -741,19 +728,21 @@ async function auditionVoice(req: CharacterExtraOpRequest): Promise<Record<strin
         return { ok: false, error: "custom_voice_preview_failed", detail: err.text, voice: row.name };
       }
       const paneUrl = previewPaneAudioUrl(pane);
-      if (paneUrl && paneUrl !== beforePane && !before.has(paneUrl) && !STATIC_SAMPLE_RE.test(paneUrl)) {
-        src = paneUrl;
-        break;
+      if (paneUrl && paneUrl !== beforePane && !before.has(paneUrl) && !STATIC_SAMPLE_RE.test(paneUrl)) { src = paneUrl; break; }
+      const netUrl = knownAudioUrls().find((u) => !before.has(u) && !STATIC_SAMPLE_RE.test(u)) || "";
+      if (netUrl) {
+        await delay(250);
+        const freshPane = previewPaneAudioUrl(pane);
+        src = freshPane && freshPane !== beforePane && !before.has(freshPane) && !STATIC_SAMPLE_RE.test(freshPane) ? freshPane : netUrl;
+        if (src !== netUrl) fallbacks = [netUrl];
       }
-      src = knownAudioUrls().find((u) => !before.has(u) && !STATIC_SAMPLE_RE.test(u)) || "";
     }
   }
 
-  let result: Record<string, unknown>;
-  try {
-    result = src ? await audioResult(src, fallbacks) : { ok: false, error: "voice_audition_audio_not_found" };
-  } catch (e) {
-    result = { ok: false, error: `voice_audition_fetch_failed:${String(e)}`, url: src };
+  let result = src ? await audioResult(src, fallbacks, "voice_audition_fetch_failed") : { ok: false, error: "voice_audition_audio_not_found" };
+  if (!result.ok && !generated && row.custom) {
+    const extra = await resolveCustomAudioCandidates([row.mediaId, row.id, row.workflowId]);
+    if (extra.length > 0) result = await audioResult(extra[0], extra.slice(1), "voice_audition_fetch_failed");
   }
   await dismissOverlay();
   return { ...result, voice: row.name };

@@ -100,6 +100,8 @@ export const NOVEMBER_29_PREVIEW: CharacterPreviewFormat = {
 export const NOVEMBER_29_VOICE: CharacterVoiceFormat = {
   lifecycle: "wa", destroyed: "Qa", voiceMap: "m2", selectedVoice: "D6",
   selectedRecord: "Mya", changeEmitter: "bia", emptyMap: false,
+  customFlag: "Gca", presetFlag: "Ow", sampleUrl: "oX",
+  audioSrc: "Aub", itemAsset: "Ue", previewAudio: "Lp",
 };
 
 /** Custom voice save confirmation fields of build 20261129.06. */
