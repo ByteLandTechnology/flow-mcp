@@ -27,6 +27,7 @@ mod platform;
 mod project;
 mod project_route;
 mod project_store;
+mod projects_ops;
 mod queue;
 mod scenes;
 mod service;

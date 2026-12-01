@@ -127,9 +127,9 @@ function readVoiceCatalog(pane: Element): { entries: VoiceMeta[]; byObject: Map<
   };
 
   const formHost = document.querySelector("flow-character-form");
-  const { voiceMap: voiceMapKey } = characterVoiceFormat();
-  const form = formHost ? findComponent(formHost, (v) => typeof readOwn(v, voiceMapKey) === "function") : undefined;
-  const mapFn = readOwn(form, voiceMapKey);
+  const voiceMapKey = characterVoiceFormat()?.voiceMap;
+  const form = formHost && voiceMapKey ? findComponent(formHost, (v) => typeof readOwn(v, voiceMapKey) === "function") : undefined;
+  const mapFn = voiceMapKey ? readOwn(form, voiceMapKey) : undefined;
   const rawMap: unknown = typeof mapFn === "function" ? mapFn.call(form) : null;
   if (rawMap instanceof Map) {
     for (const [k, v] of rawMap.entries()) {
@@ -139,9 +139,9 @@ function readVoiceCatalog(pane: Element): { entries: VoiceMeta[]; byObject: Map<
   }
 
   const pickerHost = pane.querySelector("flow-add-menu-popover-content") ?? pane;
-  const { pickerAssets } = characterPreviewFormat();
-  const menu = findComponent(pickerHost, (v) => typeof readOwn(v, pickerAssets) === "function");
-  const listFn = readOwn(menu, pickerAssets);
+  const pickerAssets = characterPreviewFormat()?.pickerAssets;
+  const menu = pickerAssets ? findComponent(pickerHost, (v) => typeof readOwn(v, pickerAssets) === "function") : undefined;
+  const listFn = pickerAssets ? readOwn(menu, pickerAssets) : undefined;
   const rawList: unknown = typeof listFn === "function" ? listFn.call(menu) : null;
   if (Array.isArray(rawList)) {
     for (const item of rawList) {
@@ -582,15 +582,15 @@ async function resolveCharacterCustomVoiceUrls(): Promise<string[]> {
     if (m?.[1]) candidates.push(m[1]);
   }
   const fmt = characterVoiceFormat();
-  const form = formHost ? findComponent(formHost, (v) =>
+  const form = formHost && fmt ? findComponent(formHost, (v) =>
     typeof readOwn(v, fmt.selectedVoice) === "function" || typeof readOwn(v, fmt.voiceMap) === "function",
   ) : undefined;
-  const recFn = readOwn(form, fmt.selectedRecord);
+  const recFn = fmt ? readOwn(form, fmt.selectedRecord) : undefined;
   pushRecord(typeof recFn === "function" ? recFn.call(form) : undefined);
-  const selFn = readOwn(form, fmt.selectedVoice);
+  const selFn = fmt ? readOwn(form, fmt.selectedVoice) : undefined;
   const selVal: unknown = typeof selFn === "function" ? selFn.call(form) : undefined;
   const selId = typeof selVal === "string" ? selVal.trim() : "";
-  const mapFn = readOwn(form, fmt.voiceMap);
+  const mapFn = fmt ? readOwn(form, fmt.voiceMap) : undefined;
   const vMap: unknown = typeof mapFn === "function" ? mapFn.call(form) : null;
   if (selId && vMap instanceof Map) pushRecord(vMap.get(selId) ?? vMap.get(selId.replace(/^voices\//i, "")));
   if (selId && !/^voices\//i.test(selId)) candidates.push(selId);

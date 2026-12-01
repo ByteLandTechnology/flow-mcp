@@ -23,7 +23,8 @@ use crate::download;
 use crate::engine::{ChromeEngine, ENGINE_NAME};
 use crate::generation::{self, EditParams, GenerateParams};
 use crate::media_files;
-use crate::project::{self, ProjectsParams};
+use crate::project;
+use crate::projects_ops::{self, ProjectsParams};
 use crate::queue::{JobQueue, JobResult, JobRunner, JobView, SceneParams, WaitParams};
 use crate::scenes::{self, ScenesParams, VideoParams};
 use crate::tile_menu::PageHold;
@@ -321,7 +322,7 @@ impl FlowService {
 
     /// Opens the Flow home page, clicks "New project", and saves `title` when given.
     pub(crate) async fn new_project(&self, title: Option<&str>) -> Result<Value> {
-        project::create_project(&self.engine, title).await
+        projects_ops::create_project(&self.engine, title).await
     }
 
     /// Lists, creates, opens, renames, or deletes Google Flow projects.
@@ -331,7 +332,7 @@ impl FlowService {
             .as_deref()
             .is_some_and(|a| a.trim().eq_ignore_ascii_case("delete"));
         let req_id = req.id.clone();
-        let res = project::handle_projects(&self.engine, req).await?;
+        let res = projects_ops::handle_projects(&self.engine, req).await?;
         if is_delete
             && let Some(pid) = res
                 .get("deleted_id")
