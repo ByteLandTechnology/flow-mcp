@@ -161,6 +161,11 @@ pub(crate) async fn delete_portrait(engine: &ChromeEngine) -> Result<()> {
     if !op_ok(&res) {
         anyhow::bail!("{}", op_error(&res, "portrait delete failed"));
     }
+    let cleared = res.get("deleted").and_then(Value::as_bool) == Some(true)
+        || res.get("empty").and_then(Value::as_bool) == Some(true);
+    if !cleared {
+        anyhow::bail!("{}", op_error(&res, "portrait_delete_not_confirmed"));
+    }
     Ok(())
 }
 
