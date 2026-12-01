@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.4.0...v2.4.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **flow:** bound scene clip addition wait and confirm on timeout ([f10b1d7](https://github.com/ByteLandTechnology/flow-mcp/commit/f10b1d7627bf197c7f497df04a1027d68f859847))
+* **flow:** fix character voice dialogs and slot actions ([96eacfb](https://github.com/ByteLandTechnology/flow-mcp/commit/96eacfb335ceda540d1e7914e38bf37a212bea88))
+
 ## [2.4.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.3.0...v2.4.0) (2026-12-01)
 
 
