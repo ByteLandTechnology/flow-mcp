@@ -8,8 +8,10 @@ import {
   findComposerWarning,
   isEditOrSceneRoute,
   NON_COMPOSER_PANELS,
+  readPromptStateReason,
 } from "./composer";
 import { delay, elText, isVisibleEnabled } from "./dom";
+import { promptComposerFormat } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type { NgLView } from "./types";
 
@@ -17,29 +19,17 @@ import type { NgLView } from "./types";
 function readCandidateValidatorReason(cand: unknown): string {
   if (!cand || typeof cand !== "object" || cand instanceof Node) return "";
   try {
-    const vVFn = readOwn(cand, "vV");
-    if (typeof vVFn === "function") {
-      const msg = String(vVFn.call(cand) || "").trim();
+    const fmt = promptComposerFormat();
+    const disabledFn = readOwn(cand, fmt.disabledReason);
+    if (typeof disabledFn === "function") {
+      const msg = String(disabledFn.call(cand) || "").trim();
       if (msg) return msg;
     }
-    const sLFn = readOwn(cand, "sL");
-    if (typeof sLFn === "function") {
-      const msg = String(sLFn.call(cand) || "").trim();
-      if (msg) return msg;
-    }
-    const qa = readOwn(cand, "Qa");
-    const qaFf = readOwn(qa, "Ff") as { N7a?: () => string } | undefined;
-    const qaLf = readOwn(qa, "lf") as { jYa?: () => string } | undefined;
-    const qaMsg = String(qaFf?.N7a?.() || qaLf?.jYa?.() || "").trim();
-    if (qaMsg) return qaMsg;
+    const nestedMsg = readPromptStateReason(readOwn(cand, fmt.promptState));
+    if (nestedMsg) return nestedMsg;
 
-    const applyFn = readOwn(cand, "Gp") ?? readOwn(cand, "Wn");
-    if (typeof applyFn === "function") {
-      const directFf = readOwn(cand, "Ff") as { N7a?: () => string } | undefined;
-      const directLf = readOwn(cand, "lf") as { jYa?: () => string } | undefined;
-      const directMsg = String(
-        directFf?.N7a?.() || directLf?.jYa?.() || "",
-      ).trim();
+    if (typeof readOwn(cand, fmt.applyPrompt) === "function") {
+      const directMsg = readPromptStateReason(cand);
       if (directMsg) return directMsg;
     }
   } catch {
@@ -180,10 +170,7 @@ export async function submitGeneration(): Promise<unknown> {
   const exactAfter = findStartButton();
   const disabledBtn: Element | null = exactAfter;
   if (exactAfter && isVisible(exactAfter) && !isVisibleEnabled(exactAfter)) {
-    let reason =
-      runtimeState.promptState?.Ff?.N7a?.() ||
-      runtimeState.promptState?.lf?.jYa?.() ||
-      "";
+    let reason = readPromptStateReason(runtimeState.promptState);
     if (!reason) {
       let cur: Element | null = disabledBtn;
       for (let depth = 0; depth < 6 && cur && !reason; depth += 1) {

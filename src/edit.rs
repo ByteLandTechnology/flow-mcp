@@ -1,10 +1,10 @@
 // Copyright 2026 ByteLand Technology Limited
 // SPDX-License-Identifier: MIT
 
-//! Google Flow asset editing and scene clip selection workflow.
+//! Google Flow asset editing workflow.
 //!
-//! Opens the asset or scene editor through the browser runtime, submits edit prompts, and tracks
-//! updated or failed variants.
+//! Opens the asset editor through the browser runtime, submits edit prompts, and tracks updated
+//! outputs.
 
 use anyhow::{Context, Result};
 use schemars::JsonSchema;
@@ -15,7 +15,6 @@ use tokio::time::Duration;
 
 use crate::assets::{list_assets_with_project, match_asset};
 use crate::db::FlowDb;
-use crate::download::download_resolved_asset;
 use crate::engine::ChromeEngine;
 use crate::generation::{
     AssetWaitSpec, WatchedAsset, apply_generation_controls, collect_created_assets,
@@ -34,7 +33,7 @@ pub(crate) struct EditParams {
     pub(crate) prompt: String,
 }
 
-/// Exits any editor subroute and returns an error when `openEditAsset` reports an alert or clip error.
+/// Exits any editor subroute and returns an error when `openEditAsset` reports a blocking alert.
 async fn check_open_edit_errors(
     engine: &ChromeEngine,
     open_res: &serde_json::Value,
@@ -47,14 +46,6 @@ async fn check_open_edit_errors(
     {
         let _ = ensure_project_workspace_root(engine).await;
         anyhow::bail!("Flow cannot edit '{}': {}", label, alert);
-    }
-    if let Some(sel_err) = open_res
-        .get("selection_error")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-    {
-        let _ = ensure_project_workspace_root(engine).await;
-        anyhow::bail!("Flow cannot select clip '{}': {}", label, sel_err);
     }
     Ok(())
 }
@@ -73,25 +64,10 @@ pub(crate) async fn run_edit(
         .cloned()
         .with_context(|| format!("No asset matches '{}' for edit", match_str))?;
     match target.kind.as_str() {
-        "scene" => {
-            let clip_ids: Vec<&str> = snap
-                .assets
-                .iter()
-                .filter(|a| a.scene_id.as_deref() == Some(target.id.as_str()))
-                .map(|a| a.id.as_str())
-                .take(6)
-                .collect();
-            let hint = if clip_ids.is_empty() {
-                String::new()
-            } else {
-                format!(" Available clip IDs: {}.", clip_ids.join(", "))
-            };
-            anyhow::bail!(
-                "Cannot edit scene container '{}' directly; pass one of its video clip IDs to flow_edit.{}",
-                target.id,
-                hint
-            );
-        }
+        "scene" if target.duration.is_none() => anyhow::bail!(
+            "Cannot edit scene '{}' without a duration; pass a video asset ID to flow_edit.",
+            target.id
+        ),
         "character" => anyhow::bail!(
             "Cannot edit character '{}' with flow_edit; use flow_character_edit instead.",
             target.id
@@ -108,35 +84,22 @@ pub(crate) async fn run_edit(
     };
     on_progress(format!("preparing edit for {}", label));
 
-    let edit_mode = if target.kind == "video" {
-        "video"
-    } else {
-        "image"
-    };
+    let edit_mode =
+        if target.kind == "video" || (target.kind == "scene" && target.duration.is_some()) {
+            "video"
+        } else {
+            "image"
+        };
 
-    let open_args = json!([
-        target.id,
-        target.url,
-        target.primary_media_id,
-        target.scene_id
-    ]);
+    let open_args = json!([target.id, target.url, target.primary_media_id]);
     let mut open_res = engine
         .call_flow_async("openEditAsset", open_args.clone())
         .await
         .unwrap_or_default();
     check_open_edit_errors(engine, &open_res, &label).await?;
     let is_editor_open = |res: &serde_json::Value| {
-        if res.get("opened").and_then(|v| v.as_bool()) != Some(true)
-            || res.get("has_textbox").and_then(|v| v.as_bool()) != Some(true)
-            || res.get("selection_error").is_some()
-        {
-            return false;
-        }
-        if target.scene_id.is_some() || res.get("scene_id").and_then(|v| v.as_str()).is_some() {
-            return res.get("selected_clip_id").and_then(|v| v.as_str())
-                == Some(target.id.as_str());
-        }
-        true
+        res.get("opened").and_then(|v| v.as_bool()) == Some(true)
+            && res.get("has_textbox").and_then(|v| v.as_bool()) == Some(true)
     };
     let mut opened_in_ui = is_editor_open(&open_res);
 
@@ -154,39 +117,17 @@ pub(crate) async fn run_edit(
         let _ = ensure_flow_store(engine).await;
     }
 
-    let mut attached_frames: Option<Vec<String>> = None;
     if !opened_in_ui {
-        if edit_mode == "video" {
-            let _ = ensure_project_workspace_root(engine).await;
-            anyhow::bail!(
-                "Could not open an inline edit control or editor route for video asset '{}'",
-                label
-            );
-        }
-        if ensure_project_workspace_root(engine).await.is_err() {
-            let _ = ensure_flow_store(engine).await;
-        }
-        if target.url.is_some() || target.primary_media_id.is_some() {
-            let local_path =
-                if let Some(cached) = db.find_existing_file_for_asset(&target.id).await? {
-                    cached.file_path
-                } else {
-                    let downloaded = download_resolved_asset(
-                        engine,
-                        db,
-                        &target,
-                        snap.project_id.clone(),
-                        snap.project_title.clone(),
-                    )
-                    .await?;
-                    downloaded.file_path
-                };
-            attached_frames = Some(vec![local_path]);
-        }
+        let _ = ensure_project_workspace_root(engine).await;
+        anyhow::bail!(
+            "Could not open an edit prompt box for {} asset '{}'",
+            edit_mode,
+            label
+        );
     }
 
     let cur_url = engine.current_url().await.unwrap_or_default();
-    let in_edit_route = opened_in_ui && (cur_url.contains("/edit/") || cur_url.contains("/scene/"));
+    let in_edit_route = cur_url.contains("/edit/") || cur_url.contains("/scene/");
     on_progress(format!("submitting edit for {}", label));
     let scene = SceneParams {
         prompt: prompt.to_string(),
@@ -195,7 +136,7 @@ pub(crate) async fn run_edit(
         } else {
             Some(edit_mode.to_string())
         },
-        frames: attached_frames,
+        frames: None,
         count: Some(1),
         ..Default::default()
     };
@@ -204,11 +145,6 @@ pub(crate) async fn run_edit(
     let submit_summary = format_submit_progress("submitted edit", &submit_res);
     on_progress(submit_summary.clone());
 
-    let before_failed_ids: HashSet<String> = target
-        .failed_variants
-        .iter()
-        .map(|v| v.id.clone())
-        .collect();
     let target_was_failed = matches!(target.media_status.as_deref(), Some("failed" | "canceled"));
     let (created, project_id, project_title) = wait_for_new_assets(
         engine,
@@ -217,8 +153,9 @@ pub(crate) async fn run_edit(
             watch_updated: Some(WatchedAsset {
                 id: target.id.as_str(),
                 primary_media_id: target.primary_media_id.as_deref(),
-                before_failed_variant_ids: &before_failed_ids,
                 url: target.url.as_deref(),
+                prev_media_error: target.media_error.as_deref(),
+                prev_created_at: target.created_at.as_deref(),
                 was_failed: target_was_failed,
             }),
             expected_count: 1,

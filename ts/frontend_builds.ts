@@ -13,6 +13,7 @@ import {
   NOVEMBER_29_COLLECTION,
   NOVEMBER_29_CREATE,
   NOVEMBER_29_PREVIEW,
+  NOVEMBER_29_PROMPT_COMPOSER,
   NOVEMBER_29_SNAPSHOT,
   NOVEMBER_29_STORE,
   NOVEMBER_29_TRASH,
@@ -739,38 +740,19 @@ const NOVEMBER_20_SNAPSHOT: SnapshotFormat = {
   tile: { trashed: "Cb", parentCollection: "Dc" },
   trim: { mediaStart: "Jc", mediaEnd: "Pc", clipStart: "Ji", clipEnd: "Ci", clipDuration: "nc" },
   media: {
-    container: "Kb",
-    url: "kc",
-    status: "od",
-    error: "Bf",
-    dimensions: "Bc",
-    duration: "Cf",
-    date: "lc",
-    uploaded: "vp",
-    uploadSource: "QE",
+    container: "Kb", url: "kc", status: "od", error: "Bf", dimensions: "Bc",
+    duration: "Cf", date: "lc", uploaded: "vp", uploadSource: "QE",
   },
   character: {
-    entity: "Rc",
-    looks: "Ng",
-    previewMediaId: "Kd",
-    entityInfoField: 4,
-    characterInfoField: 3,
-    audioReferencesField: 2,
-    presetVoiceField: 2,
-    customVoiceField: 1,
-    notesField: 3,
+    entity: "Rc", looks: "Ng", previewMediaId: "Kd", entityInfoField: 4, characterInfoField: 3,
+    audioReferencesField: 2, presetVoiceField: 2, customVoiceField: 1, notesField: 3,
   },
   tileTypes: {
     collection: "COLLECTION",
     assets: ["IMAGE", "VIDEO", "SCENE", "CHARACTER"],
     ignored: ["TEXT_TILE", "CUSTOM"],
   },
-  credits: {
-    service: "EG",
-    total: "Ts",
-    query: "query",
-    balanceMethod: "YR",
-  },
+  credits: { service: "EG", total: "Ts", query: "query", balanceMethod: "YR" },
 };
 
 /** Verified operations and store format of one build. */
@@ -789,6 +771,8 @@ interface FrontendBuildFields {
   characterCreate?: CharacterCreateFormat;
   /** Native fields of editable project titles. */
   projectTitle?: ProjectTitleFormat;
+  /** Native fields of the manual and edit prompt composers. */
+  promptComposer?: PromptComposerFormat;
 }
 
 /** A verified build with full or pre-Agent operation coverage. */
@@ -904,6 +888,64 @@ const LEGACY_CHARACTER_CREATE: CharacterCreateFormat = {
 /** Editable project title format of earlier builds. */
 const LEGACY_PROJECT_TITLE: ProjectTitleFormat = { saveEmitter: "tJa", stateSignal: "state" };
 
+/** Native fields of `PromptState`, `flow-base-prompt-box`, `flow-prompt-box`, and ProseMirror. */
+export interface PromptComposerFormat {
+  /** Property holding `PromptState` on composer and page components. */
+  promptState: string;
+  /** `PromptState` method that applies a serialized prompt document. */
+  applyPrompt: string;
+  /** Segment list key in a serialized prompt document. */
+  segments: string;
+  /** `PromptState.prompt` signal that returns true when the prompt is empty. */
+  promptEmpty: string;
+  /** Validator object property on `PromptState`. */
+  validator: string;
+  /** Method on the validator object that returns the disabled submit reason. */
+  validatorReason: string;
+  /** `flow-base-prompt-box` query returning `flow-rich-text-editor`. */
+  richEditor: string;
+  /** ProseMirror `EditorView` property on `flow-rich-text-editor`. */
+  editorView: string;
+  /** ProseMirror transaction getter on `EditorState`. */
+  pmTransaction: string;
+  /** ProseMirror dispatch method on `EditorView`. */
+  pmDispatch: string;
+  /** Submit method on `flow-base-prompt-box`. */
+  submit: string;
+  /** Readiness signal on `flow-base-prompt-box`. */
+  canSubmit: string;
+  /** Settings overlay writable signal on `flow-base-prompt-box`. */
+  settingsOverlay: string;
+  /** Disabled submit reason signal on `flow-base-prompt-box`. */
+  disabledReason: string;
+  /** Output count setter on `flow-prompt-box-settings`. */
+  settingsSetCount: string;
+  /** `flow-project-page` query returning `flow-prompt-box`. */
+  pagePromptHost: string;
+  /** Agent mode toggle method on `flow-prompt-box`. */
+  hostToggleAgent: string;
+  /** Agent mode check method on `flow-prompt-box`. */
+  hostIsAgent: string;
+  /** `flow-prompt-box` query returning the manual `flow-base-prompt-box`. */
+  hostManualBox: string;
+}
+
+/** Prompt composer format of earlier builds. */
+const LEGACY_PROMPT_COMPOSER: PromptComposerFormat = {
+  promptState: "Qa", applyPrompt: "Wn", segments: "Oe", promptEmpty: "Le", validator: "lf",
+  validatorReason: "jYa", richEditor: "CQ", editorView: "th", pmTransaction: "Fi", pmDispatch: "Qd",
+  submit: "Wn", canSubmit: "qf", settingsOverlay: "VJ", disabledReason: "sL", settingsSetCount: "Ula",
+  pagePromptHost: "jQ", hostToggleAgent: "Tx", hostIsAgent: "Sk", hostManualBox: "mt",
+};
+
+/** Prompt composer format of build 20261120.00. */
+const NOVEMBER_20_PROMPT_COMPOSER: PromptComposerFormat = {
+  promptState: "Qa", applyPrompt: "Gp", segments: "Te", promptEmpty: "Ke", validator: "Ff",
+  validatorReason: "N7a", richEditor: "IU", editorView: "Tb", pmTransaction: "uj", pmDispatch: "Td",
+  submit: "Gp", canSubmit: "wf", settingsOverlay: "rN", disabledReason: "vV", settingsSetCount: "Osa",
+  pagePromptHost: "NF", hostToggleAgent: "Xu", hostIsAgent: "Nl", hostManualBox: "zr",
+};
+
 /** Request formats by exact build label. Include only verified operations. */
 const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
   ["boq_labs-ai-sandbox-frontend_20261117.10_p0", {
@@ -913,12 +955,7 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
     operations: {
       collection_write: { tileId: "Uc", tileChange: "df", moveTarget: "Sj", moveTiles: "Bb" },
       asset_trash_store: {
-        entries: "Kv",
-        tile: "Oa",
-        trashed: "Ab",
-        date: "jc",
-        destination: "Dm",
-        sceneWorkflows: "qg",
+        entries: "Kv", tile: "Oa", trashed: "Ab", date: "jc", destination: "Dm", sceneWorkflows: "qg",
       },
       character_bio: { tileId: "Uc", tileChange: "df", notes: "mx" },
     },
@@ -960,6 +997,7 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
       collections: ["tb", "ub"], completions: ["De", "ve"], created: ["NH"],
     },
     projectTitle: { saveEmitter: "HSa", stateSignal: "state" },
+    promptComposer: NOVEMBER_20_PROMPT_COMPOSER,
     operations: {
       collection_write: {
         tileId: "Xc", tileChange: "mf", moveTarget: "mk", moveTiles: "yb", deleteCollections: "mu",
@@ -983,6 +1021,7 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
     characterVoice: NOVEMBER_29_VOICE,
     characterCreate: NOVEMBER_29_CREATE,
     projectTitle: { saveEmitter: "cYa", stateSignal: "state" },
+    promptComposer: NOVEMBER_29_PROMPT_COMPOSER,
     operations: {
       collection_write: NOVEMBER_29_COLLECTION,
       asset_trash_store: NOVEMBER_29_TRASH,
@@ -1060,6 +1099,11 @@ export function characterCreateFormat(): CharacterCreateFormat {
 /** Returns the editable project title mapping for the active build. */
 export function projectTitleFormat(): ProjectTitleFormat {
   return frontendBuild(readBuildLabel())?.projectTitle ?? LEGACY_PROJECT_TITLE;
+}
+
+/** Returns the prompt composer field mapping for the active build. */
+export function promptComposerFormat(): PromptComposerFormat {
+  return frontendBuild(readBuildLabel())?.promptComposer ?? LEGACY_PROMPT_COMPOSER;
 }
 
 /** Returns the uploaded-media flag and source symbol names of the active build. */

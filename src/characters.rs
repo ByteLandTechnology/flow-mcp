@@ -761,9 +761,21 @@ pub(crate) async fn create_or_update_character_job(
                             id: media_id.clone().unwrap_or_else(|| char_id.clone()),
                             name: persisted_name.clone(),
                             kind: "image".to_string(),
+                            prompt: None,
                             url: src,
+                            collection_id: None,
+                            collection_name: None,
+                            width: None,
+                            height: None,
+                            duration: None,
                             primary_media_id: media_id,
-                            ..FlowAsset::default()
+                            personality_notes: None,
+                            voice: None,
+                            trim_start_seconds: None,
+                            trim_end_seconds: None,
+                            media_status: None,
+                            media_error: None,
+                            created_at: None,
                         };
                         if let Ok(rec) = download_resolved_asset(
                             engine,

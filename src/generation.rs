@@ -66,14 +66,16 @@ pub(crate) struct GenerateParams {
 /// Baseline state of an existing asset watched for edit updates or failures.
 #[derive(Clone, Copy)]
 pub(crate) struct WatchedAsset<'a> {
-    /// Asset or scene clip workflow ID.
+    /// Asset workflow ID.
     pub(crate) id: &'a str,
     /// Primary media ID before edit submission.
     pub(crate) primary_media_id: Option<&'a str>,
-    /// Failed or canceled variant IDs already present before edit submission.
-    pub(crate) before_failed_variant_ids: &'a HashSet<String>,
     /// Resolved media URL before edit submission.
     pub(crate) url: Option<&'a str>,
+    /// Primary failure description recorded before edit submission.
+    pub(crate) prev_media_error: Option<&'a str>,
+    /// ISO creation timestamp recorded before edit submission.
+    pub(crate) prev_created_at: Option<&'a str>,
     /// True when the primary media already reported a failed or canceled status before submission.
     pub(crate) was_failed: bool,
 }
@@ -340,6 +342,8 @@ pub(crate) async fn wait_for_new_assets(
     let mut accepted_status: Option<u16> = None;
     let mut last_pending_count = 0usize;
     let mut last_pending_info = String::from("none");
+    let mut watched_restarted = false;
+    let mut stalled_failed_polls = 0u32;
 
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(3)).await;
@@ -428,27 +432,31 @@ pub(crate) async fn wait_for_new_assets(
             if let Some(w) = spec.watch_updated
                 && let Some(watched) = snap.assets.iter().find(|a| a.id == w.id)
             {
-                if let Some(failed_variant) = watched
-                    .failed_variants
-                    .iter()
-                    .find(|v| !v.id.is_empty() && !w.before_failed_variant_ids.contains(&v.id))
-                {
-                    anyhow::bail!(
-                        "Flow edit failed on {}: {}",
-                        w.id,
-                        failed_variant
-                            .error
-                            .as_deref()
-                            .unwrap_or(failed_variant.status.as_str())
-                    );
+                let cur_failed =
+                    matches!(watched.media_status.as_deref(), Some("failed" | "canceled"));
+                if !cur_failed {
+                    watched_restarted = true;
+                    stalled_failed_polls = 0;
+                } else if new_tiles.is_empty() {
+                    stalled_failed_polls += 1;
+                } else {
+                    stalled_failed_polls = 0;
                 }
-                let primary_changed =
-                    match (watched.primary_media_id.as_deref(), w.primary_media_id) {
-                        (Some(cur), Some(prev)) => cur != prev,
-                        _ => false,
-                    };
-                if matches!(watched.media_status.as_deref(), Some("failed" | "canceled"))
-                    && (!w.was_failed || primary_changed)
+                let primary_changed = watched
+                    .primary_media_id
+                    .as_deref()
+                    .is_some_and(|cur| Some(cur) != w.primary_media_id);
+                let error_changed = watched.media_error.as_deref() != w.prev_media_error;
+                let timestamp_changed = watched.created_at.as_deref() != w.prev_created_at;
+                let stalled_refailure = (accepted_status.is_some() && stalled_failed_polls >= 2)
+                    || stalled_failed_polls >= 4;
+                if cur_failed
+                    && (!w.was_failed
+                        || watched_restarted
+                        || primary_changed
+                        || error_changed
+                        || timestamp_changed
+                        || stalled_refailure)
                 {
                     anyhow::bail!(
                         "Flow edit failed on {}: {}",

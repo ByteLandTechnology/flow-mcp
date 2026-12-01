@@ -5,10 +5,11 @@
 
 import { isLiveLView, readAngularTooltip, readOwn, resolveLView, withLViewMapCapture } from "./angular";
 import { delay, elText, isDisabledProp, isVisibleEnabled } from "./dom";
-import { frontendBuild, readBuildLabel } from "./frontend_builds";
+import { frontendBuild, promptComposerFormat, readBuildLabel } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type {
   BasePromptBoxInstance,
+  BooleanOverlaySignal,
   NgLView,
   ProjectPageInstance,
   PromptBoxHost,
@@ -20,7 +21,7 @@ const TEXTBOX_SELECTOR =
 
 /** Non-composer panels excluded from manual and edit prompt queries on all routes. */
 export const NON_COMPOSER_PANELS =
-  'flow-agent-panel, .agent-panel-wrapper, flow-creative-agent-prompt-box, flow-editor-side-panel, flow-comment-region-overlay, flow-comment-timeline-lane, [class*="comment-panel"], [class*="comments-panel"]';
+  "flow-agent-panel, .agent-panel-wrapper, flow-creative-agent-prompt-box, flow-applet-chat-sidebar, flow-applet-prompt-box, flow-editor-side-panel, flow-editor-history-panel, flow-comments-panel, .embedded-comments-panel, flow-comment-region-overlay, flow-comment-timeline-lane";
 
 /** Host elements for image and video edit prompt boxes. */
 export const EDIT_PROMPT_BOX_SELECTOR =
@@ -108,15 +109,11 @@ export async function ensureManualComposer(): Promise<HTMLElement | null> {
       if (host && !hosts.has(host)) {
         hosts.add(host);
         try {
-          const inAgent =
-            typeof host.Nl === "function"
-              ? host.Nl()
-              : typeof host.Sk === "function"
-                ? host.Sk()
-                : false;
-          if (inAgent) {
-            if (typeof host.Xu === "function") host.Xu();
-            else if (typeof host.Tx === "function") host.Tx();
+          const fmt = promptComposerFormat();
+          const isAgentFn = readOwn(host, fmt.hostIsAgent);
+          const toggleFn = readOwn(host, fmt.hostToggleAgent);
+          if (typeof isAgentFn === "function" && isAgentFn.call(host) && typeof toggleFn === "function") {
+            toggleFn.call(host);
           }
         } catch {
           // Wait for the prompt box if its required inputs are still loading.
@@ -130,6 +127,7 @@ export async function ensureManualComposer(): Promise<HTMLElement | null> {
 
 /** Finds the live `flow-project-page` Angular component instance. */
 export function findProjectPageInstance(): ProjectPageInstance | null {
+  const fmt = promptComposerFormat();
   const pageName = frontendBuild(readBuildLabel())?.operations.project_upload?.page.page ?? "uu";
   const pageCtor = readOwn(readOwn(window, "default_AiSandboxAngularFrontend"), pageName);
   const isProjPage = (cand: unknown): cand is ProjectPageInstance => {
@@ -137,9 +135,9 @@ export function findProjectPageInstance(): ProjectPageInstance | null {
     if (typeof pageCtor === "function" && cand instanceof pageCtor) return true;
     const obj = cand as Partial<ProjectPageInstance>;
     return (
-      (Boolean(obj.Qa) &&
+      (Boolean(readOwn(cand, fmt.promptState)) &&
         (typeof obj.he?.mutate === "function" || typeof obj.ub?.mutate === "function")) ||
-      typeof obj.NF === "function" || typeof obj.jQ === "function"
+      typeof readOwn(cand, fmt.pagePromptHost) === "function"
     );
   };
   const scanLv = (lv: unknown): ProjectPageInstance | null =>
@@ -167,23 +165,18 @@ export function findProjectPageInstance(): ProjectPageInstance | null {
 /** Type guard for the Angular prompt box host managing manual/agent toggle state. */
 function isPromptBoxHost(cand: unknown): cand is PromptBoxHost {
   if (!cand || typeof cand !== "object" || cand instanceof Node) return false;
-  const obj = cand as Partial<PromptBoxHost>;
+  const fmt = promptComposerFormat();
   return (
-    (typeof obj.Xu === "function" && typeof obj.Nl === "function") ||
-    (typeof obj.Tx === "function" && typeof obj.Sk === "function")
+    typeof readOwn(cand, fmt.hostToggleAgent) === "function" &&
+    typeof readOwn(cand, fmt.hostIsAgent) === "function"
   );
 }
 
 /** Finds the live `flow-prompt-box` host component instance. */
 export function findPromptBoxHost(projPage: ProjectPageInstance | null): PromptBoxHost | null {
   if (projPage) {
-    const getHost =
-      typeof projPage.NF === "function"
-        ? projPage.NF
-        : typeof projPage.jQ === "function"
-          ? projPage.jQ
-          : null;
-    if (getHost) {
+    const getHost = readOwn(projPage, promptComposerFormat().pagePromptHost);
+    if (typeof getHost === "function") {
       try {
         const host = getHost.call(projPage);
         if (isPromptBoxHost(host)) return host;
@@ -236,14 +229,14 @@ export function findPromptBoxHost(projPage: ProjectPageInstance | null): PromptB
 /** Type guard for `flow-base-prompt-box` controller instances. */
 function isBasePromptBoxInst(cand: unknown): cand is BasePromptBoxInstance {
   if (!cand || typeof cand !== "object" || cand instanceof Node) return false;
-  const obj = cand as Partial<BasePromptBoxInstance>;
-  const hasSubmit = typeof obj.Gp === "function" || typeof obj.Wn === "function";
-  const hasCanSubmit = typeof obj.wf === "function" || typeof obj.qf === "function";
-  const hasEditor = typeof obj.IU === "function" || typeof obj.CQ === "function";
-  const hasOverlay =
-    typeof obj.rN?.set === "function" || typeof obj.VJ?.set === "function";
+  const fmt = promptComposerFormat();
+  const hasSubmit = typeof readOwn(cand, fmt.submit) === "function";
+  const hasCanSubmit = typeof readOwn(cand, fmt.canSubmit) === "function";
+  const hasEditor = typeof readOwn(cand, fmt.richEditor) === "function";
+  const overlay = readOwn(cand, fmt.settingsOverlay) as BooleanOverlaySignal | undefined;
+  const hasOverlay = typeof overlay?.set === "function";
   return Boolean(
-    obj.Qa &&
+    readOwn(cand, fmt.promptState) &&
       ((hasSubmit && hasCanSubmit) ||
         (hasCanSubmit && (hasEditor || hasOverlay)) ||
         (hasEditor && hasSubmit)),
@@ -275,13 +268,8 @@ export function findLiveBasePromptBox(
 ): BasePromptBoxInstance | null {
   if (!editFlag) {
     if (promptBoxHost) {
-      const getManualBox =
-        typeof promptBoxHost.zr === "function"
-          ? promptBoxHost.zr
-          : typeof promptBoxHost.mt === "function"
-            ? promptBoxHost.mt
-            : null;
-      if (getManualBox) {
+      const getManualBox = readOwn(promptBoxHost, promptComposerFormat().hostManualBox);
+      if (typeof getManualBox === "function") {
         try {
           const direct = getManualBox.call(promptBoxHost);
           if (isBasePromptBoxInst(direct)) return direct;
@@ -434,15 +422,14 @@ export async function closeSettingsAndMenus(): Promise<void> {
       "flow-prompt-box flow-base-prompt-box, flow-edit-image-prompt-box flow-base-prompt-box, flow-edit-video-prompt-box flow-base-prompt-box, flow-base-prompt-box",
     ),
   ).find((el) => !el.closest(NON_COMPOSER_PANELS)) ?? null;
+  const fmt = promptComposerFormat();
+  const readOverlay = (cand: unknown): BooleanOverlaySignal | null => {
+    const sig = readOwn(cand, fmt.settingsOverlay) as BooleanOverlaySignal | undefined;
+    return typeof sig?.set === "function" ? sig : null;
+  };
   const findBaseInst = (lv: NgLView): BasePromptBoxInstance | null => {
     for (const cand of lv) {
-      if (
-        cand &&
-        typeof cand === "object" &&
-        !(cand instanceof Node) &&
-        (typeof (cand as BasePromptBoxInstance).rN?.set === "function" ||
-          typeof (cand as BasePromptBoxInstance).VJ?.set === "function")
-      ) {
+      if (cand && typeof cand === "object" && !(cand instanceof Node) && readOverlay(cand)) {
         return cand as BasePromptBoxInstance;
       }
     }
@@ -452,11 +439,7 @@ export async function closeSettingsAndMenus(): Promise<void> {
     onEdit,
     onEdit ? null : findPromptBoxHost(findProjectPageInstance()),
   );
-  if (
-    baseInst &&
-    typeof baseInst.rN?.set !== "function" &&
-    typeof baseInst.VJ?.set !== "function"
-  ) {
+  if (baseInst && !readOverlay(baseInst)) {
     baseInst = null;
   }
   if (!baseInst && baseEl) {
@@ -477,12 +460,7 @@ export async function closeSettingsAndMenus(): Promise<void> {
       if (baseInst) break;
     }
   }
-  const overlaySignal =
-    typeof baseInst?.rN?.set === "function"
-      ? baseInst.rN
-      : typeof baseInst?.VJ?.set === "function"
-        ? baseInst.VJ
-        : null;
+  const overlaySignal = readOverlay(baseInst);
   if (overlaySignal?.set) {
     try {
       overlaySignal.set(false);
@@ -561,5 +539,16 @@ export function readComposerAlert(includePageAlerts: boolean): string | null {
     if (msg) return msg;
   }
   return null;
+}
+
+/** Reads the disabled submit reason string from a `PromptState` instance. */
+export function readPromptStateReason(state: unknown): string {
+  if (!state || typeof state !== "object") return "";
+  const fmt = promptComposerFormat();
+  const validator = readOwn(state, fmt.validator);
+  const reasonFn = readOwn(validator, fmt.validatorReason);
+  return typeof reasonFn === "function"
+    ? String(reasonFn.call(validator) || "").trim()
+    : "";
 }
 

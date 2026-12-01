@@ -4,7 +4,7 @@
 // Trim Flow videos and drive the scene builder extend workflow.
 
 import { buildProjectUrl, createScene, findRouter, navigateSpa, readAngularTooltip, withLViewMapCapture } from "./angular";
-import { findComposerWarning } from "./composer";
+import { findComposerWarning, NON_COMPOSER_PANELS, readPromptStateReason } from "./composer";
 import { delay, elText, hoverProbe, isDisabledProp, isVisibleEnabled, legacyTile, videoTrimBounds } from "./dom";
 import { activeProjectStoreFormat } from "./frontend_builds";
 import { writePromptBox } from "./prompt_writer";
@@ -357,6 +357,7 @@ export async function videoOp(req: VideoOpRequest): Promise<unknown> {
     if (!prompt) return { ok: false, error: "extend_prompt_required" };
     const written = await writePromptBox(tb, prompt, {
       seeds: [composer.querySelector("flow-rich-text-editor"), composer],
+      excludeSelector: NON_COMPOSER_PANELS,
       strictSync: true,
       trySettingsClick: false,
       hoverScopeSelector: "flow-scene-builder",
@@ -407,8 +408,7 @@ export async function videoOp(req: VideoOpRequest): Promise<unknown> {
         !isVisibleEnabled(exactAfter)
       ) {
         const validatorDetail =
-          runtimeState.promptState?.Ff?.N7a?.() ||
-          runtimeState.promptState?.lf?.jYa?.() ||
+          readPromptStateReason(runtimeState.promptState) ||
           readAngularTooltip(exactAfter) ||
           "";
         return validatorDetail

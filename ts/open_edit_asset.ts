@@ -8,7 +8,6 @@ import {
   findRouter,
   navigateSpa,
   readOwn,
-  resolveLView,
   withLViewMapCapture,
   type NgContextCarrier,
 } from "./angular";
@@ -18,46 +17,50 @@ import {
   readComposerAlert,
 } from "./composer";
 import { delay, elText, isVisibleEnabled } from "./dom";
-import {
-  collectSceneClipElements,
-  ensureSceneBuilderLViewMap,
-  readComponentInput,
-  sceneContents,
-  selectSceneClip,
-  verifySelectedSceneClipInBuilder,
-} from "./scene_tiles";
+import { snapshotFormat } from "./frontend_builds";
 import { clearStore, runtimeState } from "./state";
 
-/** Navigates to `/edit/<id>` or `/scene/<scene_id>` and confirms edit composer readiness. */
+/** Returns true when `tile` carries a positive numeric duration on itself or its primary media. */
+function hasTileDuration(tile: unknown): boolean {
+  const mediaFmt = snapshotFormat()?.media;
+  const container =
+    (mediaFmt ? readOwn(tile, mediaFmt.container) : undefined) ??
+    readOwn(tile, "Fb") ??
+    readOwn(tile, "fb");
+  const candidates = [
+    readOwn(tile, "durationSeconds"),
+    readOwn(tile, "duration"),
+    mediaFmt ? readOwn(tile, mediaFmt.duration) : undefined,
+    readOwn(tile, "Lf"),
+    readOwn(container, "durationSeconds"),
+    readOwn(container, "duration"),
+    mediaFmt ? readOwn(container, mediaFmt.duration) : undefined,
+    readOwn(container, "Lf"),
+  ];
+  return candidates.some((v) => typeof v === "number" && Number.isFinite(v) && v > 0);
+}
+
+/** Navigates to `/edit/<id>` via Angular Router or triggers an inline tile edit control. */
 export async function openEditAsset(
   assetId: string,
   mediaUrl: string | null,
   primaryMediaId: string | null,
-  sceneId: string | null = null,
 ): Promise<unknown> {
   const idStr = String(assetId || "").trim();
   const primaryStr = String(primaryMediaId || "").trim();
   const candidateIds = Array.from(new Set([idStr, primaryStr].filter(Boolean)));
 
-  let resolvedSceneId = sceneId ? String(sceneId).trim() || null : null;
   const tileMap = runtimeState.store?.getTileMap?.();
   if (tileMap instanceof Map && idStr) {
     const directTile = tileMap.get(idStr);
     if (directTile) {
       const rawType = String(directTile.type || "").toUpperCase();
-      if (rawType === "SCENE") {
-        const clipIds = sceneContents(directTile)
-          .clips.map((c) => String(c?.workflowId || "").trim())
-          .filter(Boolean);
-        const hint =
-          clipIds.length > 0
-            ? ` Available clip IDs: ${clipIds.slice(0, 6).join(", ")}.`
-            : "";
+      if (rawType === "SCENE" && !hasTileDuration(directTile)) {
         return {
           opened: false,
           error: "unsupported_asset_kind",
           kind: "scene",
-          alert: `Cannot edit scene container '${idStr}' directly. Pass one of its video clip IDs to flow_edit.${hint}`,
+          alert: `Cannot edit scene '${idStr}' without a duration; pass a video asset ID to flow_edit.`,
           has_textbox: false,
         };
       }
@@ -84,131 +87,14 @@ export async function openEditAsset(
           has_textbox: false,
         };
       }
-    } else {
-      for (const st of tileMap.values()) {
-        if (String(st?.type || "").toUpperCase() !== "SCENE") continue;
-        const stId = st.id != null ? String(st.id).trim() : "";
-        if (resolvedSceneId && stId && stId !== resolvedSceneId) continue;
-        const { clips, history } = sceneContents(st);
-        const idx = clips.findIndex(
-          (c) => String(c?.workflowId || "").trim() === idStr,
-        );
-        if (idx >= 0 || history.has(idStr)) {
-          if (!resolvedSceneId && stId) resolvedSceneId = stId;
-          break;
-        }
-      }
     }
   }
 
   const pm = /\/project\/([^/?#]+)/.exec(location.pathname || "");
   const pid = pm ? pm[1] : runtimeState.store?.projectId || null;
   const router = pid ? findRouter() : null;
-
-  if (resolvedSceneId && pid) {
-    const targetPath = `/scene/${resolvedSceneId}`;
-    let hasSceneBuilder =
-      (location.pathname || "").includes(targetPath) &&
-      Boolean(document.querySelector("flow-scene-builder"));
-    if (!hasSceneBuilder && (location.pathname || "").includes(targetPath)) {
-      for (let i = 0; i < 30; i += 1) {
-        if (document.querySelector("flow-scene-builder")) {
-          hasSceneBuilder = true;
-          break;
-        }
-        await delay(100);
-      }
-    }
-    if (!hasSceneBuilder && router) {
-      await withLViewMapCapture(async () => {
-        await navigateSpa(router, ["/project", pid, "scene", resolvedSceneId]);
-      });
-      for (let i = 0; i < 60; i += 1) {
-        if (
-          (location.pathname || "").includes(targetPath) &&
-          document.querySelector("flow-scene-builder")
-        ) {
-          hasSceneBuilder = true;
-          break;
-        }
-        await delay(100);
-      }
-    }
-    if (hasSceneBuilder) {
-      const sb = document.querySelector("flow-scene-builder") || document;
-      const selection = await selectSceneClip(sb, idStr, primaryStr);
-      if (!selection.ok) {
-        clearStore();
-        return {
-          opened: false,
-          error: selection.error,
-          selection_error: selection.detail,
-          method: "spa_router",
-          view: "scene_builder",
-          scene_id: resolvedSceneId,
-          has_textbox: false,
-        };
-      }
-      for (let i = 0; i < 25; i += 1) {
-        if (readComposerAlert(false) || findTextbox(true)) break;
-        await delay(100);
-      }
-      const postCheck = verifySelectedSceneClipInBuilder(sb, idStr, primaryStr);
-      if (!postCheck.ok) {
-        clearStore();
-        return {
-          opened: false,
-          error: postCheck.error,
-          selection_error: postCheck.detail,
-          method: "spa_router",
-          view: "scene_builder",
-          scene_id: resolvedSceneId,
-          has_textbox: false,
-        };
-      }
-      clearStore();
-      const hasTextbox = Boolean(findTextbox(true));
-      const alert = readComposerAlert(!hasTextbox);
-      if (alert) {
-        return {
-          opened: false,
-          error: "edit_alert",
-          alert,
-          method: "spa_router",
-          view: "scene_builder",
-          scene_id: resolvedSceneId,
-          selected_clip_id: postCheck.selectedClipId,
-          has_textbox: false,
-        };
-      }
-      return {
-        opened: hasTextbox,
-        error: hasTextbox ? undefined : "editor_textbox_not_found",
-        method: "spa_router",
-        view: "scene_builder",
-        scene_id: resolvedSceneId,
-        selected_clip_id: postCheck.selectedClipId,
-        has_textbox: hasTextbox,
-      };
-    }
-    if (!(location.pathname || "").includes(targetPath)) {
-      return {
-        opened: false,
-        edit_url: buildProjectUrl(pid, ["scene", resolvedSceneId]),
-        scene_id: resolvedSceneId,
-        method: "route_fallback_needed",
-      };
-    }
-    return {
-      opened: false,
-      error: "scene_builder_not_found",
-      scene_id: resolvedSceneId,
-      has_textbox: false,
-      method: "none",
-    };
-  }
-
   const alreadyOnEditRoute = (location.pathname || "").includes("/edit/");
+
   if (pid && candidateIds.length > 0 && (router || alreadyOnEditRoute)) {
     let lastEmptyView: string | null = null;
     const idsToTry = router ? candidateIds : [idStr || candidateIds[0]];
@@ -243,87 +129,37 @@ export async function openEditAsset(
         if (readComposerAlert(false) || findTextbox(true)) break;
         await delay(100);
       }
-      let selectedClipId: string | undefined;
-      if (viewKind === "scene_builder") {
-        const sbEl = document.querySelector("flow-scene-builder");
-        const sbNode: ParentNode = sbEl || document;
-        await ensureSceneBuilderLViewMap(sbNode);
-        let singleVideoMatch = false;
-        if (sbEl) {
-          const rawCtx = (sbEl as NgContextCarrier).__ngContext__;
-          const sbLv =
-            resolveLView(sbEl) ?? (Array.isArray(rawCtx) ? rawCtx : null);
-          const sbSlots: unknown[] = Array.isArray(sbLv) ? sbLv : [sbEl];
-          for (const slot of sbSlots) {
-            if (!slot || typeof slot !== "object" || slot instanceof Node) {
-              continue;
-            }
-            const wfInput = readComponentInput(slot, "workflowId");
-            if (
-              wfInput.found &&
-              typeof wfInput.value === "string" &&
-              wfInput.value.trim()
-            ) {
-              const wfVal = wfInput.value.trim();
-              if (wfVal !== candId && wfVal !== idStr && wfVal !== primaryStr) {
-                clearStore();
-                return {
-                  opened: false,
-                  error: "scene_clip_selection_mismatch",
-                  selection_error: `Video editor targets workflow '${wfVal}' instead of '${idStr || candId}'.`,
-                  method: "spa_router",
-                  view: viewKind,
-                  has_textbox: false,
-                };
-              }
-              singleVideoMatch = true;
-              selectedClipId = idStr || candId;
-              break;
-            }
+      if (viewKind === "scene_builder" && !findTextbox(true)) {
+        const sb = document.querySelector("flow-scene-builder") || document;
+        const clip = Array.from(
+          sb.querySelectorAll(".timeline-contents > .clip, video"),
+        ).find((el): el is HTMLElement => el instanceof HTMLElement && !el.closest(NON_COMPOSER_PANELS));
+        if (clip) {
+          clip.click();
+          await delay(200);
+        }
+        if (!findTextbox(true)) {
+          const editTrigger = Array.from(
+            sb.querySelectorAll('button, [role="button"], [role="tab"]'),
+          ).find((b): b is HTMLElement => {
+            if (!isVisibleEnabled(b) || b.closest(NON_COMPOSER_PANELS)) return false;
+            const lbl = (
+              b.getAttribute("aria-label") ||
+              elText(b) ||
+              b.getAttribute("title") ||
+              ""
+            ).trim();
+            if (/done editing|delete|split|download/i.test(lbl)) return false;
+            return /^(?:edit(?:\s+(?:clip|video))?)$/i.test(lbl);
+          });
+          if (editTrigger) {
+            editTrigger.click();
+            await delay(300);
           }
         }
-        const hasTimelineOrClips =
-          Boolean(sbNode.querySelector("flow-scene-timeline")) ||
-          collectSceneClipElements(sbNode).length > 0;
-        if (!singleVideoMatch && (hasTimelineOrClips || !findTextbox(true))) {
-          const selection = await selectSceneClip(
-            sbNode,
-            idStr || candId,
-            primaryStr,
-          );
-          if (!selection.ok) {
-            clearStore();
-            return {
-              opened: false,
-              error: selection.error,
-              selection_error: selection.detail,
-              method: "spa_router",
-              view: viewKind,
-              has_textbox: false,
-            };
-          }
-          selectedClipId = selection.selectedClipId;
-          for (let i = 0; i < 20; i += 1) {
-            if (readComposerAlert(false) || findTextbox(true)) break;
-            await delay(100);
-          }
-          const postCheck = verifySelectedSceneClipInBuilder(
-            sbNode,
-            idStr || candId,
-            primaryStr,
-          );
-          if (!postCheck.ok) {
-            clearStore();
-            return {
-              opened: false,
-              error: postCheck.error,
-              selection_error: postCheck.detail,
-              method: "spa_router",
-              view: viewKind,
-              has_textbox: false,
-            };
-          }
-          selectedClipId = postCheck.selectedClipId;
+        for (let i = 0; i < 20; i += 1) {
+          if (readComposerAlert(false) || findTextbox(true)) break;
+          await delay(100);
         }
       }
 
@@ -337,7 +173,6 @@ export async function openEditAsset(
           alert,
           method: "spa_router",
           view: viewKind,
-          selected_clip_id: selectedClipId,
           has_textbox: false,
         };
       }
@@ -347,7 +182,6 @@ export async function openEditAsset(
           opened: true,
           method: "spa_router",
           view: viewKind,
-          selected_clip_id: selectedClipId,
           has_textbox: true,
         };
       }
@@ -444,43 +278,6 @@ export async function openEditAsset(
           if (readComposerAlert(false) || findTextbox(true)) break;
           await delay(100);
         }
-        let uiSelectedClipId: string | undefined;
-        const uiSb = document.querySelector("flow-scene-builder");
-        if (
-          uiSb &&
-          (Boolean(uiSb.querySelector("flow-scene-timeline")) ||
-            collectSceneClipElements(uiSb).length > 0)
-        ) {
-          const uiSelection = await selectSceneClip(uiSb, idStr, primaryStr);
-          if (!uiSelection.ok) {
-            clearStore();
-            return {
-              opened: false,
-              error: uiSelection.error,
-              selection_error: uiSelection.detail,
-              method: "ui_edit",
-              view: "scene_builder",
-              has_textbox: false,
-            };
-          }
-          const uiPostCheck = verifySelectedSceneClipInBuilder(
-            uiSb,
-            idStr,
-            primaryStr,
-          );
-          if (!uiPostCheck.ok) {
-            clearStore();
-            return {
-              opened: false,
-              error: uiPostCheck.error,
-              selection_error: uiPostCheck.detail,
-              method: "ui_edit",
-              view: "scene_builder",
-              has_textbox: false,
-            };
-          }
-          uiSelectedClipId = uiPostCheck.selectedClipId;
-        }
         const hasTextbox = Boolean(findTextbox(true));
         const alert = readComposerAlert(!hasTextbox);
         if (alert) {
@@ -490,7 +287,6 @@ export async function openEditAsset(
             error: "edit_alert",
             alert,
             method: "ui_edit",
-            selected_clip_id: uiSelectedClipId,
             has_textbox: false,
           };
         }
@@ -499,7 +295,6 @@ export async function openEditAsset(
           return {
             opened: true,
             method: "ui_edit",
-            selected_clip_id: uiSelectedClipId,
             has_textbox: true,
           };
         }

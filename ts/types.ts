@@ -226,8 +226,6 @@ export interface FlowTile extends FlowMediaPayload {
   Eb?: FlowMediaPayload;
   /** Primary media container in build 20261120.00. */
   Kb?: FlowMediaPayload;
-  /** Generated media variant history ordered from oldest to newest. */
-  history?: FlowMediaPayload[];
   /** Character preview fallback URL. */
   ue?: string;
   /** Preview media identifier or fallback URL in build 20261120.00. */
@@ -300,33 +298,13 @@ export interface PromptTextSegment {
   content: string;
 }
 
-/** Serialized prompt document accepted by `PromptStateController`. */
-export interface PromptDocumentPayload {
-  /** Prompt segments read by `PromptState.Gp` in build 20261120.00. */
-  kf?: PromptTextSegment[];
-  /** Prompt segments in earlier builds. */
-  Oe?: PromptTextSegment[];
-  /** Prompt segments in build 20261120.00. */
-  Te?: PromptTextSegment[];
-}
+/** Serialized prompt document accepted by `PromptStateController`, keyed by build segment field. */
+export type PromptDocumentPayload = Readonly<Record<string, PromptTextSegment[]>>;
 
 /** Flow prompt validation and submission state controller. */
 export interface PromptStateController {
-  /** Applies serialized prompt segments in earlier builds. */
-  Wn?: (doc: PromptDocumentPayload) => void;
-  /** Applies serialized prompt segments in build 20261120.00. */
-  Gp?: (doc: PromptDocumentPayload) => void;
-  /** Prompt text helper object. */
-  prompt?: {
-    /** Returns true when the prompt is empty in earlier builds. */
-    Le?: () => boolean;
-    /** Returns true when the prompt is empty in build 20261120.00. */
-    Ke?: () => boolean;
-  };
-  /** Validator status object in earlier builds. */
-  lf?: { isValid?: () => boolean; jYa?: () => string };
-  /** Validator status object in build 20261120.00. */
-  Ff?: { isValid?: () => boolean; N7a?: () => string };
+  /** Prompt text helper object keyed by build empty-check method. */
+  prompt?: Record<string, (() => boolean) | undefined>;
   /** Mode, output count, and model config signals. */
   config?: {
     mode?: () => string;
@@ -341,12 +319,7 @@ export interface PromptStateController {
 }
 
 /** Rich text editor component wrapper that holds a ProseMirror view. */
-export interface RichTextEditorInstance {
-  /** ProseMirror editor view in earlier builds. */
-  th?: unknown;
-  /** ProseMirror editor view in build 20261120.00. */
-  Tb?: unknown;
-}
+export type RichTextEditorInstance = Record<string, unknown>;
 
 /** Writable signal subset that controls an open state boolean. */
 export type BooleanOverlaySignal =
@@ -355,47 +328,14 @@ export type BooleanOverlaySignal =
 
 /** Angular component controller for a base prompt box. */
 export interface BasePromptBoxInstance {
-  /** Prompt state signal container. */
+  /** Prompt state signal container in earlier builds and build 20261120.00. */
   Qa?: PromptStateController;
-  /** Prompt state in build 20261129.06. */
+  /** Prompt state signal container in build 20261129.06. */
   Oa?: PromptStateController;
-  /** Returns the rich editor wrapper in earlier builds. */
-  CQ?: () => RichTextEditorInstance | null | undefined;
-  /** Returns the rich editor wrapper in build 20261120.00. */
-  IU?: () => RichTextEditorInstance | null | undefined;
-  /** Submits or prepares prompt state in earlier builds. */
-  Wn?: (...args: unknown[]) => unknown;
-  /** Submits or prepares prompt state in build 20261120.00. */
-  Gp?: (...args: unknown[]) => unknown;
-  /** Returns true when the prompt box can submit in earlier builds. */
-  qf?: () => boolean;
-  /** Returns true when the prompt box can submit in build 20261120.00. */
-  wf?: () => boolean;
-  /** Controls settings overlay visibility in earlier builds. */
-  VJ?: BooleanOverlaySignal;
-  /** Controls settings overlay visibility in build 20261120.00. */
-  rN?: BooleanOverlaySignal;
-  /** Returns the disabled submit reason in earlier builds. */
-  sL?: () => string;
-  /** Returns the disabled submit reason in build 20261120.00. */
-  vV?: () => string;
 }
 
 /** Host container managing manual and agent prompt boxes. */
-export interface PromptBoxHost {
-  /** Toggles between manual and agent composer modes in earlier builds. */
-  Tx?: () => void;
-  /** Toggles between manual and agent composer modes in build 20261120.00. */
-  Xu?: () => void;
-  /** Returns true while agent mode is active in earlier builds. */
-  Sk?: () => boolean;
-  /** Returns true while agent mode is active in build 20261120.00. */
-  Nl?: () => boolean;
-  /** Returns the active manual base prompt box instance in earlier builds. */
-  mt?: () => BasePromptBoxInstance | null | undefined;
-  /** Returns the active manual base prompt box instance in build 20261120.00. */
-  zr?: () => BasePromptBoxInstance | null | undefined;
-}
+export type PromptBoxHost = Record<string, unknown>;
 
 /** Angular project page component instance. */
 export interface ProjectPageInstance {
@@ -413,10 +353,6 @@ export interface ProjectPageInstance {
   oc?: { all?: () => Array<Record<string, unknown>> };
   /** Secondary agent state signal container. */
   Ta?: { mutate?: (value: unknown) => void };
-  /** Returns the prompt box host component in earlier builds. */
-  jQ?: () => PromptBoxHost | null | undefined;
-  /** Returns the prompt box host component in build 20261120.00. */
-  NF?: () => PromptBoxHost | null | undefined;
 }
 
 /** ProseMirror editor transaction builder subset. */
@@ -440,10 +376,6 @@ export interface ProseMirrorState {
   doc: { content: { size: number } };
   /** Default transaction builder. */
   tr?: ProseMirrorTransaction;
-  /** Minified transaction builder alias in earlier builds. */
-  Fi?: ProseMirrorTransaction;
-  /** Minified transaction builder alias in build 20261120.00. */
-  uj?: ProseMirrorTransaction;
 }
 
 /** ProseMirror editor view subset. */
@@ -454,10 +386,6 @@ export interface ProseMirrorView {
   dom?: Element;
   /** Standard transaction dispatch function. */
   dispatch?: (tr: ProseMirrorTransaction) => void;
-  /** Minified transaction dispatch alias in earlier builds. */
-  Qd?: (tr: ProseMirrorTransaction) => void;
-  /** Minified transaction dispatch alias in build 20261120.00. */
-  Td?: (tr: ProseMirrorTransaction) => void;
 }
 
 /** Options accepted by `writePromptBox`. */
@@ -526,16 +454,6 @@ export interface DiscoverStoreResult {
   error?: string;
 }
 
-/** Failed or canceled media variant entry recorded in asset history. */
-export interface SnapshotFailedVariant {
-  /** Variant media identifier or permutation-invariant fallback key. */
-  id: string;
-  /** Lowercase failure status (`failed` or `canceled`). */
-  status: string;
-  /** Extracted failure message when present. */
-  error: string | null;
-}
-
 /** Asset entry normalized for `readStoreSnapshot`. */
 export interface SnapshotAssetItem {
   /** Tile or clip workflow identifier. */
@@ -552,12 +470,8 @@ export interface SnapshotAssetItem {
   collection_id: string | null;
   /** Parent collection name. */
   collection_name: string | null;
-  /** Parent scene identifier for scene-only clips. */
-  scene_id: string | null;
   /** Primary media identifier. */
   primary_media_id: string | null;
-  /** Failed or canceled variants recorded in tile or clip history. */
-  failed_variants: SnapshotFailedVariant[];
   /** Character personality notes. */
   personality_notes: string | null;
   /** Assigned voice name or identifier. */
@@ -874,7 +788,6 @@ export interface FlowMcpRuntime {
     assetId: string,
     mediaUrl: string | null,
     primaryMediaId: string | null,
-    sceneId?: string | null,
   ) => Promise<unknown>;
   /** Locates the enabled generation submit button and returns its viewport click point. */
   submitGeneration: () => Promise<unknown>;
