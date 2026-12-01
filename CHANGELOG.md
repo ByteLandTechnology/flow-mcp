@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.3.0...v2.4.0) (2026-12-01)
+
+
+### Features
+
+* support Flow front end build 20261129.06 ([47de826](https://github.com/ByteLandTechnology/flow-mcp/commit/47de8265ec7238fc8bbc182eda5ea77af8428a6d))
+
 ## [2.3.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.2.2...v2.3.0) (2026-11-28)
 
 

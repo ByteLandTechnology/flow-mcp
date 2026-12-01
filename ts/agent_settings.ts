@@ -7,7 +7,7 @@ import { readOwn } from "./angular";
 import { delay } from "./dom";
 import { agentSettingsCompatibility } from "./frontend_compatibility";
 import type { AgentSettingsWireFormat } from "./frontend_builds";
-import { agentSettingsWire, metadataSettings, settingsRequest } from "./agent_settings_wire";
+import { agentSettingsWire, metadataSettings, resolveSettingsExports, settingsRequest } from "./agent_settings_wire";
 import type {
   AgentSettingsExports,
   AgentSettingsPatch,
@@ -467,10 +467,7 @@ export async function agentSettingsOp(context: SettingsContext, patch?: AgentSet
   const { format } = support;
   const { injector, isCurrent, projectId } = context;
   const namespace = readOwn(window, "default_AiSandboxAngularFrontend");
-  const exports = Object.fromEntries(
-    Object.entries(format.exports).map(([key, name]) => [key, readOwn(namespace, name)]),
-  );
-  const native = exports as unknown as AgentSettingsExports;
+  const native = resolveSettingsExports(format, namespace);
   const project = service(injector, native.projectService);
   const client = readOwn(project, format.queryClient) as QueryClient | undefined;
   const request = readOwn(project, format.requestClient) as
