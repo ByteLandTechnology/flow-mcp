@@ -185,7 +185,7 @@ function resolveAsyncMutator(
   }
   if (!mutator || typeof mutator !== "object") return null;
   const keys = Reflect.ownKeys(mutator);
-  for (const key of ["mutateAsync", "oe", "re"]) {
+  for (const key of ["mutateAsync", "oe", "re", "Ie"]) {
     if (!keys.includes(key)) continue;
     const fn = readOwn(mutator, key);
     if (typeof fn === "function" && !isAngularSignal(fn)) {

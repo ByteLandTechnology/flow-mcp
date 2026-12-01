@@ -251,6 +251,7 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
         position: insertPos,
         Mh: undefined,
         Eh: undefined,
+        Be: completion,
         De: completion,
         ve: completion,
       },

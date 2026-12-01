@@ -55,7 +55,7 @@ export async function characterVoiceOp(
   const format = characterVoiceFormat();
 
   function isFormBusy(comp: CharacterFormComponent | null): boolean {
-    const busyFn = readOwn(comp, format.busy);
+    const busyFn = format.busy ? readOwn(comp, format.busy) : undefined;
     return typeof busyFn === "function" && Boolean(busyFn.call(comp));
   }
 

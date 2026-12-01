@@ -463,6 +463,7 @@ export async function createScene(
     Fc: collectionId,
     wc: collectionId,
     aspectRatio,
+    Be: completion,
     De: completion,
     ve: completion,
   })).then((response) => {
@@ -582,10 +583,11 @@ function readTooltipSlotValue(cand: object, key: string): string {
 }
 
 /** Scans one Angular `NgLView` for `MatTooltip.message` or `flow-menu-item` `Sf` and `CA` inputs. */
-function scanLViewTooltip(lv: NgLView, hostNode: Element): string {
+function scanLViewTooltip(lv: NgLView, hostNode: Element, seen = new Set<NgLView>()): string {
+  seen.add(lv);
   for (const slot of lv) {
-    if (Array.isArray(slot) && slot[0] === hostNode) {
-      const nested = scanLViewTooltip(slot, hostNode);
+    if (Array.isArray(slot) && slot[0] === hostNode && !seen.has(slot)) {
+      const nested = scanLViewTooltip(slot, hostNode, seen);
       if (nested) return nested;
     }
   }

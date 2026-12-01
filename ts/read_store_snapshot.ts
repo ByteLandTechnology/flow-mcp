@@ -12,6 +12,7 @@ import {
   asHttpOrDataUrl,
   characterLookMedia,
   collectionIdOf,
+  createdIso,
   fifeEnv as getFifeEnv,
   isNonAssetTileType,
   isTrashedTile,
@@ -444,14 +445,7 @@ export function readStoreTiles(tileMap: Map<string, FlowTile>): {
                   : typeof t.Lf === "number"
                     ? t.Lf
                     : null,
-      created_at:
-        t.hc instanceof Date
-          ? t.hc.toISOString()
-          : t.hc
-            ? String(t.hc)
-            : t.createTime
-              ? String(t.createTime)
-              : null,
+      created_at: createdIso(t) ?? (t.createTime ? String(t.createTime) : null),
     };
     rawList.push(topEntry);
     byId.set(tid, topEntry);
@@ -548,24 +542,33 @@ export function readStoreTiles(tileMap: Map<string, FlowTile>): {
           : tileClipUrl || cachedClipVideoUrl || null;
       const clipUrl = mNotReady ? null : rawClipUrl;
       const clipBounds = readSceneClipBounds(clip);
+      const trimFormat = snapshotFormat()?.trim;
+      const readMedia = (key: string | undefined): number | null => {
+        const value = key ? (mObj as Record<string, unknown> | undefined)?.[key] : undefined;
+        return typeof value === "number" ? value : null;
+      };
       const trimStartVal =
         clipBounds.start ??
-        (typeof mObj?.Jc === "number"
-          ? mObj.Jc
-          : typeof mObj?.Ac === "number"
-            ? mObj.Ac
-            : typeof mObj?.Cg === "number"
-              ? mObj.Cg
-              : null);
+        (trimFormat
+          ? readMedia(trimFormat.mediaStart)
+          : typeof mObj?.Jc === "number"
+            ? mObj.Jc
+            : typeof mObj?.Ac === "number"
+              ? mObj.Ac
+              : typeof mObj?.Cg === "number"
+                ? mObj.Cg
+                : null);
       const trimEndVal =
         clipBounds.end ??
-        (typeof mObj?.Pc === "number"
-          ? mObj.Pc
-          : typeof mObj?.Ic === "number"
-            ? mObj.Ic
-            : typeof mObj?.Rf === "number"
-              ? mObj.Rf
-              : null);
+        (trimFormat
+          ? readMedia(trimFormat.mediaEnd)
+          : typeof mObj?.Pc === "number"
+            ? mObj.Pc
+            : typeof mObj?.Ic === "number"
+              ? mObj.Ic
+              : typeof mObj?.Rf === "number"
+                ? mObj.Rf
+                : null);
       const durVal =
         clipBounds.duration ??
         (typeof mObj?.durationSeconds === "number"
@@ -582,16 +585,7 @@ export function readStoreTiles(tileMap: Map<string, FlowTile>): {
         : mObj?.inputs?.prompt
           ? String(mObj.inputs.prompt)
           : topVideo?.prompt ?? null;
-      const clipCreated =
-        mObj?.hc instanceof Date
-          ? mObj.hc.toISOString()
-          : mObj?.hc
-            ? String(mObj.hc)
-            : st.hc instanceof Date
-              ? st.hc.toISOString()
-              : st.hc
-                ? String(st.hc)
-                : topVideo?.created_at ?? null;
+      const clipCreated = createdIso(mObj) ?? createdIso(st) ?? topVideo?.created_at ?? null;
       const clipName = String(
         (mObj as FlowTile | null)?.displayName || topVideo?.name || "",
       );

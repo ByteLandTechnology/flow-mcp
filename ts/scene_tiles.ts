@@ -22,12 +22,6 @@ export interface SceneTileFormat {
   clips: string;
   /** Workflow history map on a scene tile. */
   history: string;
-  /** Start trim timestamp in seconds on a scene clip item (`Ji`). */
-  clipStart?: string;
-  /** End trim timestamp in seconds on a scene clip item (`Ci`). */
-  clipEnd?: string;
-  /** Total clip duration in seconds on a scene clip item (`nc`). */
-  clipDuration?: string;
 }
 
 /** Native scene builder and timeline descriptors for clip selection and extend checks. */
@@ -74,10 +68,10 @@ export function splitSceneClipId(id: string): SceneClipId | null {
 export function readSceneClipBounds(
   clip: SceneClipItem | undefined,
 ): { start: number | null; end: number | null; duration: number | null } {
-  const format = frontendBuild(readBuildLabel())?.projectStore.scene;
-  const rawStart = (format?.clipStart ? readOwn(clip, format.clipStart) : undefined) ?? clip?.Ji ?? clip?.Mh;
-  const rawEnd = (format?.clipEnd ? readOwn(clip, format.clipEnd) : undefined) ?? clip?.Ci ?? clip?.Eh;
-  const rawDur = (format?.clipDuration ? readOwn(clip, format.clipDuration) : undefined) ?? clip?.nc ?? clip?.rc;
+  const trim = snapshotFormat()?.trim;
+  const rawStart = (trim ? readOwn(clip, trim.clipStart) : undefined) ?? clip?.Ji ?? clip?.Mh;
+  const rawEnd = (trim ? readOwn(clip, trim.clipEnd) : undefined) ?? clip?.Ci ?? clip?.Eh;
+  const rawDur = (trim ? readOwn(clip, trim.clipDuration) : undefined) ?? clip?.nc ?? clip?.rc;
   return {
     start: typeof rawStart === "number" ? rawStart : null,
     end: typeof rawEnd === "number" ? rawEnd : null,
@@ -156,6 +150,18 @@ export function readSceneCollectionId(clip0: FlowTile | undefined): string | und
   return fallback || undefined;
 }
 
+/** Reads the Angular Ivy component definition object (`Ka`, `Ma`, or `ɵcmp`) on `ctor`. */
+function readIvyComponentDef(ctor: unknown): unknown {
+  if (typeof ctor !== "function") return undefined;
+  for (const key of ["Ka", "Ma", "ɵcmp", ...Object.keys(ctor)]) {
+    const candidate = readOwn(ctor, key);
+    if (candidate && typeof candidate === "object" && readOwn(candidate, "type") === ctor) {
+      return candidate;
+    }
+  }
+  return readOwn(ctor, "Ka") ?? readOwn(ctor, "Ma") ?? readOwn(ctor, "ɵcmp");
+}
+
 /** Finds the timeline class in the global namespace or in the controller's Ivy dependencies. */
 function resolveTimelineClass(
   namespace: unknown,
@@ -164,7 +170,7 @@ function resolveTimelineClass(
 ): Function | null {
   const direct = readOwn(namespace, timelineName);
   if (typeof direct === "function") return direct;
-  const cmp = readOwn(controllerClass, "Ma") ?? readOwn(controllerClass, "ɵcmp");
+  const cmp = readIvyComponentDef(controllerClass);
   const rawDeps = readOwn(cmp, "dependencies");
   const deps: unknown = typeof rawDeps === "function" ? rawDeps.call(cmp) : rawDeps;
   if (!Array.isArray(deps)) return null;
@@ -191,7 +197,9 @@ function controllerDefinesMember(
   classSource: string,
   member: string,
 ): boolean {
-  if (typeof readOwn(controllerClass.prototype, member) === "function") return true;
+  const proto = controllerClass.prototype as object | undefined;
+  const desc = proto ? Object.getOwnPropertyDescriptor(proto, member) : undefined;
+  if (typeof desc?.value === "function") return true;
   const escaped = escapeRegExp(member);
   return new RegExp(`\\bthis\\.${escaped}(?![\\w$])`).test(classSource);
 }
@@ -203,7 +211,8 @@ function hasDeferredSceneRoute(routes: unknown, controllerName: string): boolean
     if (!route || typeof route !== "object") continue;
     const path = readOwn(route, "path");
     if (typeof path === "string" && path.includes("scene/")) {
-      for (const loaderKey of ["mh", "loadComponent"]) {
+      const loaderKeys = new Set(["eh", "mh", "loadComponent", ...Object.keys(route)]);
+      for (const loaderKey of loaderKeys) {
         const loader = readOwn(route, loaderKey);
         if (typeof loader === "function" && referencesExport(Function.prototype.toString.call(loader), controllerName)) {
           return true;
@@ -268,7 +277,7 @@ export function sceneBuilderChecks(build: string | null): StoreProbeCheck[] {
   }
 
   const timelineClass = resolveTimelineClass(namespace, controllerClass, format.timeline);
-  const timelineCmp = timelineClass ? (readOwn(timelineClass, "Ma") ?? readOwn(timelineClass, "ɵcmp")) : undefined;
+  const timelineCmp = timelineClass ? readIvyComponentDef(timelineClass) : undefined;
   const timelineInputs = readOwn(timelineCmp, "inputs");
   const publicDisabledInput = readOwn(timelineInputs, "extendDisabledReason");
   const inputsOk =
@@ -288,7 +297,11 @@ export function sceneBuilderChecks(build: string | null): StoreProbeCheck[] {
   }
 
   const classSource = Function.prototype.toString.call(controllerClass);
-  if (typeof readOwn(controllerClass.prototype, format.exitExtend) !== "function") {
+  const exitDesc = Object.getOwnPropertyDescriptor(
+    controllerClass.prototype as object,
+    format.exitExtend,
+  );
+  if (typeof exitDesc?.value !== "function") {
     return [{
       name: "scene_builder",
       ok: false,
