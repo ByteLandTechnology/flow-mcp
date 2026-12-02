@@ -22,6 +22,20 @@ import {
 import { NOVEMBER_29_AGENT } from "./frontend_nov29_agent";
 import { NOVEMBER_29_AGENT_SETTINGS } from "./frontend_nov29_settings";
 import { NOVEMBER_29_ATTACHMENTS, NOVEMBER_29_PAGE } from "./frontend_nov29_upload";
+import {
+  DECEMBER_01_BIO,
+  DECEMBER_01_COLLECTION,
+  DECEMBER_01_CREATE,
+  DECEMBER_01_PREVIEW,
+  DECEMBER_01_SNAPSHOT,
+  DECEMBER_01_STORE,
+  DECEMBER_01_TRASH,
+  DECEMBER_01_VOICE,
+  DECEMBER_01_VOICE_CONFIRMATION,
+} from "./frontend_dec01";
+import { DECEMBER_01_AGENT } from "./frontend_dec01_agent";
+import { DECEMBER_01_AGENT_SETTINGS } from "./frontend_dec01_settings";
+import { DECEMBER_01_ATTACHMENTS, DECEMBER_01_PAGE } from "./frontend_dec01_upload";
 
 /** Field names for the collection write requests of one build. */
 export interface CollectionWriteFormat {
@@ -991,6 +1005,24 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
       agent_attachments: NOVEMBER_29_ATTACHMENTS,
       project_upload: { page: NOVEMBER_29_PAGE, media: NOVEMBER_29_ATTACHMENTS },
       agent_settings: NOVEMBER_29_AGENT_SETTINGS,
+    },
+  }],
+  ["boq_labs-ai-sandbox-frontend_20261201.00_p0", {
+    projectStore: DECEMBER_01_STORE,
+    snapshot: DECEMBER_01_SNAPSHOT,
+    voiceConfirmation: DECEMBER_01_VOICE_CONFIRMATION,
+    characterPreview: DECEMBER_01_PREVIEW,
+    characterVoice: DECEMBER_01_VOICE,
+    characterCreate: DECEMBER_01_CREATE,
+    projectTitle: { saveEmitter: "y_a", stateSignal: "state" },
+    operations: {
+      collection_write: DECEMBER_01_COLLECTION,
+      asset_trash_store: DECEMBER_01_TRASH,
+      character_bio: DECEMBER_01_BIO,
+      agent_chat: DECEMBER_01_AGENT,
+      agent_attachments: DECEMBER_01_ATTACHMENTS,
+      project_upload: { page: DECEMBER_01_PAGE, media: DECEMBER_01_ATTACHMENTS },
+      agent_settings: DECEMBER_01_AGENT_SETTINGS,
     },
   }],
 ]);
