@@ -109,6 +109,10 @@ const BUILD_FORMAT_MODULES: &[&str] = &[
     "ts/frontend_nov29_agent.ts",
     "ts/frontend_nov29_settings.ts",
     "ts/frontend_nov29_upload.ts",
+    "ts/frontend_dec01.ts",
+    "ts/frontend_dec01_agent.ts",
+    "ts/frontend_dec01_settings.ts",
+    "ts/frontend_dec01_upload.ts",
 ];
 
 /// Validates `VERIFIED_BUILDS`, export tables, and registered stores offline.
