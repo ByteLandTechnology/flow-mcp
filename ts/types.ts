@@ -330,7 +330,7 @@ export interface PromptStateController {
   };
   /** Attached item signal container in legacy builds. */
   kc?: { all?: () => Array<Record<string, unknown>> };
-  /** Attached item signal container in builds 20261120.00 and 20261201.00. */
+  /** Attached item signal container in builds 20261120.00 to 20261202.00. */
   oc?: { all?: () => Array<Record<string, unknown>> };
   /** Attached item signal container in build 20261129.06. */
   rc?: { all?: () => Array<Record<string, unknown>> };
