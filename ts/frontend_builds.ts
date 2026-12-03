@@ -10,21 +10,7 @@ import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
 import type { ProjectMetadataFormat } from "./types";
 export type { ProjectMetadataFormat };
-import {
-  NOVEMBER_29_BIO,
-  NOVEMBER_29_COLLECTION,
-  NOVEMBER_29_CREATE,
-  NOVEMBER_29_METADATA,
-  NOVEMBER_29_PREVIEW,
-  NOVEMBER_29_SNAPSHOT,
-  NOVEMBER_29_STORE,
-  NOVEMBER_29_TRASH,
-  NOVEMBER_29_VOICE,
-  NOVEMBER_29_VOICE_CONFIRMATION,
-} from "./frontend_nov29";
-import { NOVEMBER_29_AGENT } from "./frontend_nov29_agent";
-import { NOVEMBER_29_AGENT_SETTINGS } from "./frontend_nov29_settings";
-import { NOVEMBER_29_ATTACHMENTS, NOVEMBER_29_PAGE } from "./frontend_nov29_upload";
+import { RECENT_BUILDS } from "./frontend_recent";
 
 /** Field names for the collection write requests of one build. */
 export interface CollectionWriteFormat {
@@ -910,7 +896,7 @@ const LEGACY_CHARACTER_CREATE: CharacterCreateFormat = {
 const LEGACY_PROJECT_TITLE: ProjectTitleFormat = { saveEmitter: "tJa", stateSignal: "state" };
 
 /** Request formats by exact build label. Include only verified operations. */
-const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
+const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, FrontendBuild>([
   ["boq_labs-ai-sandbox-frontend_20261117.10_p0", {
     legacy: true,
     projectStore: NOVEMBER_17_STORE,
@@ -988,25 +974,7 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
       agent_settings: NOVEMBER_20_AGENT_SETTINGS,
     },
   }],
-  ["boq_labs-ai-sandbox-frontend_20261129.06_p0", {
-    projectStore: NOVEMBER_29_STORE,
-    snapshot: NOVEMBER_29_SNAPSHOT,
-    voiceConfirmation: NOVEMBER_29_VOICE_CONFIRMATION,
-    characterPreview: NOVEMBER_29_PREVIEW,
-    characterVoice: NOVEMBER_29_VOICE,
-    characterCreate: NOVEMBER_29_CREATE,
-    projectTitle: { saveEmitter: "cYa", stateSignal: "state" },
-    projectMetadata: NOVEMBER_29_METADATA,
-    operations: {
-      collection_write: NOVEMBER_29_COLLECTION,
-      asset_trash_store: NOVEMBER_29_TRASH,
-      character_bio: NOVEMBER_29_BIO,
-      agent_chat: NOVEMBER_29_AGENT,
-      agent_attachments: NOVEMBER_29_ATTACHMENTS,
-      project_upload: { page: NOVEMBER_29_PAGE, media: NOVEMBER_29_ATTACHMENTS },
-      agent_settings: NOVEMBER_29_AGENT_SETTINGS,
-    },
-  }],
+  ...RECENT_BUILDS,
 ]);
 
 /** Returns the exact label published by the active page. */
