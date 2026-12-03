@@ -113,7 +113,21 @@ const BUILD_FORMAT_MODULES: &[&str] = &[
     "ts/frontend_dec01_agent.ts",
     "ts/frontend_dec01_settings.ts",
     "ts/frontend_dec01_upload.ts",
+    "ts/frontend_recent.ts",
+    "ts/frontend_dec02.ts",
+    "ts/frontend_dec02_agent.ts",
+    "ts/frontend_dec02_settings.ts",
+    "ts/frontend_dec02_upload.ts",
 ];
+
+/// Location of one list of build entries in the TypeScript sources.
+#[derive(Clone, Copy)]
+struct BuildList {
+    /// Text that starts the declaration of the list.
+    anchor: &'static str,
+    /// Text that comes immediately before the entry array literal.
+    start: &'static str,
+}
 
 /// Validates `VERIFIED_BUILDS`, export tables, and registered stores offline.
 pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
@@ -193,7 +207,26 @@ pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
         ));
     }
 
-    let build_stores = check_verified_builds(builds_rel, &clean, &declared_stores, &mut errors);
+    let mut build_stores = check_verified_builds(
+        builds_rel,
+        &clean,
+        &declared_stores,
+        BuildList {
+            anchor: "const VERIFIED_BUILDS",
+            start: "new Map",
+        },
+        &mut errors,
+    );
+    build_stores.extend(check_verified_builds(
+        builds_rel,
+        &clean,
+        &declared_stores,
+        BuildList {
+            anchor: "const RECENT_BUILDS",
+            start: "= [",
+        },
+        &mut errors,
+    ));
     for store in declared_stores.difference(&build_stores) {
         errors.push(format!(
             "{builds_rel}: store `{store}` has no registered build"
@@ -551,16 +584,18 @@ fn check_verified_builds(
     label: &str,
     src: &str,
     declared_stores: &BTreeSet<String>,
+    list: BuildList,
     errors: &mut Vec<String>,
 ) -> BTreeSet<String> {
     let mut used_stores = BTreeSet::new();
-    let Some(pos) = src.find("const VERIFIED_BUILDS") else {
-        errors.push(format!("{label}: missing `VERIFIED_BUILDS` map"));
+    let Some(pos) = src.find(list.anchor) else {
+        errors.push(format!("{label}: missing `{}`", list.anchor));
         return used_stores;
     };
-    let Some(map_pos) = src[pos..].find("new Map") else {
+    let Some(map_pos) = src[pos..].find(list.start) else {
         errors.push(format!(
-            "{label}: `VERIFIED_BUILDS` must initialize `new Map([...])`"
+            "{label}: `{}` must initialize an entry array",
+            list.anchor
         ));
         return used_stores;
     };
