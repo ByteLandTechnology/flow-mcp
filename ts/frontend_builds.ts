@@ -10,20 +10,7 @@ import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
 import type { SceneBuilderFormat, SceneTileFormat } from "./scene_tiles";
 export type { SceneBuilderFormat, SceneTileFormat };
-import {
-  NOVEMBER_29_BIO,
-  NOVEMBER_29_COLLECTION,
-  NOVEMBER_29_CREATE,
-  NOVEMBER_29_PREVIEW,
-  NOVEMBER_29_SNAPSHOT,
-  NOVEMBER_29_STORE,
-  NOVEMBER_29_TRASH,
-  NOVEMBER_29_VOICE,
-  NOVEMBER_29_VOICE_CONFIRMATION,
-} from "./frontend_nov29";
-import { NOVEMBER_29_AGENT } from "./frontend_nov29_agent";
-import { NOVEMBER_29_AGENT_SETTINGS } from "./frontend_nov29_settings";
-import { NOVEMBER_29_ATTACHMENTS, NOVEMBER_29_PAGE } from "./frontend_nov29_upload";
+import { RECENT_BUILDS } from "./frontend_recent";
 
 /** Field names for the collection write requests of one build. */
 export interface CollectionWriteFormat {
@@ -393,17 +380,17 @@ export interface ProjectMutationFormat {
   trimStart: string;
   /** End time in a video trim request. */
   trimEnd: string;
-  /** Start time in a scene clip primary media update (`Ji` / `cj`). */
+  /** Start time in a scene clip primary media update. */
   clipTrimStart: string;
-  /** End time in a scene clip primary media update (`Ci` / `Si`). */
+  /** End time in a scene clip primary media update. */
   clipTrimEnd: string;
-  /** Positional clip index in a scene clip mutation (`ik` / `oj`). */
-  clipIndex: string;
-  /** Optimistic scene seed object in a scene creation request (`LQ`). */
+  /** Positional clip index in a scene clip deletion request. */
+  clipIndex?: string;
+  /** Optimistic scene seed object in a scene creation request. */
   scenePending?: string;
-  /** Timestamp in a scene creation request (`Yb`). */
+  /** Timestamp in a scene creation request. */
   sceneDate?: string;
-  /** Completion callback field in scene creation and clip addition requests (`De` / `Be`). */
+  /** Completion callback field in scene creation and clip addition requests. */
   sceneCompletion?: string;
 }
 
@@ -919,7 +906,7 @@ const LEGACY_CHARACTER_CREATE: CharacterCreateFormat = {
 const LEGACY_PROJECT_TITLE: ProjectTitleFormat = { saveEmitter: "tJa", stateSignal: "state" };
 
 /** Request formats by exact build label. Include only verified operations. */
-const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
+const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, FrontendBuild>([
   ["boq_labs-ai-sandbox-frontend_20261117.10_p0", {
     legacy: true,
     projectStore: NOVEMBER_17_STORE,
@@ -989,24 +976,7 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map([
       agent_settings: NOVEMBER_20_AGENT_SETTINGS,
     },
   }],
-  ["boq_labs-ai-sandbox-frontend_20261129.06_p0", {
-    projectStore: NOVEMBER_29_STORE,
-    snapshot: NOVEMBER_29_SNAPSHOT,
-    voiceConfirmation: NOVEMBER_29_VOICE_CONFIRMATION,
-    characterPreview: NOVEMBER_29_PREVIEW,
-    characterVoice: NOVEMBER_29_VOICE,
-    characterCreate: NOVEMBER_29_CREATE,
-    projectTitle: { saveEmitter: "cYa", stateSignal: "state" },
-    operations: {
-      collection_write: NOVEMBER_29_COLLECTION,
-      asset_trash_store: NOVEMBER_29_TRASH,
-      character_bio: NOVEMBER_29_BIO,
-      agent_chat: NOVEMBER_29_AGENT,
-      agent_attachments: NOVEMBER_29_ATTACHMENTS,
-      project_upload: { page: NOVEMBER_29_PAGE, media: NOVEMBER_29_ATTACHMENTS },
-      agent_settings: NOVEMBER_29_AGENT_SETTINGS,
-    },
-  }],
+  ...RECENT_BUILDS,
 ]);
 
 /** Returns the exact label published by the active page. */
@@ -1039,7 +1009,7 @@ export function withMutationAliases(payload: Record<string, unknown>): Record<st
         native = { ...change };
         if (typeof change.Ji === "number") native[format.clipTrimStart] = change.Ji;
         if (typeof change.Ci === "number") native[format.clipTrimEnd] = change.Ci;
-      } else if (change.type === "scene_delete_clip_mutation") {
+      } else if (change.type === "scene_delete_clip_mutation" && format.clipIndex) {
         native = { ...change, [format.clipIndex]: change.ik };
       }
       return { ...payload, [format.tileId]: payload.Xc ?? payload.Uc, [format.tileChange]: native };
