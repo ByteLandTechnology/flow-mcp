@@ -312,7 +312,7 @@ export interface PromptStateController {
   };
   /** Attached item signal container in legacy builds. */
   kc?: { all?: () => Array<Record<string, unknown>> };
-  /** Attached item signal container in build 20261120.00. */
+  /** Attached item signal container in builds 20261120.00 to 20261202.00. */
   oc?: { all?: () => Array<Record<string, unknown>> };
   /** Attached item signal container in build 20261129.06. */
   rc?: { all?: () => Array<Record<string, unknown>> };
@@ -330,7 +330,7 @@ export type BooleanOverlaySignal =
 export interface BasePromptBoxInstance {
   /** Prompt state signal container in earlier builds and build 20261120.00. */
   Qa?: PromptStateController;
-  /** Prompt state signal container in build 20261129.06. */
+  /** Prompt state signal container from build 20261129.06 on. */
   Oa?: PromptStateController;
 }
 
@@ -343,7 +343,7 @@ export interface ProjectPageInstance {
   Ph?: (tile: FlowTile) => void;
   /** Prompt state and attached item signal container. */
   Qa?: PromptStateController;
-  /** Prompt state in build 20261129.06. */
+  /** Prompt state signal container from build 20261129.06 on. */
   Oa?: PromptStateController;
   /** Store or mode mutation signal container. */
   ub?: { mutate?: (value: unknown) => unknown };
