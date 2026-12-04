@@ -201,11 +201,10 @@ export function readStoreSnapshot(): StoreSnapshotResult {
     clearStore();
     return { ok: false, error: "project_mismatch" };
   }
-  if (!helper.isCurrent()) {
+  if (!helper.isCurrent() || runtimeState.routePath !== location.pathname) {
     clearStore();
     return { ok: false, error: "route_changed" };
   }
-  runtimeState.routePath = location.pathname;
   if (!helper.isReady()) {
     return { ok: false, error: "store_loading" };
   }
@@ -223,35 +222,8 @@ export function readStoreSnapshot(): StoreSnapshotResult {
       : null;
   const titleVerified =
     storeTitle !== null || Boolean(helper.isTitleVerified?.());
-  let projectTitle: string | null = storeTitle;
-  if (!titleVerified) {
-    const rawDocTitle = (document.title || "").trim();
-    if (
-      !rawDocTitle ||
-      /^(?:google\s+flow|untitled)$/i.test(rawDocTitle) ||
-      /^(?:google\s+flow\s*[-–—|]\s*)?ai\s+creative\s+studio\b/i.test(
-        rawDocTitle,
-      )
-    ) {
-      projectTitle = null;
-    } else {
-      const prefixStripped = rawDocTitle.replace(
-        /^google\s+flow\s*[-–—|]\s*/i,
-        "",
-      );
-      const cleaned = (
-        prefixStripped !== rawDocTitle
-          ? prefixStripped
-          : rawDocTitle.replace(/\s*[-–—|]\s*google\s+flow\s*$/i, "")
-      ).trim();
-      projectTitle =
-        cleaned &&
-        !/^(?:google\s+flow|untitled)$/i.test(cleaned) &&
-        !/^ai\s+creative\s+studio\b/i.test(cleaned)
-          ? cleaned
-          : null;
-    }
-  }
+  const rawDocTitle = (document.title || "").trim();
+  const projectTitle = titleVerified ? storeTitle : rawDocTitle || null;
 
   const credits = readMappedCredits() ?? readDomAccountCredits();
 

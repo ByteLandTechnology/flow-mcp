@@ -17,7 +17,7 @@ use crate::collections::{FlowCollection, find_collection};
 use crate::db::FlowDb;
 use crate::download::eval_resolve_media_url;
 use crate::engine::ChromeEngine;
-use crate::project::{clean_project_title, ensure_flow_store, read_snapshot};
+use crate::project::{ensure_flow_store, read_snapshot, snapshot_project_title};
 use crate::project_store::{ProjectStoreSession, rebind_current_store};
 use crate::tile_menu::{rename_through_menu, tile_state, trash_through_menu};
 
@@ -246,11 +246,11 @@ async fn read_project_assets(engine: &ChromeEngine) -> Result<ProjectAssetsSnaps
     let snap = read_snapshot(engine).await?;
     let project_id = snap
         .get("projectId")
-        .and_then(Value::as_str)
+        .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    let project_title = clean_project_title(snap.get("projectTitle").and_then(Value::as_str), true);
+    let project_title = snapshot_project_title(&snap);
     let assets = serde_json::from_value(
         snap.get("assets")
             .cloned()
@@ -320,14 +320,12 @@ pub(crate) async fn resolve_asset(
     Ok((target, snap.project_id, snap.project_title))
 }
 
-/// Lists assets and active project metadata matching optional query, kind, collection, and limit filters.
-pub(crate) async fn list_assets_snapshot(
+/// Lists assets in the active Flow project matching optional query, kind, collection, and limit filters.
+pub(crate) async fn list_assets(
     engine: &ChromeEngine,
     request: &AssetsParams,
-) -> Result<ProjectAssetsSnapshot> {
+) -> Result<Vec<FlowAsset>> {
     let snap = read_project_assets(engine).await?;
-    let project_id = snap.project_id;
-    let project_title = snap.project_title;
     let all = snap.assets;
 
     let q_lower = request
@@ -393,19 +391,7 @@ pub(crate) async fn list_assets_snapshot(
             filtered.truncate(lim);
         }
     }
-    Ok(ProjectAssetsSnapshot {
-        project_id,
-        project_title,
-        assets: filtered,
-    })
-}
-
-/// Lists assets in the active Flow project matching optional query, kind, collection, and limit filters.
-pub(crate) async fn list_assets(
-    engine: &ChromeEngine,
-    request: &AssetsParams,
-) -> Result<Vec<FlowAsset>> {
-    Ok(list_assets_snapshot(engine, request).await?.assets)
+    Ok(filtered)
 }
 
 /// Checks whether the asset snapshot shows the requested name.

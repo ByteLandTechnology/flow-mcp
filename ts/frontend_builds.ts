@@ -336,6 +336,8 @@ export interface ProjectStoreFormat {
   projectId: string;
   /** Project title signal when present on the store. */
   title?: string;
+  /** Query cache scopes that hold project metadata and title. */
+  projectScopes: readonly string[];
   /** Service that owns the tile query and writes. */
   tilesService: string;
   /** Query client on the tile service. */
@@ -394,6 +396,7 @@ const NOVEMBER_17_STORE: ProjectStoreFormat = {
   lifecycle: "Ca",
   destroyed: "Wa",
   projectId: "va",
+  projectScopes: ["PROJECT", "PROJECT_DETAILS"],
   tilesService: "na",
   queryClient: "Xa",
   dispatcher: "VI",
@@ -412,6 +415,7 @@ const NOVEMBER_18_STORE: ProjectStoreFormat = {
   lifecycle: "Ba",
   destroyed: "Va",
   projectId: "ua",
+  projectScopes: ["PROJECT"],
   tilesService: "ma",
   queryClient: "Wa",
   dispatcher: "sJ",
@@ -430,6 +434,7 @@ const NOVEMBER_20_STORE: ProjectStoreFormat = {
   destroyed: "Va",
   projectId: "ua",
   title: "Jk",
+  projectScopes: ["PROJECT"],
   tilesService: "ma",
   queryClient: "Wa",
   dispatcher: "YJ",

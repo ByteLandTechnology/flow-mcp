@@ -78,7 +78,12 @@ export function clearProjectStore(): void {
 
 /** Returns `boundStore` only while it stays paired with `runtimeState.store` and remains live. */
 function activeBoundStore(): ProjectStore | null {
-  if (!boundStore || runtimeState.store !== boundHandle || !isCurrent(boundStore)) {
+  if (
+    !boundStore ||
+    runtimeState.store !== boundHandle ||
+    runtimeState.routePath !== location.pathname ||
+    !isCurrent(boundStore)
+  ) {
     if (boundHandle && runtimeState.store === boundHandle) {
       clearProjectStore();
     } else {
@@ -144,12 +149,20 @@ function extractCachedProjectTitle(data: unknown, projectId: string): string | n
   if (typeof toJson === "function") {
     try {
       const raw: unknown = toJson.call(data);
-      if (Array.isArray(raw) && raw[0] === projectId && Array.isArray(raw[1])) {
-        const titleCell: unknown = raw[1][0];
-        if (titleCell === undefined || titleCell === null) return null;
-        if (typeof titleCell === "string") {
-          const trimmed = titleCell.trim();
-          return trimmed.length > 0 ? trimmed : null;
+      const matchesProject =
+        Array.isArray(raw) &&
+        (raw[0] === projectId ||
+          raw[0] === `projects/${projectId}` ||
+          raw[0] === `tools/PINHOLE/projects/${projectId}`);
+      if (matchesProject) {
+        if (raw[1] === undefined || raw[1] === null) return null;
+        if (Array.isArray(raw[1])) {
+          const titleCell: unknown = raw[1][0];
+          if (titleCell === undefined || titleCell === null) return null;
+          if (typeof titleCell === "string") {
+            const trimmed = titleCell.trim();
+            return trimmed.length > 0 ? trimmed : null;
+          }
         }
       }
     } catch {
@@ -162,43 +175,46 @@ function extractCachedProjectTitle(data: unknown, projectId: string): string | n
 /** Reads the active project title and whether the store or cache verified it. */
 function readProjectTitleState(store: ProjectStore): { title: string | null; verified: boolean } {
   if (!isCurrent(store)) return { title: null, verified: false };
-  let signalVerified = false;
+  let signalEmpty = false;
   if (store.format.title) {
     const titleSignal = readOwn(store.service, store.format.title);
     if (typeof titleSignal === "function") {
       try {
         const value: unknown = titleSignal.call(store.service);
         if (typeof value === "string") {
-          signalVerified = true;
           const trimmed = value.trim();
           if (trimmed.length > 0) return { title: trimmed, verified: true };
+          signalEmpty = true;
         }
       } catch {
         // Fall through to query cache lookup.
       }
     } else if (typeof titleSignal === "string") {
-      signalVerified = true;
       const trimmed = titleSignal.trim();
       if (trimmed.length > 0) return { title: trimmed, verified: true };
+      signalEmpty = true;
     }
   }
-  for (const scope of ["PROJECT_DETAILS", "PROJECT"]) {
+  let hasScopeData = false;
+  for (const scope of store.format.projectScopes) {
     const entry = findScopedProjectQuery(store, scope);
     if (!entry?.state || entry.state.data === undefined) continue;
     const cached = extractCachedProjectTitle(entry.state.data, store.projectId);
     if (cached !== undefined) {
       return { title: cached, verified: true };
     }
+    if (entry.state.status === "success") {
+      hasScopeData = true;
+    }
   }
-  return { title: null, verified: signalVerified };
+  return { title: null, verified: signalEmpty && hasScopeData };
 }
 
 /** Finds the query by its full project key. */
-function projectQuery(store: ProjectStore): ProjectTileQuery | undefined {
-  const { projectId, service, format } = store;
+function projectQuery({ projectId, service, format }: ProjectStore): ProjectTileQuery | undefined {
   const tiles = readOwn(service, format.tilesService);
   const queryKey = readOwn(tiles, "queryKey");
-  const cache = storeQueryCache(store);
+  const cache = readOwn(readOwn(tiles, format.queryClient), "queryCache");
   const find = readOwn(cache, "find");
   if (typeof queryKey !== "function" || typeof find !== "function") return undefined;
   const key: unknown = queryKey.call(tiles, projectId);
@@ -223,8 +239,13 @@ export function isProjectStorePending(store: ProjectStore): boolean {
     }
   }
   if (projectQuery(store)?.state.status === "pending") return true;
-  const projectMeta = findScopedProjectQuery(store, "PROJECT")?.state;
-  return projectMeta?.status === "pending" && projectMeta?.fetchStatus === "fetching";
+  for (const scope of store.format.projectScopes) {
+    const projectMeta = findScopedProjectQuery(store, scope)?.state;
+    if (projectMeta?.status === "pending" && projectMeta?.fetchStatus === "fetching") {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Indexes a validated tile row array by tile ID. */
@@ -468,7 +489,6 @@ export function projectStoreStatus(projectId: string): ProjectStoreStatus {
   if (projectInRoute() !== projectId) return { ok: false, error: "project_changed" };
   const store = currentProjectStore(projectId);
   if (!store) return { ok: false, error: "collection_store_not_bound" };
-  runtimeState.routePath = location.pathname;
   if (isProjectStorePending(store)) {
     return { ok: false, bound: true, error: "store_loading" };
   }

@@ -593,11 +593,11 @@ export type StoreSnapshotResult =
 
 /** Request payload for `projectsOp`. */
 export interface ProjectsOpRequest {
-  /** Operation (`list`, `set_title`, or `delete`). */
+  /** Operation (`list`, `set_title`, `prepare_delete`, `confirm_delete`, or `delete`). */
   action?: string;
-  /** Desired project title for `set_title` or target match for `list` and `delete`. */
+  /** Desired project title for `set_title` or target match for `list`, `prepare_delete`, and `delete`. */
   title?: string;
-  /** Project identifier for `list` and `delete`. */
+  /** Project identifier for `list`, `prepare_delete`, and `delete`. */
   project_id?: string;
   /** Time limit in milliseconds for grid pagination and confirmation. */
   timeout_ms?: number;

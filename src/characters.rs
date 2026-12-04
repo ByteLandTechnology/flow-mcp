@@ -17,12 +17,10 @@ use crate::download::download_resolved_asset;
 use crate::engine::{ChromeEngine, checked_runtime_result, validate_local_files};
 use crate::generation::inspect_generation_network;
 use crate::project::{
-    ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_subroute_url,
-    project_workspace_url,
+    ensure_flow_store, ensure_project_workspace_root, is_project_subroute_url, project_id_from_url,
+    project_subroute_url, project_workspace_url,
 };
-use crate::project_route::{
-    character_id_from_url, is_character_route_url, is_project_subroute_url,
-};
+use crate::project_route::{character_id_from_url, is_character_route_url};
 use crate::project_store::ProjectStoreSession;
 use crate::queue::{ProgressCallback, SceneParams};
 use crate::voices::{
@@ -110,17 +108,30 @@ pub(crate) async fn open_character_editor(
     project_id: &str,
     char_id: &str,
 ) -> Result<()> {
-    let req =
-        json!([{ "action": "open_editor", "project_id": project_id, "character_id": char_id }]);
-    if let Ok(res) = engine.call_flow_async("characterOp", req).await
-        && res.get("ok").and_then(Value::as_bool) == Some(true)
+    let res = engine
+        .call_flow_async(
+            "characterOp",
+            json!([{
+                "action": "open_editor",
+                "project_id": project_id,
+                "character_id": char_id,
+            }]),
+        )
+        .await;
+    if res
+        .as_ref()
+        .ok()
+        .and_then(|v| v.get("ok"))
+        .and_then(|v| v.as_bool())
+        == Some(true)
     {
         tokio::time::sleep(Duration::from_millis(300)).await;
         let _ = ensure_flow_store(engine).await;
         return Ok(());
     }
     // Use direct URL navigation if the SPA router does not open the editor.
-    let char_url = project_subroute_url(reference_url, project_id, &format!("character/{char_id}"));
+    let char_url =
+        project_subroute_url(reference_url, project_id, &format!("character/{}", char_id));
     engine.navigate(&char_url).await?;
     tokio::time::sleep(Duration::from_millis(1800)).await;
     let _ = ensure_flow_store(engine).await;
@@ -143,10 +154,8 @@ pub(crate) async fn exit_character_editor(engine: &ChromeEngine, project_id: Opt
     let has_workspace = engine
         .call_flow_async("projectNav", json!(["has_workspace"]))
         .await
-        .ok()
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    if (is_project_subroute_url(&cur, true) || (in_character && !in_workspace && !has_workspace))
+        .is_ok_and(|v| v.as_bool() == Some(true));
+    if (is_project_subroute_url(&cur) || (in_character && !in_workspace && !has_workspace))
         && let Some(pid) = project_id
             .map(str::to_string)
             .or_else(|| project_id_from_url(&cur))
@@ -192,18 +201,27 @@ pub(crate) async fn list_voices(
         let cid = if let Some(existing_cid) = target_cid {
             existing_cid
         } else {
-            let req = json!([{ "action": "create", "name": "__tmp_voice_probe__" }]);
-            let created = engine.call_flow_async("characterOp", req).await?;
-            if created.get("ok").and_then(Value::as_bool) != Some(true) {
-                let err = created
-                    .get("error")
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown");
-                anyhow::bail!("Failed to create temporary character for voice lookup: {err}");
+            let created = engine
+                .call_flow_async(
+                    "characterOp",
+                    json!([{
+                        "action": "create",
+                        "name": "__tmp_voice_probe__",
+                    }]),
+                )
+                .await?;
+            if created.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+                anyhow::bail!(
+                    "Failed to create temporary character for voice lookup: {}",
+                    created
+                        .get("error")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown")
+                );
             }
             let tmp_cid = created
                 .get("id")
-                .and_then(Value::as_str)
+                .and_then(|v| v.as_str())
                 .map(str::to_string)
                 .ok_or_else(|| {
                     anyhow::anyhow!("Temporary character creation returned no character ID")

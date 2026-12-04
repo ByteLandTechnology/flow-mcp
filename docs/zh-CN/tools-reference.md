@@ -122,7 +122,7 @@ flow-mcp [OPTIONS] <COMMAND>
 | `id` | `string` | 否 | 用于 `"open"`、`"rename"` 或 `"delete"` 的目标项目 ID。 |
 | `title` | `string` | 否 | 用于 `"create"` 或 `"rename"` 的新标题，或用于 `"open"` 与 `"delete"` 的忽略大小写标题匹配词。 |
 
-对于 `"delete"`，如果 `flow-mcp` 点击删除确认按钮后超出确认时限，工具会返回 `outcome_unknown`。请先调用 `"list"` 检查项目是否仍存在，再决定是否重试。
+对于带 `title` 的 `"create"`、`"rename"` 与 `"delete"`，如果 `flow-mcp` 提交更改后未能完成结果确认，工具会返回 `outcome_unknown`。请先调用 `"list"` 或 `flow_status` 检查项目状态，再决定是否重试。
 
 ---
 

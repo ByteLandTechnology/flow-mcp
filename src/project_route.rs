@@ -3,6 +3,7 @@
 
 //! Parse and build Google Flow workspace routes.
 
+use serde_json::Value;
 use url::Url;
 
 use crate::config::FLOW_URL;
@@ -25,11 +26,11 @@ pub(crate) fn project_id_from_url(url: &str) -> Option<String> {
     (!id.is_empty()).then(|| id.to_string())
 }
 
-/// Returns `true` when `url` points to a child route under `/project/<id>`.
+/// Returns `true` when `url` points to a non-grid child route under `/project/<id>`.
 ///
-/// When `allow_collection` is `true`, `/project/<id>/collection/<cid>` counts as a grid view
-/// while deeper paths such as `/project/<id>/collection/<cid>/character` remain subroutes.
-pub(crate) fn is_project_subroute_url(url: &str, allow_collection: bool) -> bool {
+/// Keeps `/project/<id>/collection/<cid>` as a grid view while treating deeper paths
+/// such as `/project/<id>/collection/<cid>/character` as subroutes.
+pub(crate) fn is_project_subroute_url(url: &str) -> bool {
     let path = url_route_path(url);
     let Some((_, project)) = path.split_once("/project/") else {
         return false;
@@ -40,9 +41,7 @@ pub(crate) fn is_project_subroute_url(url: &str, allow_collection: bool) -> bool
     }
     match (segs.next(), segs.next(), segs.next()) {
         (None, _, _) => false,
-        (Some("collection"), Some(cid), None) if allow_collection && !cid.trim().is_empty() => {
-            false
-        }
+        (Some("collection"), Some(cid), None) if !cid.trim().is_empty() => false,
         (Some(seg), _, _) => !seg.trim().is_empty(),
     }
 }
@@ -137,6 +136,15 @@ pub(crate) fn clean_project_title(raw: Option<&str>, verified: bool) -> Option<S
         return None;
     }
     Some(cleaned.to_string())
+}
+
+/// Reads and cleans `projectTitle` from a `readStoreSnapshot` payload using `projectTitleVerified`.
+pub(crate) fn snapshot_project_title(snap: &Value) -> Option<String> {
+    let verified = snap
+        .get("projectTitleVerified")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    clean_project_title(snap.get("projectTitle").and_then(Value::as_str), verified)
 }
 
 /// Returns `true` when `host` is a Google Flow host (`flow.google.com` or `labs.google`).

@@ -15,10 +15,10 @@ use tokio::time::{Duration, Instant};
 
 use crate::auth::{check_page_auth, check_page_signed_in, is_flow_host_url, redirect_sso_if_about};
 use crate::config::{FLOW_URL, has_persisted_session};
-use crate::engine::{ChromeEngine, ENGINE_NAME, checked_runtime_result};
+use crate::engine::{ChromeEngine, ENGINE_NAME, checked_runtime_result, write_could_have_happened};
 pub(crate) use crate::project_route::{
     clean_project_title, collection_id_from_url, is_project_subroute_url, project_id_from_url,
-    project_subroute_url, project_workspace_url,
+    project_subroute_url, project_workspace_url, snapshot_project_title,
 };
 use crate::project_store::{bind_current_store, prepare_project_store_status};
 
@@ -92,8 +92,11 @@ pub(crate) struct FlowStatus {
 
 /// Exits child routes under `/project/<id>`, keeping `/collection/<cid>` when `allow_collection` is `true`.
 async fn ensure_project_route(engine: &ChromeEngine, allow_collection: bool) -> Result<()> {
+    let needs_exit = |url: &str| {
+        is_project_subroute_url(url) || (!allow_collection && collection_id_from_url(url).is_some())
+    };
     let current = engine.current_url().await?;
-    if !is_project_subroute_url(&current, allow_collection) {
+    if !needs_exit(&current) {
         return Ok(());
     }
     let project_id = project_id_from_url(&current)
@@ -105,7 +108,7 @@ async fn ensure_project_route(engine: &ChromeEngine, allow_collection: bool) -> 
     };
     let returned = |url: &str| {
         is_flow_host_url(url)
-            && !is_project_subroute_url(url, allow_collection)
+            && !needs_exit(url)
             && project_id_from_url(url).as_deref() == Some(project_id.as_str())
             && project_workspace_url(url, &project_id) == workspace
     };
@@ -263,14 +266,17 @@ pub(crate) async fn get_flow_state(engine: &ChromeEngine, probe: bool) -> FlowSt
                     .unwrap_or(Value::Null);
             }
         }
-        if snap.get("ok").and_then(Value::as_bool) == Some(true) {
-            project = clean_project_title(snap.get("projectTitle").and_then(Value::as_str), true);
-            credits = snap.get("credits").and_then(Value::as_i64);
-            assets_count = snap.get("assets").and_then(Value::as_array).map(Vec::len);
+        if snap.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+            project = snapshot_project_title(&snap);
+            credits = snap.get("credits").and_then(|v| v.as_i64());
+            assets_count = snap
+                .get("assets")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len());
             collections_count = snap
                 .get("collections")
-                .and_then(Value::as_array)
-                .map(Vec::len);
+                .and_then(|v| v.as_array())
+                .map(|c| c.len());
         } else {
             project = clean_project_title(auth_check.get("title").and_then(Value::as_str), false);
         }
@@ -570,23 +576,8 @@ pub(crate) async fn create_project(engine: &ChromeEngine, title: Option<&str>) -
     if project_id.is_some() {
         let _ = ensure_flow_store(engine).await;
         if let Some(desired_title) = final_title.as_deref() {
-            let res = run_projects_op(
-                engine,
-                json!({
-                    "action": "set_title",
-                    "title": desired_title,
-                }),
-            )
-            .await?;
-            if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-                anyhow::bail!(
-                    "Failed to set project title: {}",
-                    res.get("error")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("unknown")
-                );
-            }
-            final_title = Some(confirm_project_title(engine, desired_title).await?);
+            final_title =
+                Some(apply_project_title(engine, desired_title, "set project title").await?);
         }
     }
     Ok(json!({
@@ -610,16 +601,22 @@ fn remaining_budget_ms(deadline: Instant) -> Option<u64> {
     (ms > 0).then_some(ms)
 }
 
-/// Navigates to the signed-in Google Flow home page and returns the remaining grid budget in milliseconds.
-async fn open_signed_in_home_page(engine: &ChromeEngine) -> Result<u64> {
+/// Navigates to the signed-in Google Flow home page and returns the deadline and remaining milliseconds.
+async fn open_signed_in_home_page_with_deadline(engine: &ChromeEngine) -> Result<(Instant, u64)> {
     let deadline = Instant::now() + PROJECTS_OP_BUDGET;
     engine.ensure_page().await?;
     engine.navigate(FLOW_URL).await?;
     tokio::time::sleep(Duration::from_millis(900)).await;
     let _ = ensure_signed_in_flow_page(engine).await?;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    remaining_budget_ms(deadline)
-        .ok_or_else(|| anyhow::anyhow!("Timed out opening the Google Flow home page"))
+    let timeout_ms = remaining_budget_ms(deadline)
+        .ok_or_else(|| anyhow::anyhow!("Timed out opening the Google Flow home page"))?;
+    Ok((deadline, timeout_ms))
+}
+
+/// Navigates to the signed-in Google Flow home page and returns the remaining grid budget in milliseconds.
+async fn open_signed_in_home_page(engine: &ChromeEngine) -> Result<u64> {
+    Ok(open_signed_in_home_page_with_deadline(engine).await?.1)
 }
 
 /// Lists all existing Flow projects from the Flow home page.
@@ -714,23 +711,21 @@ async fn open_project(
     tokio::time::sleep(Duration::from_millis(800)).await;
     ensure_flow_store(engine).await?;
     let snap = read_snapshot(engine).await?;
-    let resolved_title =
-        clean_project_title(snap.get("projectTitle").and_then(Value::as_str), true)
-            .or(matched_title);
+    let resolved_title = snapshot_project_title(&snap).or(matched_title);
     Ok(json!({
         "opened": true,
         "project_id": pid,
         "title": resolved_title,
         "url": engine.current_url().await.unwrap_or(project_url),
-        "assets_count": snap.get("assets").and_then(Value::as_array).map_or(0, Vec::len),
-        "collections_count": snap.get("collections").and_then(Value::as_array).map_or(0, Vec::len),
+        "assets_count": snap.get("assets").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
+        "collections_count": snap.get("collections").and_then(|v| v.as_array()).map(|c| c.len()).unwrap_or(0),
     }))
 }
 
 /// Polls project snapshots until a verified `projectTitle` holds `desired` after a settle delay.
 async fn confirm_project_title(engine: &ChromeEngine, desired: &str) -> Result<String> {
     let matches_desired = |snap: &Value| {
-        snap.get("projectTitleVerified").and_then(Value::as_bool) != Some(false)
+        snap.get("projectTitleVerified").and_then(Value::as_bool) == Some(true)
             && snap
                 .get("projectTitle")
                 .and_then(Value::as_str)
@@ -758,35 +753,52 @@ async fn confirm_project_title(engine: &ChromeEngine, desired: &str) -> Result<S
     )
 }
 
+/// Writes `desired` through `projectsOp("set_title")` and confirms it in the project store.
+async fn apply_project_title(engine: &ChromeEngine, desired: &str, op: &str) -> Result<String> {
+    let req = json!({ "action": "set_title", "title": desired });
+    match run_projects_op(engine, req).await {
+        Ok(res) if res.get("ok").and_then(Value::as_bool) == Some(true) => {
+            confirm_project_title(engine, desired)
+                .await
+                .map_err(|err| anyhow::anyhow!("outcome_unknown ({op}): {err:#}"))
+        }
+        Ok(res) if res.get("error").and_then(Value::as_str) == Some("outcome_unknown") => {
+            if let Ok(confirmed) = confirm_project_title(engine, desired).await {
+                return Ok(confirmed);
+            }
+            checked_runtime_result(res).map(|_| desired.to_string())
+        }
+        Ok(res) => {
+            let err = res
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown");
+            anyhow::bail!("Failed to {op}: {err}");
+        }
+        Err(err) if write_could_have_happened(&err) => {
+            anyhow::bail!("outcome_unknown ({op}): {err:#}");
+        }
+        Err(err) => Err(err),
+    }
+}
+
 /// Renames the active project (or the project identified by `id`).
 async fn rename_project(engine: &ChromeEngine, id: Option<&str>, title: &str) -> Result<Value> {
     let trimmed = title.trim();
     if trimmed.is_empty() {
         anyhow::bail!("New project title must not be empty");
     }
-    if let Some(pid) = id.map(str::trim).filter(|s| !s.is_empty()) {
-        let cur = engine.current_url().await.unwrap_or_default();
-        if project_id_from_url(&cur).as_deref() != Some(pid) {
-            let _ = open_project(engine, Some(pid), None).await?;
-        } else {
-            ensure_project_route(engine, false).await?;
-            ensure_flow_store(engine).await?;
-        }
+    let cur = engine.current_url().await.unwrap_or_default();
+    if let Some(pid) = id.map(|s| s.trim()).filter(|s| !s.is_empty())
+        && project_id_from_url(&cur).as_deref() != Some(pid)
+    {
+        let _ = open_project(engine, Some(pid), None).await?;
     } else {
         ensure_project_route(engine, false).await?;
         ensure_flow_store(engine).await?;
     }
     ensure_project_route(engine, false).await?;
-    let res = run_projects_op(engine, json!({ "action": "set_title", "title": trimmed })).await?;
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to rename project: {}",
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
-    let confirmed_title = confirm_project_title(engine, trimmed).await?;
+    let confirmed_title = apply_project_title(engine, trimmed, "rename project").await?;
     let cur = engine.current_url().await.unwrap_or_default();
     Ok(json!({
         "ok": true,
@@ -806,15 +818,34 @@ async fn delete_project(
     if clean_id.is_none() && clean_title.is_none() {
         anyhow::bail!("Provide `id` or `title` to delete a project");
     }
-    let timeout_ms = open_signed_in_home_page(engine).await?;
-
+    let (deadline, prepare_timeout_ms) = open_signed_in_home_page_with_deadline(engine).await?;
+    let prepared = run_projects_op(
+        engine,
+        json!({
+            "action": "prepare_delete",
+            "project_id": clean_id,
+            "title": clean_title,
+            "timeout_ms": prepare_timeout_ms,
+        }),
+    )
+    .await?;
+    if prepared.get("ok").and_then(Value::as_bool) != Some(true) {
+        let err = checked_runtime_result(prepared)
+            .err()
+            .unwrap_or_else(|| anyhow::anyhow!("unknown"));
+        anyhow::bail!("Failed to delete project: {err:#}");
+    }
+    let Some(confirm_timeout_ms) = remaining_budget_ms(deadline) else {
+        let _ = engine
+            .call_flow_async("tileDomOp", json!([{ "action": "dismiss" }]))
+            .await;
+        anyhow::bail!("Failed to delete project: project_scan_timeout");
+    };
     let response = run_projects_op(
         engine,
         json!({
-            "action": "delete",
-            "project_id": clean_id,
-            "title": clean_title,
-            "timeout_ms": timeout_ms,
+            "action": "confirm_delete",
+            "timeout_ms": confirm_timeout_ms,
         }),
     )
     .await;
@@ -829,7 +860,10 @@ async fn delete_project(
                 .unwrap_or_else(|| anyhow::anyhow!("unknown"));
             anyhow::bail!("Failed to delete project: {err:#}");
         }
-        Err(err) => anyhow::bail!("outcome_unknown (delete project): {err:#}"),
+        Err(err) if write_could_have_happened(&err) => {
+            anyhow::bail!("outcome_unknown (delete project): {err:#}");
+        }
+        Err(err) => anyhow::bail!("Failed to delete project: {err:#}"),
     }
 }
 
