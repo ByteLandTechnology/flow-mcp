@@ -38,6 +38,10 @@ The command `cargo xtask ci` checks most of these rules.
 - Use `src/main.rs` as the single binary entry point. Do not add `src/lib.rs`.
 - Keep multilingual user guides in `docs/en/`, `docs/zh-CN/`, and `docs/ja/`, and keep localized SVG diagrams in `docs/assets/`.
 
+## Flow front-end compatibility
+
+- When Google Flow ships a new front-end build, follow `.claude/skills/flow-frontend-compat/SKILL.md` to find the new names, verify them on the live site, and release.
+
 ## Disk use and cleanup
 
 - Check free disk space and the sizes of build, cache, and temporary directories before a full build or CI run. Keep at least 20 GiB free for these operations.

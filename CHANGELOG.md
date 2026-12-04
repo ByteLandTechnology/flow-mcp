@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.7.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.6.0...v2.7.0) (2026-12-04)
+
+
+### Features
+
+* support Flow front end build 20261203.00 ([a332be7](https://github.com/ByteLandTechnology/flow-mcp/commit/a332be75d4a3626a814230ea403ef809bbd3b47c))
+
+
+### Bug Fixes
+
+* **flow:** bind the store again after a menu fallback ([ecab833](https://github.com/ByteLandTechnology/flow-mcp/commit/ecab833c84a26441686ec5ba6937bbfb87e2d6b3))
+* **flow:** read cached queries from the query registry ([396aef2](https://github.com/ByteLandTechnology/flow-mcp/commit/396aef2685d6b263e856eb29006081eee2852841))
+* **flow:** wait longer for the scene clip callback ([7c8f55e](https://github.com/ByteLandTechnology/flow-mcp/commit/7c8f55ef71cfe8924e922bfb0e9945ffb5fa37ca))
+
+## [2.6.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.5.0...v2.6.0) (2026-12-03)
+
+
+### Features
+
+* **flow:** support Flow front end build 20261202.00 ([d34417e](https://github.com/ByteLandTechnology/flow-mcp/commit/d34417e55bf66ba988602f7cd77a5f25f9a271d7))
+
 ## [2.5.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.4.1...v2.5.0) (2026-12-02)
 
 

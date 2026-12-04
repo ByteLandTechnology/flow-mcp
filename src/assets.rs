@@ -18,7 +18,7 @@ use crate::db::FlowDb;
 use crate::download::eval_resolve_media_url;
 use crate::engine::ChromeEngine;
 use crate::project::{ensure_flow_store, read_snapshot};
-use crate::project_store::ProjectStoreSession;
+use crate::project_store::{ProjectStoreSession, rebind_current_store};
 use crate::tile_menu::{rename_through_menu, tile_state, trash_through_menu};
 
 /// Maximum number of URL lookups that can run at the same time.
@@ -440,6 +440,12 @@ async fn confirm_renamed_asset(engine: &ChromeEngine, id: &str, name: &str) -> b
 pub(crate) async fn rename_assets(engine: &ChromeEngine, items: Vec<RenameEntry>) -> Result<Value> {
     ensure_flow_store(engine).await?;
     let mut snap = read_snapshot(engine).await?;
+    let project_id = snap
+        .get("projectId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let collection_ids: HashSet<String> = snapshot_collections(&mut snap)?
         .into_iter()
         .map(|c| c.id)
@@ -476,6 +482,10 @@ pub(crate) async fn rename_assets(engine: &ChromeEngine, items: Vec<RenameEntry>
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
             continue 'items;
+        }
+        // The menu path can change the view and replace the store of the page.
+        if let Some(project_id) = project_id.as_deref() {
+            rebind_current_store(engine, project_id).await;
         }
         ensure_flow_store(engine).await?;
         let mut ok = false;
@@ -543,6 +553,7 @@ async fn invoke_trash_tile(engine: &ChromeEngine, id: &str) -> Result<Value> {
             None
         };
     let session = ProjectStoreSession::open(engine).await?;
+    rebind_current_store(engine, session.project_id()).await;
     let mut result = session
         .call("trashAssetOp", json!(id), Some("trash asset"))
         .await?;

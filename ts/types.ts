@@ -334,6 +334,8 @@ export interface PromptStateController {
   oc?: { all?: () => Array<Record<string, unknown>> };
   /** Attached item signal container in build 20261129.06. */
   rc?: { all?: () => Array<Record<string, unknown>> };
+  /** Attached item signal container in build 20261203.00. */
+  qc?: { all?: () => Array<Record<string, unknown>> };
 }
 
 /** Rich text editor component wrapper that holds a ProseMirror view. */

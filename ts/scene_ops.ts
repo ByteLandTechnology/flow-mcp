@@ -22,8 +22,8 @@ import type { FlowTile, SceneClipItem, SceneOpRequest } from "./types";
 const SCENE_CONFIRM_ATTEMPTS = 8;
 /** Time between two confirmation reads. */
 const SCENE_CONFIRM_INTERVAL_MS = 1_000;
-/** Maximum time in milliseconds to wait for a scene clip addition callback. */
-const SCENE_ADD_CLIPS_TIMEOUT_MS = 10_000;
+/** Maximum time in milliseconds to wait for a scene clip addition callback. Flow can need 12 seconds or more. */
+const SCENE_ADD_CLIPS_TIMEOUT_MS = 45_000;
 
 /** Store errors thrown before a mutation leaves the browser. */
 const PRE_SUBMIT_ERRORS = new Set([
