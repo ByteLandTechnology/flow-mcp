@@ -113,3 +113,15 @@ pub(crate) async fn bind_current_store(engine: &ChromeEngine, project_id: &str) 
     }
     Ok(status)
 }
+
+/// Binds the store again after a page operation that can change the view and replace the store of the page.
+pub(crate) async fn rebind_current_store(engine: &ChromeEngine, project_id: &str) {
+    let bound = |status: &Value| status.get("ok").and_then(Value::as_bool) == Some(true);
+    if bind_current_store(engine, project_id)
+        .await
+        .is_ok_and(|status| bound(&status))
+    {
+        return;
+    }
+    let _ = engine.call_flow_async("discoverStore", json!([])).await;
+}
