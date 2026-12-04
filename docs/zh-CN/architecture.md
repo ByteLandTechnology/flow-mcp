@@ -101,3 +101,5 @@ Google 认证会在交互登录期间检查设备绑定会话凭据（DBSC）与
 **一致性检查。** `cargo xtask check` 确保三个 `plugin.json` 的 `version` 等于发布版本，并确保 `mcp_config.json` 与 `.mcp.json` 相同。`release-please` 会连同 `Cargo.toml` 一起更新这三个版本。
 
 **为什么插件不使用 Agent Plugins 规范。** 规范（`agent-plugins.org`，版本 1.0.0）定义了带 `$schema` 的 `plugin.json`、`skills/` 与 `mcp.json`。我们在 2026-11-28 测试了 Codex 0.172.0 与 Antigravity 1.5.18：两者都会加载 skill，但不会加载 `mcp.json`，agent 会找不到任何 `flow_*` 工具。Antigravity 只有在 `enable-agent-plugins-spec` 开关打开时才读取 `mcp.json`，而用户无法设置该开关。在这一点改变之前，请使用各客户端的原生格式。
+
+空闲页面停放与生命周期状态参见[运行时效率](runtime-efficiency.md)。

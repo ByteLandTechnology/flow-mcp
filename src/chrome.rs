@@ -131,6 +131,11 @@ async fn stop_child_gracefully(child: &mut tokio::process::Child, wait_limit: Du
 }
 
 impl ManagedChrome {
+    /// Returns the owned browser process ID without scanning other processes.
+    pub(crate) fn process_id(&self) -> Option<u32> {
+        self.child.id()
+    }
+
     /// Launches CDP-enabled Chrome on the persistent `0700` profile directory (with a visible window unless `--headless` is set) and waits for its CDP HTTP endpoint.
     pub(crate) async fn launch(start_url: &str) -> Result<Self> {
         let chrome = resolve_chrome_binary()?;

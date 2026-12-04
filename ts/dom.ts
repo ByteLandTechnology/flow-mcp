@@ -344,6 +344,14 @@ export function isVisibleEnabled(el: Element | null | undefined): el is HTMLElem
   );
 }
 
+/** Records the exact value after an explicit automation edit without clearing manual activity. */
+export function recordAutomationInput(el: HTMLElement): void {
+  const activity = (window as Window & {
+    __flowMcpInput?: { recordAutomation?: (node: HTMLElement) => void };
+  }).__flowMcpInput;
+  activity?.recordAutomation?.(el);
+}
+
 /** Updates an `<input>` or `<textarea>` through its native prototype value setter and emits DOM events. */
 export function setNativeValue(
   el: HTMLInputElement | HTMLTextAreaElement,
@@ -362,6 +370,7 @@ export function setNativeValue(
   if (withBlur) {
     el.dispatchEvent(new Event("blur", { bubbles: true }));
   }
+  recordAutomationInput(el);
 }
 
 /** Returns the first visible snackbar element whose text matches `regex`. */

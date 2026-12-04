@@ -33,6 +33,8 @@ pub(crate) struct Settings {
     pub(crate) headless: bool,
     /// True when `--no-frontend-pin` or `FLOW_MCP_NO_FRONTEND_PIN` turns the front-end pin off.
     pub(crate) no_frontend_pin: bool,
+    /// Idle time before owned Flow pages park; zero disables parking.
+    pub(crate) browser_idle_secs: u64,
 }
 
 impl Default for Settings {
@@ -45,6 +47,7 @@ impl Default for Settings {
             pause_ms: (DEFAULT_PAUSE_MIN_MS, DEFAULT_PAUSE_MAX_MS),
             headless: false,
             no_frontend_pin: false,
+            browser_idle_secs: 120,
         }
     }
 }
@@ -130,4 +133,9 @@ pub(crate) fn pause_bounds_ms() -> (u64, u64) {
 /// Returns true when `--headless` or `FLOW_MCP_HEADLESS` selects headless background Chrome. The default is a visible window.
 pub(crate) fn headless_chrome() -> bool {
     settings().headless
+}
+
+/// Returns the idle time before owned Flow pages park.
+pub(crate) fn browser_idle_secs() -> u64 {
+    settings().browser_idle_secs
 }

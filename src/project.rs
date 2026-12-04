@@ -28,6 +28,8 @@ const ANGULAR_REQUIRED_INPUT_ERROR: &str = "NG0950";
 /// Parameters for `flow_status`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct StatusParams {
+    /// Read local runtime state without starting or probing Chrome.
+    pub(crate) local: Option<bool>,
     /// Check the active Chrome page without navigation when true (default false).
     pub(crate) probe: Option<bool>,
 }

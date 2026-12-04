@@ -101,3 +101,5 @@ All three clients load the same skill: `skills/flow-mcp/SKILL.md` and `skills/fl
 **Consistency checks.** `cargo xtask check` makes sure that the `version` in the three `plugin.json` files equals the release version, and that `mcp_config.json` equals `.mcp.json`. `release-please` updates the three versions together with `Cargo.toml`.
 
 **Why the plugins do not use the Agent Plugins specification.** The specification (`agent-plugins.org`, version 1.0.0) defines `plugin.json` with `$schema`, `skills/`, and `mcp.json`. We tested Codex 0.172.0 and Antigravity 1.5.18 on 2026-11-28. Both load the skill but not `mcp.json`, so the agent would find no `flow_*` tools. Antigravity reads `mcp.json` only when its `enable-agent-plugins-spec` flag is on, and a user cannot set that flag. Use the native format of each client until this changes.
+
+For idle page parking and lifecycle status, read [Runtime efficiency](runtime-efficiency.md).

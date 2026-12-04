@@ -4,7 +4,7 @@
 // ProseMirror and Angular prompt writer shared across generation, video extend, and character looks.
 
 import { readOwn, resolveLView, withLViewMapCapture } from "./angular";
-import { delay, hoverProbe, isVisibleEnabled, setNativeValue } from "./dom";
+import { delay, hoverProbe, isVisibleEnabled, recordAutomationInput, setNativeValue } from "./dom";
 import { promptItemsFormat } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type {
@@ -15,6 +15,20 @@ import type {
   WritePromptOptions,
   WritePromptResult,
 } from "./types";
+
+/** Marks only synchronous script input, so manual input during awaits stays visible. */
+function executePromptCommand(command: string, text?: string): boolean {
+  const activity = (window as Window & {
+    __flowMcpInput?: { automatingInput?: boolean };
+  }).__flowMcpInput;
+  const previous = activity?.automatingInput;
+  if (activity) activity.automatingInput = true;
+  try {
+    return document.execCommand(command, false, text);
+  } finally {
+    if (activity) activity.automatingInput = previous;
+  }
+}
 
 /** Checks whether `val` exposes ProseMirror transaction `replaceWith`. */
 function isPmTransaction(val: unknown): val is ProseMirrorTransaction {
@@ -88,6 +102,17 @@ export async function writePromptBox(
   tb: HTMLElement,
   rawText: unknown,
   opts: WritePromptOptions = {},
+): Promise<WritePromptResult> {
+  const result = await writePromptBoxContent(tb, rawText, opts);
+  if (result.ok) recordAutomationInput(tb);
+  return result;
+}
+
+/** Applies one automation prompt through the available editor dispatch paths. */
+async function writePromptBoxContent(
+  tb: HTMLElement,
+  rawText: unknown,
+  opts: WritePromptOptions,
 ): Promise<WritePromptResult> {
   const text = String(rawText ?? "");
   if (tb instanceof HTMLTextAreaElement || tb instanceof HTMLInputElement) {
@@ -365,11 +390,11 @@ export async function writePromptBox(
       range.selectNodeContents(tb);
       sel.removeAllRanges();
       sel.addRange(range);
-      document.execCommand("delete", false);
+      executePromptCommand("delete");
     } else {
-      document.execCommand("selectAll", false);
+      executePromptCommand("selectAll");
     }
-    if (document.execCommand("insertText", false, text)) {
+    if (executePromptCommand("insertText", text)) {
       await delay(100);
       if (hasWritten()) {
         return { ok: true, tier: "exec_command" };
