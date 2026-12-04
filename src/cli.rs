@@ -92,6 +92,11 @@ pub(crate) struct Cli {
     )]
     no_frontend_pin: bool,
 
+    /// Park owned Flow pages after this idle time; zero disables parking
+    #[arg(long, value_name = "SECS", env = "FLOW_MCP_BROWSER_IDLE_SECS", global = true,
+        default_value_t = 120, value_parser = clap::value_parser!(u64).range(0..=86400))]
+    browser_idle_secs: u64,
+
     /// Subcommand to run.
     #[command(subcommand)]
     command: Command,
@@ -598,6 +603,7 @@ pub(crate) async fn run(cli: Cli) -> Result<ExitCode> {
         pause_ms: cli.pause,
         headless: cli.headless,
         no_frontend_pin: cli.no_frontend_pin,
+        browser_idle_secs: cli.browser_idle_secs,
     });
     match cli.command {
         Command::Serve { http, http_token } => {

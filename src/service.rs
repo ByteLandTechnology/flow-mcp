@@ -34,6 +34,43 @@ use crate::write_gate::ensure_verified_build;
 /// Maximum downloaded file size served directly through MCP `resources/read` (`64 MiB`).
 const MAX_RESOURCE_READ_BYTES: u64 = 64 * 1024 * 1024;
 
+/// Keeps the browser available when a provider operation ends without proof.
+struct PendingOperation {
+    /// Browser whose page can still contain pending provider work.
+    engine: Arc<ChromeEngine>,
+    /// True until the operation returns its normal completion result.
+    pending: bool,
+    /// Mutation sequence before this operation dispatches provider work.
+    initial_mutation: u64,
+}
+
+impl PendingOperation {
+    /// Starts a conservative guard before a provider operation.
+    fn new(engine: &Arc<ChromeEngine>) -> Self {
+        Self {
+            engine: Arc::clone(engine),
+            pending: true,
+            initial_mutation: engine.mutation_sequence(),
+        }
+    }
+
+    /// Marks a normal completion result before the browser lease is released.
+    fn complete(&mut self) {
+        self.pending = false;
+    }
+}
+
+impl Drop for PendingOperation {
+    /// Blocks parking when a mutation has an unknown result.
+    fn drop(&mut self) {
+        if self.pending && self.engine.mutation_sequence() != self.initial_mutation {
+            self.engine.block_idle(
+                "Provider operation ended without a confirmed result; reconcile before parking",
+            );
+        }
+    }
+}
+
 /// Failure reasons when reading a downloaded file as an MCP resource.
 pub(crate) enum ResourceReadError {
     /// The URI does not match a valid `flow://downloads/...` format.
@@ -81,6 +118,8 @@ impl FlowService {
             let engine = Arc::clone(&engine_for_runner);
             let db = db_for_runner.clone();
             Box::pin(async move {
+                let _activity = engine.activity().await;
+                let mut pending = PendingOperation::new(&engine);
                 // A menu operation must not click the page or change its route while this job runs.
                 let _page = PageHold::new();
                 // Each job changes data, so it runs only on a verified front-end build.
@@ -128,20 +167,50 @@ impl FlowService {
         });
 
         let queue = JobQueue::new(runner);
-        Arc::new(Self {
+        let service = Arc::new(Self {
             engine,
             queue,
             db,
             agent: Arc::new(AgentChat::new()),
-        })
+        });
+        service
+            .engine
+            .start_idle_monitor(Arc::clone(&service.queue), Arc::clone(&service.agent));
+        service
     }
 
     /// Returns Flow browser state, jobs, engine capabilities, saved looks, download count, and paths.
-    pub(crate) async fn status(&self, probe: bool) -> Result<Value> {
+    pub(crate) async fn status(&self, probe: bool, local: bool) -> Result<Value> {
+        let _activity = if local {
+            None
+        } else {
+            Some(self.engine.activity().await)
+        };
         let (flow_st, jobs, looks_res, downloads_res) = tokio::join!(
-            project::get_flow_state(&self.engine, probe),
-            self.queue.list(),
-            self.db.load_character_looks(),
+            async {
+                if local {
+                    json!({"observed": false, "authentication": "not_checked", "source": "local_runtime"})
+                } else {
+                    json!(project::get_flow_state(&self.engine, probe).await)
+                }
+            },
+            async {
+                if local {
+                    Value::Null
+                } else {
+                    json!(self.queue.list().await)
+                }
+            },
+            async {
+                if local {
+                    Ok(Value::Null)
+                } else {
+                    self.db
+                        .load_character_looks()
+                        .await
+                        .map(|looks| json!(looks))
+                }
+            },
             self.db.count_downloads(),
         );
         let looks = looks_res?;
@@ -150,6 +219,9 @@ impl FlowService {
             "flow": flow_st,
             "jobs": jobs,
             "engine": ENGINE_NAME,
+            "local": local,
+            "details_omitted": local,
+            "runtime": self.engine.runtime_status().await,
             "capabilities": {
                 "chrome_cdp": true,
             },
@@ -204,7 +276,11 @@ impl FlowService {
             Arc::clone(&self.engine),
             Arc::clone(&self.queue),
         );
-        tokio::spawn(async move { agent.run(&engine, &queue, req).await }).await?
+        tokio::spawn(async move {
+            let _activity = engine.activity().await;
+            agent.run(&engine, &queue, req).await
+        })
+        .await?
     }
 
     /// Queues an asset edit job that matches `req.match`.
@@ -220,6 +296,7 @@ impl FlowService {
 
     /// Lists, creates, adds clips to, renames, or trashes Google Flow scenes.
     pub(crate) async fn scenes(&self, req: ScenesParams) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         if req.action != ScenesAction::List {
             ensure_verified_build(&self.engine).await?;
         }
@@ -267,16 +344,19 @@ impl FlowService {
 
     /// Lists saved character entities in the active Google Flow project.
     pub(crate) async fn characters(&self) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         characters::list_characters(&self.engine, &self.db).await
     }
 
     /// Lists available Google Flow character voices.
     pub(crate) async fn voices(&self, req: VoicesParams) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         characters::list_voices(&self.engine, &self.db, req.character.as_deref()).await
     }
 
     /// Plays a character voice preview and downloads the audio.
     pub(crate) async fn voice_preview(&self, req: VoicePreviewParams) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         voices::preview_voice(&self.engine, &req).await
     }
 
@@ -284,6 +364,7 @@ impl FlowService {
     pub(crate) async fn video(&self, req: VideoParams) -> Result<Value> {
         match req.action {
             VideoAction::Trim => {
+                let _activity = self.engine.activity().await;
                 ensure_verified_build(&self.engine).await?;
                 scenes::trim_video(
                     &self.engine,
@@ -342,6 +423,7 @@ impl FlowService {
     /// Fails while a media job or an Agent turn is active, because the operation moves the
     /// page away from the project of that job.
     pub(crate) async fn new_project(&self, title: Option<&str>) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         let _execution = self.queue.try_lock_execution()?;
         ensure_verified_build(&self.engine).await?;
         project::create_project(&self.engine, title).await
@@ -352,6 +434,7 @@ impl FlowService {
     /// Fails while a media job or an Agent turn is active, because each action moves the
     /// page away from the project of that job.
     pub(crate) async fn projects(&self, req: ProjectsParams) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         let _execution = self.queue.try_lock_execution()?;
         let is_delete = req.action == ProjectsAction::Delete;
         let req_id = req.id.clone();
@@ -372,6 +455,7 @@ impl FlowService {
 
     /// Runs `flow_login` actions for Google Sign-In, cookie synchronization, status, and logout.
     pub(crate) async fn login(&self, req: LoginParams) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         auth::handle_login(&self.engine, req).await
     }
 
@@ -393,6 +477,7 @@ impl FlowService {
             let engine = Arc::clone(&self.engine);
             // Keep the execution and page guards if the client disconnects during upload.
             return tokio::spawn(async move {
+                let _activity = engine.activity().await;
                 let _execution = queue.try_lock_execution()?;
                 let _page = PageHold::new();
                 ensure_verified_build(&engine).await?;
@@ -401,6 +486,7 @@ impl FlowService {
             .await?;
         }
         anyhow::ensure!(req.files.is_none(), "Use files with flow_assets upload");
+        let _activity = self.engine.activity().await;
         let list = assets::list_assets(&self.engine, &req).await?;
         Ok(json!({ "count": list.len(), "assets": list }))
     }
@@ -408,6 +494,7 @@ impl FlowService {
     /// Renames one or more assets or collections in the active Google Flow project.
     pub(crate) async fn rename(&self, items: Vec<RenameEntry>) -> Result<Value> {
         anyhow::ensure!(!items.is_empty(), "flow_rename requires at least one item");
+        let _activity = self.engine.activity().await;
         ensure_verified_build(&self.engine).await?;
         let res = assets::rename_assets(&self.engine, items).await?;
         if let Some(renamed) = res.get("items").and_then(|v| v.as_array()) {
@@ -425,6 +512,7 @@ impl FlowService {
 
     /// Lists, creates, renames, or populates collections in the active Flow project.
     pub(crate) async fn collections(&self, req: CollectionsParams) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         if req.action != CollectionsAction::List {
             ensure_verified_build(&self.engine).await?;
         }
@@ -433,12 +521,14 @@ impl FlowService {
 
     /// Moves the asset or collection matching `match_str` to trash in the active Google Flow project.
     pub(crate) async fn trash(&self, match_str: &str) -> Result<Value> {
+        let _activity = self.engine.activity().await;
         ensure_verified_build(&self.engine).await?;
         assets::trash_asset(&self.engine, &self.db, match_str).await
     }
 
     /// Downloads the asset matching `req.match` into `<home>/downloads` and records it in SQLite.
     pub(crate) async fn download(&self, req: DownloadParams) -> Result<DownloadRecord> {
+        let _activity = self.engine.activity().await;
         download::download_asset(&self.engine, &self.db, &req.r#match).await
     }
 

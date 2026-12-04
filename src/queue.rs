@@ -491,6 +491,12 @@ impl JobQueue {
             .collect()
     }
 
+    /// Returns true when a queued or running job exists.
+    pub(crate) async fn has_active_jobs(&self) -> bool {
+        let state = self.state.lock().await;
+        state.jobs.values().any(|job| !job.status.is_terminal())
+    }
+
     /// Cancels a `Queued` or `Running` job and returns terminal jobs unchanged.
     ///
     /// Returns an error when `id` does not exist.

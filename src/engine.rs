@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::{Mutex, MutexGuard, broadcast};
 
+use crate::browser_lifecycle::{BrowserActivity, install_activity_probe, navigate_page};
 use crate::cdp::{CdpConnection, find_or_create_page_target, page_target_socket};
 use crate::chrome::{LoginChrome, ManagedChrome, inspect_login_profile};
 use crate::cookies::{
@@ -71,67 +72,18 @@ pub(crate) async fn validate_local_files(paths: Option<&[String]>, label: &str) 
 }
 
 /// Active background Chrome process paired with its CDP connection.
-struct ActiveChrome {
+pub(crate) struct ActiveChrome {
     /// Owned background Chrome process handle.
-    managed: ManagedChrome,
+    pub(crate) managed: ManagedChrome,
     /// Open page CDP connection.
-    cdp: Arc<CdpConnection>,
+    pub(crate) cdp: Arc<CdpConnection>,
+    /// Owned main target; no unrelated target is removed during parking.
+    pub(crate) target_id: String,
+    /// Route to restore when the main page is parked on a blank target.
+    pub(crate) resume_url: Option<String>,
 }
 
-/// CDP connection to a separate page in the signed-in Chrome profile.
-pub(crate) struct BackgroundPage {
-    /// Connection to this page only.
-    cdp: CdpConnection,
-}
-
-impl BackgroundPage {
-    /// Returns true while the page connection is open.
-    pub(crate) fn is_alive(&self) -> bool {
-        self.cdp.is_alive()
-    }
-
-    /// Loads the URL in the background page.
-    pub(crate) async fn navigate(&self, url: &str) -> Result<()> {
-        let result = self.cdp.call("Page.navigate", json!({"url": url})).await?;
-        if let Some(error) = result.get("errorText").and_then(Value::as_str) {
-            anyhow::bail!("Chrome could not open the Agent page: {error}");
-        }
-        Ok(())
-    }
-
-    /// Calls a browser runtime method in this page.
-    pub(crate) async fn call(&self, method: &str, args: Value) -> Result<Value> {
-        self.call_with_timeout(method, args, Duration::from_secs(30))
-            .await
-    }
-
-    /// Calls a browser runtime method with a specified time limit.
-    pub(crate) async fn call_with_timeout(
-        &self,
-        method: &str,
-        args: Value,
-        timeout: Duration,
-    ) -> Result<Value> {
-        ChromeEngine::eval_flow_method_on(&self.cdp, method, args, true, timeout).await
-    }
-
-    /// Assigns local paths to the temporary file input in the Agent page.
-    pub(crate) async fn stage_agent_files(&self, files: &[String]) -> Result<()> {
-        set_local_files(&self.cdp, "window.__flowMcp.stageMediaFiles()", files).await
-    }
-
-    /// Binds the Agent runtime to the specified project page.
-    pub(crate) async fn bind_agent(&self, project_id: &str) -> Result<bool> {
-        let result = bind_browser_instances(
-            &self.cdp,
-            "window.__flowMcp?.agentPrototype()",
-            "bindAgent",
-            project_id,
-        )
-        .await?;
-        Ok(result.and_then(|value| value.as_bool()).unwrap_or(false))
-    }
-}
+pub(crate) use crate::browser_lifecycle::BackgroundPage;
 
 /// Poll status reported for an open standard interactive Chrome sign-in window.
 pub(crate) struct LoginPollStatus {
@@ -146,21 +98,23 @@ pub(crate) struct LoginPollStatus {
 /// Manages the Chrome process and main page for one MCP server instance.
 pub(crate) struct ChromeEngine {
     /// Active background Chrome process and page CDP connection.
-    inner: Mutex<Option<ActiveChrome>>,
+    pub(crate) inner: Mutex<Option<ActiveChrome>>,
     /// Active visible Chrome process during interactive sign-in.
     login_chrome: Mutex<Option<LoginChrome>>,
     /// Serializes Chrome process launches, shutdowns, and session promotions.
-    ensure_lock: Mutex<()>,
+    pub(crate) ensure_lock: Mutex<()>,
     /// Serializes direct project store operations.
     project_store_lock: Mutex<()>,
     /// True while a visible interactive sign-in window is open.
     visible: AtomicBool,
     /// Broadcast channel for captured CDP `Network` responses.
-    network_tx: broadcast::Sender<NetworkResponseEvent>,
+    pub(crate) network_tx: broadcast::Sender<NetworkResponseEvent>,
     /// Cached Chrome `User-Agent` string observed from `/json/version` or the active page.
     user_agent: Mutex<Option<String>>,
     /// Front-end pin for all pages, or `None` when `--no-frontend-pin` is set.
     pin: Option<Arc<FrontendPin>>,
+    /// Atomic admission and idle transition state for this profile.
+    pub(crate) activity_state: Arc<BrowserActivity>,
 }
 
 impl ChromeEngine {
@@ -176,6 +130,7 @@ impl ChromeEngine {
             network_tx,
             user_agent: Mutex::new(None),
             pin: crate::config::frontend_pin_enabled().then(FrontendPin::new),
+            activity_state: BrowserActivity::new(),
         })
     }
 
@@ -304,26 +259,40 @@ impl ChromeEngine {
                 return Err(err);
             }
         };
-        let connected =
-            CdpConnection::connect_page(&ws_url, self.network_tx.clone(), self.pin.clone()).await;
-        let cdp = match connected {
-            Ok(conn) => Arc::new(conn),
-            Err(err) => {
-                managed.shutdown().await;
-                return Err(err);
-            }
-        };
+        let cdp =
+            match CdpConnection::connect_page(&ws_url, self.network_tx.clone(), self.pin.clone())
+                .await
+            {
+                Ok(conn) => Arc::new(conn),
+                Err(err) => {
+                    managed.shutdown().await;
+                    return Err(err);
+                }
+            };
 
         if !managed.user_agent.is_empty() {
             *self.user_agent.lock().await = Some(managed.user_agent.clone());
         }
-        Ok(ActiveChrome { managed, cdp })
+        let target_id = ws_url
+            .rsplit('/')
+            .next()
+            .context("Chrome target ID is missing")?
+            .to_string();
+        install_activity_probe(&cdp).await?;
+        Ok(ActiveChrome {
+            managed,
+            cdp,
+            target_id,
+            resume_url: None,
+        })
     }
 
     /// Returns `true` when an active Chrome page CDP connection is open.
     pub(crate) async fn has_page(&self) -> bool {
         let inner = self.inner.lock().await;
-        inner.as_ref().is_some_and(|a| a.cdp.is_alive())
+        inner
+            .as_ref()
+            .is_some_and(|a| a.cdp.is_alive() && a.resume_url.is_none())
     }
 
     /// Returns `true` when the interactive Chrome sign-in window is active.
@@ -343,14 +312,40 @@ impl ChromeEngine {
     /// Ensures a live background Chrome CDP page exists on `<home>/chrome-profile`.
     pub(crate) async fn ensure_page(&self) -> Result<()> {
         let _ensure = self.ensure_lock.lock().await;
-        let stale = {
-            let mut inner = self.inner.lock().await;
-            match inner.as_ref() {
-                Some(a) if a.cdp.is_alive() => return Ok(()),
-                Some(_) => inner.take(),
-                None => None,
-            }
-        };
+        anyhow::ensure!(
+            self.login_chrome.lock().await.is_none(),
+            "Interactive sign-in is active. Finish sign-in and use flow_login to check it"
+        );
+        let stale =
+            {
+                let mut inner = self.inner.lock().await;
+                match inner.as_mut() {
+                    Some(a) if a.cdp.is_alive() => {
+                        if let Some(url) = a.resume_url.clone() {
+                            let started = tokio::time::Instant::now();
+                            let current = a.cdp.call("Runtime.evaluate", json!({
+                            "expression":"({ready:document.readyState,url:location.href})",
+                            "returnByValue":true,
+                        })).await?;
+                            let restored = current.pointer("/result/value").is_some_and(|value| {
+                                value["url"].as_str() == Some(url.as_str())
+                                    && matches!(
+                                        value["ready"].as_str(),
+                                        Some("interactive" | "complete")
+                                    )
+                            });
+                            if !restored {
+                                navigate_page(&a.cdp, &url).await?;
+                            }
+                            a.resume_url = None;
+                            self.activity_state.record_wake(started.elapsed());
+                        }
+                        return Ok(());
+                    }
+                    Some(_) => inner.take(),
+                    None => None,
+                }
+            };
         let login = {
             let mut login_guard = self.login_chrome.lock().await;
             login_guard.take()
@@ -406,8 +401,13 @@ impl ChromeEngine {
         let result = async {
             let socket = page_target_socket(&endpoint, id).await?;
             let (network_tx, _) = broadcast::channel(16);
+            let connection =
+                Arc::new(CdpConnection::connect_page(&socket, network_tx, self.pin.clone()).await?);
+            install_activity_probe(&connection).await?;
             Ok(BackgroundPage {
-                cdp: CdpConnection::connect_page(&socket, network_tx, self.pin.clone()).await?,
+                cdp: connection,
+                target_id: id.to_string(),
+                closed: false,
             })
         }
         .await;
@@ -541,7 +541,7 @@ impl ChromeEngine {
     }
 
     /// Invokes a runtime method in the specified Chrome page.
-    async fn eval_flow_method_on(
+    pub(crate) async fn eval_flow_method_on(
         cdp: &CdpConnection,
         method: &str,
         args: Value,
@@ -642,13 +642,23 @@ impl ChromeEngine {
     pub(crate) async fn upload_files(&self, selector: &str, files: &[String]) -> Result<()> {
         let sel_json = serde_json::to_string(selector)?;
         let query_expr = format!("document.querySelector({})", sel_json);
-        self.upload_files_to(&query_expr, files).await
+        self.upload_mutating_files_to(&query_expr, files).await
     }
 
     /// Assigns local `files` to the `<input>` element that the JavaScript expression `query_expr` returns.
     pub(crate) async fn upload_files_to(&self, query_expr: &str, files: &[String]) -> Result<()> {
         let cdp = self.active_cdp().await?;
-        set_local_files(&cdp, query_expr, files).await
+        set_local_files(&cdp, query_expr, files, None).await
+    }
+
+    /// Assigns files to a real upload input and records the provider dispatch boundary.
+    pub(crate) async fn upload_mutating_files_to(
+        &self,
+        query_expr: &str,
+        files: &[String],
+    ) -> Result<()> {
+        let cdp = self.active_cdp().await?;
+        set_local_files(&cdp, query_expr, files, Some(self)).await
     }
 
     /// Subscribes to CDP network response events captured from the active page.
@@ -797,7 +807,12 @@ async fn dispatch_mouse_moved(cdp: &CdpConnection, x: f64, y: f64) -> Result<()>
 }
 
 /// Finds the file input that the expression returns and assigns the local files.
-async fn set_local_files(cdp: &CdpConnection, query_expr: &str, files: &[String]) -> Result<()> {
+pub(crate) async fn set_local_files(
+    cdp: &CdpConnection,
+    query_expr: &str,
+    files: &[String],
+    mutation_engine: Option<&ChromeEngine>,
+) -> Result<()> {
     let group = format!("flow-file-input-{}", uuid::Uuid::new_v4());
     let assignment = async {
         let mut object_id: Option<String> = None;
@@ -823,6 +838,9 @@ async fn set_local_files(cdp: &CdpConnection, query_expr: &str, files: &[String]
             anyhow::bail!("File input element not found for: {}", query_expr);
         };
 
+        if let Some(engine) = mutation_engine {
+            engine.mark_mutation();
+        }
         cdp.call(
             "DOM.setFileInputFiles",
             json!({
@@ -918,7 +936,7 @@ pub(crate) fn ensure_runtime_ok(result: &Value, what: &str) -> Result<()> {
 }
 
 /// Queries live browser instances and passes them to the specified runtime binder.
-async fn bind_browser_instances(
+pub(crate) async fn bind_browser_instances(
     cdp: &CdpConnection,
     prototype_expression: &str,
     binder: &str,

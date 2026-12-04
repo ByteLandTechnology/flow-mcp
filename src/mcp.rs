@@ -148,10 +148,13 @@ impl FlowMcpServer {
 impl FlowMcpServer {
     /// Checks Google Flow session state, active project, queue, SQLite index count, and browser readiness.
     #[tool(
-        description = "Check Google Flow session state, active project, job queue, SQLite index count, and browser readiness."
+        description = "Check Google Flow session state, active project, job queue, SQLite index count, and browser readiness. Use local=true to read runtime state without waking Chrome."
     )]
     async fn flow_status(&self, Parameters(req): Parameters<StatusParams>) -> CallToolResult {
-        let mut res = self.service.status(req.probe.unwrap_or(false)).await;
+        let mut res = self
+            .service
+            .status(req.probe.unwrap_or(false), req.local.unwrap_or(false))
+            .await;
         if let Ok(status) = &mut res
             && let Some(map) = status.as_object_mut()
         {

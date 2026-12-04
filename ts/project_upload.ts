@@ -142,6 +142,11 @@ let stagedInput: HTMLInputElement | undefined;
 /** True while a standalone upload can still write to the project. */
 let libraryUploadPending = false;
 
+/** Returns true while a library upload can still change the project. */
+export function projectUploadPending(): boolean {
+  return libraryUploadPending;
+}
+
 /** Creates the input that CDP uses to assign local files. */
 export function stageMediaFiles(): HTMLInputElement {
   const input = document.createElement("input");

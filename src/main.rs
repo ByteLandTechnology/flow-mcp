@@ -8,6 +8,7 @@ mod agent_settings;
 mod assets;
 mod auth;
 mod background;
+mod browser_lifecycle;
 mod cdp;
 mod character_bio;
 mod characters;

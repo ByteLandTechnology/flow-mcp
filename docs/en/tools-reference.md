@@ -74,6 +74,7 @@ You can write these options before or after the subcommand. A flag has priority 
 | `--cdp-port <PORT>` | `FLOW_MCP_CDP_PORT` | Set a fixed local Chrome DevTools Protocol TCP port | Ephemeral port; `1..=65535` |
 | `--pause <MIN[,MAX]>` | `FLOW_MCP_PAUSE` | Set the random pause in seconds between queued jobs. One value sets a fixed pause. `0` disables the pause. | `25,70`; `0..=86400`, `MIN` not greater than `MAX` |
 | `--headless` | `FLOW_MCP_HEADLESS` | Run background Chrome with `--headless=new` instead of a visible window. Use it on a computer without a display. Google Flow can reject generations from headless Chrome as unusual activity. | Off: Chrome shows a window. Do not close or use that window while jobs run. |
+| `--browser-idle-secs <SECS>` | `FLOW_MCP_BROWSER_IDLE_SECS` | Park owned Flow pages after a safe idle period. Set 0 to disable parking. | `120`; `0..=86400` |
 | `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | Do not save verified Flow front-end builds, and do not pin pages to a saved build. Refer to [Front-end pin](#front-end-pin). | Off: the pin is active. |
 | `-h`, `--help` | — | Print help and exit | — |
 | `-V`, `--version` | — | Print the version and exit | — |
@@ -115,12 +116,15 @@ A tool that waits for a slow operation returns `pending: true` and a `task_id` a
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `probe` | `boolean` | No | Set `true` to check the active Chrome page without navigation. Default `false`. |
+| `local` | `boolean` | No | Set `true` to read lifecycle state without starting or probing Chrome. Default `false`. |
 
 Returns `{ flow: FlowStatus, queue: [...], downloads_count, home, db_path, downloads_dir, cookies_saved, profile_dir, ... }`. Does not open or create projects.
 
 On any Google Flow page, `flow.frontend` holds `build` (the Flow front-end build label, or `null`), `ok`, `checks`, and `operations`. Each check has `name`, `ok`, and `detail`, and the checks do not change the page or project. The `operations` field reports `agent_chat`, `agent_attachments`, `agent_settings`, `project_upload`, `collection_write`, `character_bio`, and `asset_trash_store`, each with `ok` and `failed_checks`. Outside `/project/<id>`, `flow.frontend` checks whether the active Flow build is verified for all seven operations. Inside `/project/<id>`, it also checks the runtime project store, media tile URLs, the attached prompt items, and Agent and upload exports and page services. Top-level `ok` is `true` only when the build is verified, all checks pass, and all seven operations report `ok: true`.
 
 `frontend_pin` holds `enabled`. When the pin is enabled, it also holds `live_build` (the build label that Google served last, or `null`), `pinned_build` (the saved build that answers page requests now, or `null`), `snapshots` (the saved build labels, newest first), `capturing` (the build that `flow-mcp` saves now, or `null`), `last_error`, `skip_reason`, and `script_misses`. `skip_reason` tells why the newest page with a build that is not verified did not get a saved build: `no_build_label`, `signed_out`, or `no_snapshot`, each with a sentence. It is `null` when the live build is verified or the page is pinned. `script_misses` is the number of script requests on pinned pages that the snapshot did not hold. `frontend_snapshots_dir` is the snapshot directory. Refer to [Front-end pin](#front-end-pin).
+
+With `local: true`, `flow_status` returns `runtime` lifecycle state and does not start Chrome or reset the idle clock. `runtime` includes `state`, `idle_enabled`, `idle_timeout_secs`, `idle_seconds`, `active_leases`, `blocked_reason`, `park_skip_reason`, `park_count`, `wake_count`, `last_wake_ms`, `profile_preserved`, and `chrome_pid`. Read [Runtime efficiency](runtime-efficiency.md).
 
 ### `flow_login`
 

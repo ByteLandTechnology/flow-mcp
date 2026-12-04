@@ -74,6 +74,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 | `--cdp-port <PORT>` | `FLOW_MCP_CDP_PORT` | 固定本地 Chrome DevTools Protocol TCP 端口 | 临时端口；`1..=65535` |
 | `--pause <MIN[,MAX]>` | `FLOW_MCP_PAUSE` | 设置队列任务之间的随机暂停秒数。只写一个值表示固定暂停，`0` 表示不暂停。 | `25,70`；`0..=86400`，`MIN` 不大于 `MAX` |
 | `--headless` | `FLOW_MCP_HEADLESS` | 后台 Chrome 使用 `--headless=new` 运行，不显示窗口。用于没有显示器的机器。Google Flow 可能把无头 Chrome 的生成判为异常活动。 | 关闭：Chrome 显示窗口。任务运行期间不要关闭或操作该窗口。 |
+| `--browser-idle-secs <SECS>` | `FLOW_MCP_BROWSER_IDLE_SECS` | 在安全空闲时间后停放受管 Flow 页面。设为 0 可关闭。 | `120`；`0..=86400` |
 | `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | 不保存已验证的 Flow 前端构建，也不把页面固定到已保存的构建。参见[前端固定](#前端固定)。 | 关闭：固定功能生效。 |
 | `-h`, `--help` | — | 输出帮助并退出 | — |
 | `-V`, `--version` | — | 输出版本并退出 | — |
@@ -115,12 +116,15 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `probe` | `boolean` | 否 | 设为 `true` 以在不跳转页面的情况下检查当前 Chrome 页面。默认 `false`。 |
+| `local` | `boolean` | 否 | 设为 `true` 可在不启动或探测 Chrome 的情况下读取生命周期状态。默认 `false`。 |
 
 返回 `{ flow: FlowStatus, queue: [...], downloads_count, home, db_path, downloads_dir, cookies_saved, profile_dir, ... }`。不会自动打开或创建项目。
 
 在任意 Google Flow 页面上，`flow.frontend` 包含 `build`（Flow 前端构建标签，可能为 `null`）、`ok`、`checks` 和 `operations`。每个检查项含 `name`、`ok` 和 `detail`，检查不会修改页面或项目。`operations` 报告全部七项受管操作（`agent_chat`、`agent_attachments`、`agent_settings`、`project_upload`、`collection_write`、`character_bio` 和 `asset_trash_store`，每项均包含 `ok` 和 `failed_checks`）。在 `/project/<id>` 以外的 Flow 页面上，`flow.frontend` 检查当前线上构建是否已验证并覆盖全部七项操作；在 `/project/<id>` 项目页内，它还会检查运行时项目 store、媒体资产 URL、提示词框中已附加的素材以及 Agent 与上传导出符号和页面服务。顶层 `ok` 仅在构建已验证、全部检查通过且七项操作均为 `ok: true` 时才为 `true`。
 
 `frontend_pin` 包含 `enabled`。固定功能启用时，它还包含 `live_build`（Google 最近一次提供的构建标签，可能为 `null`）、`pinned_build`（当前应答页面请求的已保存构建，可能为 `null`）、`snapshots`（已保存的构建标签，从新到旧）、`capturing`（`flow-mcp` 正在保存的构建，可能为 `null`）、`last_error`、`skip_reason` 和 `script_misses`。`skip_reason` 说明最近一个未验证构建的页面为什么没有换成已保存的构建：`no_build_label`、`signed_out` 或 `no_snapshot`，后面各带一句说明。线上构建已验证或页面已固定时，它为 `null`。`script_misses` 是已固定页面上快照未包含的脚本请求数。`frontend_snapshots_dir` 是快照目录。参见[前端固定](#前端固定)。
+
+使用 `local: true` 时，`flow_status` 返回 `runtime` 生命周期状态，不会启动 Chrome，也不会重置空闲计时。`runtime` 包含 `state`、`idle_enabled`、`idle_timeout_secs`、`idle_seconds`、`active_leases`、`blocked_reason`、`park_skip_reason`、`park_count`、`wake_count`、`last_wake_ms`、`profile_preserved` 和 `chrome_pid`。参见[运行时效率](runtime-efficiency.md)。
 
 ### `flow_login`
 

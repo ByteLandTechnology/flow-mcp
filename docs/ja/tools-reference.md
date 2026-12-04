@@ -74,6 +74,7 @@ Google Flow は新しいフロントエンドビルドを頻繁に公開し、�
 | `--cdp-port <PORT>` | `FLOW_MCP_CDP_PORT` | ローカル Chrome DevTools Protocol TCP ポートを固定する | エフェメラルポート。`1..=65535` |
 | `--pause <MIN[,MAX]>` | `FLOW_MCP_PAUSE` | キュー実行ジョブ間のランダムな休止秒数を設定する。値が 1 つの場合は固定の休止、`0` は休止なし | `25,70`。`0..=86400`、`MIN` は `MAX` 以下 |
 | `--headless` | `FLOW_MCP_HEADLESS` | バックグラウンドの Chrome をウィンドウ表示ではなく `--headless=new` で実行する。ディスプレイのないマシンで使う。Google Flow はヘッドレス Chrome の生成を不審なアクティビティとして拒否することがある | オフ：Chrome はウィンドウを表示する。ジョブ実行中はそのウィンドウを閉じたり操作したりしない |
+| `--browser-idle-secs <SECS>` | `FLOW_MCP_BROWSER_IDLE_SECS` | 安全なアイドル期間の後に所有する Flow ページをパークする。0 で無効にする | `120`。`0..=86400` |
 | `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | 検証済みの Flow フロントエンドビルドを保存せず、ページを保存済みビルドに固定しない。[フロントエンドの固定](#フロントエンドの固定)を参照 | オフ：固定は有効。 |
 | `-h`, `--help` | — | ヘルプを表示して終了する | — |
 | `-V`, `--version` | — | バージョンを表示して終了する | — |
@@ -115,12 +116,15 @@ Google Flow 認証状態、アクティブプロジェクト、`JobQueue`、SQLi
 | パラメータ | 型 | 必須 | 説明 |
 | :--- | :--- | :--- | :--- |
 | `probe` | `boolean` | いいえ | ページ遷移なしで現在の Chrome ページを確認する場合は `true` を設定します。既定は `false`。 |
+| `local` | `boolean` | いいえ | Chrome を起動または確認せずにライフサイクル状態を読む場合は `true`。既定は `false`。 |
 
 `{ flow: FlowStatus, queue: [...], downloads_count, home, db_path, downloads_dir, cookies_saved, profile_dir, ... }` を返します。プロジェクトを自動的に開いたり作成したりしません。
 
 Google Flow のどのページでも、`flow.frontend` に `build`（Flow フロントエンドのビルドラベル。`null` の場合あり）、`ok`、`checks`、`operations` が入ります。各チェックには `name`、`ok`、`detail` があり、ページやプロジェクトを変更しません。`operations` は 7 つの管理対象操作（`agent_chat`、`agent_attachments`、`agent_settings`、`project_upload`、`collection_write`、`character_bio`、`asset_trash_store`）を報告し、それぞれに `ok` と `failed_checks` が含まれます。`/project/<id>` 以外のページでは、現在の Flow ビルドが 7 つの操作すべてで検証済みかどうかを確認します。`/project/<id>` 内では、ランタイムのプロジェクト store、メディアタイルの URL、プロンプトボックスに添付された素材、および Agent とアップロードのエクスポートとページサービスも確認します。トップレベルの `ok` は、ビルドが検証済みで、すべてのチェックに合格し、7 つの操作すべてが `ok` になったときにのみ `true` になります。
 
 `frontend_pin` には `enabled` が入ります。固定が有効な場合は、`live_build`（Google が最後に配信したビルドラベル。`null` の場合あり）、`pinned_build`（現在ページリクエストに応答している保存済みビルド。`null` の場合あり）、`snapshots`（保存済みビルドラベル。新しい順）、`capturing`（`flow-mcp` が保存中のビルド。`null` の場合あり）、`last_error`、`skip_reason`、`script_misses` も入ります。`skip_reason` は、未検証ビルドの最新のページが保存済みビルドに置き換わらなかった理由を示します。値は `no_build_label`、`signed_out`、`no_snapshot` のいずれかで、それぞれ説明文が続きます。ライブビルドが検証済みの場合、またはページが固定されている場合は `null` です。`script_misses` は、固定されたページでスナップショットに含まれていなかったスクリプトリクエストの数です。`frontend_snapshots_dir` はスナップショットのディレクトリです。[フロントエンドの固定](#フロントエンドの固定)を参照してください。
+
+`local: true` の場合、`flow_status` は Chrome を起動せず、アイドル時計も更新せずに `runtime` を返します。`runtime` には `state`、`idle_enabled`、`idle_timeout_secs`、`idle_seconds`、`active_leases`、`blocked_reason`、`park_skip_reason`、`park_count`、`wake_count`、`last_wake_ms`、`profile_preserved`、`chrome_pid` が含まれます。[ランタイム効率](runtime-efficiency.md)を参照してください。
 
 ### `flow_login`
 

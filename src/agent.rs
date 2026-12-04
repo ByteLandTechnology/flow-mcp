@@ -361,6 +361,45 @@ impl AgentChat {
             Err(error) => Err(error),
         }
     }
+
+    /// Closes the owned Agent page when it has no work or manual draft.
+    pub(crate) async fn park_idle_page(&self, idle: Duration) -> Result<()> {
+        let mut state = self.state.lock().await;
+        if let Some(agent) = state.as_ref()
+            && let Some(reason) = agent.page.safe_to_park(idle).await?
+        {
+            anyhow::bail!("Cannot park the Agent page: {reason}");
+        }
+        let Some(agent) = state.take() else {
+            return Ok(());
+        };
+        let AgentPage {
+            page,
+            project_id,
+            workspace_url,
+        } = agent;
+        match Arc::try_unwrap(page) {
+            Ok(mut page) => match page.close().await {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    *state = Some(AgentPage {
+                        page: Arc::new(page),
+                        project_id,
+                        workspace_url,
+                    });
+                    Err(error)
+                }
+            },
+            Err(page) => {
+                *state = Some(AgentPage {
+                    page,
+                    project_id,
+                    workspace_url,
+                });
+                anyhow::bail!("The Agent page is still in use; keep the browser awake")
+            }
+        }
+    }
 }
 
 impl AgentPage {

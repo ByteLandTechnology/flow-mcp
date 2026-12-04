@@ -101,3 +101,5 @@ Google 認証は、対話型サインイン中に Device Bound Session Credentia
 **整合性チェック。** `cargo xtask check` は、3 つの `plugin.json` の `version` がリリースバージョンと一致すること、および `mcp_config.json` が `.mcp.json` と同じであることを確認します。`release-please` は `Cargo.toml` と一緒にこの 3 つのバージョンを更新します。
 
 **プラグインが Agent Plugins 仕様を使わない理由。** 仕様（`agent-plugins.org`、バージョン 1.0.0）は、`$schema` 付きの `plugin.json`、`skills/`、`mcp.json` を定義しています。2026-11-28 に Codex 0.172.0 と Antigravity 1.5.18 でテストしたところ、どちらも skill は読み込みますが `mcp.json` は読み込まず、agent は `flow_*` ツールを見つけられません。Antigravity は `enable-agent-plugins-spec` フラグがオンのときだけ `mcp.json` を読み、ユーザーはこのフラグを設定できません。この状況が変わるまでは、各クライアントのネイティブ形式を使ってください。
+
+アイドルページのパークとライフサイクル状態については、[ランタイム効率](runtime-efficiency.md)を参照してください。

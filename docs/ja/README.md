@@ -105,6 +105,7 @@ Google サインインは、表示された Chrome ウィンドウで人が一�
 | :--- | :--- | :--- |
 | [クイックスタート](quickstart.md) | チュートリアル | `flow-mcp` の導入、クライアント設定、サインイン、動画生成 |
 | [アーキテクチャ](architecture.md) | 解説 | デュアルモード `ChromeEngine`、DBSC 引き継ぎ、`JobQueue`、45 秒待機上限、`<home>` セキュリティ、agent プラグイン |
+| [ランタイム効率](runtime-efficiency.md) | 解説 | アイドルページのパーク、アクティビティリース、安全確認、ローカル状態 |
 | [ワークフロー](workflows.md) | 手順 | 動画・画像ジョブ、キャラクター、編集、シーン、`read_chunk`、Cookie 同期 |
 | [ツールリファレンス](tools-reference.md) | リファレンス | CLI オプション、環境変数、MCP リソース、全 MCP ツール |
 

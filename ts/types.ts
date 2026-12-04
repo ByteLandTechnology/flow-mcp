@@ -697,6 +697,8 @@ export interface FlowMcpRuntime {
   readMediaChunk: (id: string) => Promise<import("./fetch_media").MediaReadChunk>;
   /** Closes a media reader after completion, error, or cancellation. */
   closeMediaRead: (id: string) => Promise<void>;
+  /** Reports browser work that can continue after an MCP response. */
+  runtimeIdleState: () => { upload_pending: boolean; media_transfers: number };
   /** Resolves stream and download URLs for a primary media identifier via `as29s`. */
   resolveVideoUrl: (
     primaryMediaId: string,

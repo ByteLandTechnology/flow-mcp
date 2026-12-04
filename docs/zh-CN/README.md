@@ -105,6 +105,7 @@ Google 登录需要真人在可见的 Chrome 窗口中操作一次，之后 agen
 | :--- | :--- | :--- |
 | [快速开始](quickstart.md) | 教程 | 安装 `flow-mcp`、配置客户端、首次登录以及生成视频 |
 | [架构设计](architecture.md) | 原理解析 | 双模式 `ChromeEngine`、DBSC 交接、`JobQueue`、45 秒等待上限、`<home>` 安全边界与 agent 插件 |
+| [运行时效率](runtime-efficiency.md) | 原理解析 | 空闲页面停放、活动租约、安全检查与本地生命周期状态 |
 | [工作流指南](workflows.md) | 操作步骤 | 视频与图像任务、角色设置、编辑、场景、`read_chunk` 与 Cookie 同步 |
 | [工具参考](tools-reference.md) | 参考手册 | CLI 选项、环境变量、MCP 资源与全部 MCP 工具 |
 

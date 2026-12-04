@@ -4,7 +4,7 @@
 // ProseMirror and Angular prompt writer shared across generation, video extend, and character looks.
 
 import { readOwn, resolveLView, withLViewMapCapture } from "./angular";
-import { delay, hoverProbe, isVisibleEnabled, setNativeValue } from "./dom";
+import { delay, hoverProbe, isVisibleEnabled, recordAutomationInput, setNativeValue } from "./dom";
 import { promptItemsFormat } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type {
@@ -15,6 +15,20 @@ import type {
   WritePromptOptions,
   WritePromptResult,
 } from "./types";
+
+/** Marks only synchronous script input, so manual input during awaits stays visible. */
+function executePromptCommand(command: string, text?: string): boolean {
+  const activity = (window as Window & {
+    __flowMcpInput?: { automatingInput?: boolean };
+  }).__flowMcpInput;
+  const previous = activity?.automatingInput;
+  if (activity) activity.automatingInput = true;
+  try {
+    return document.execCommand(command, false, text);
+  } finally {
+    if (activity) activity.automatingInput = previous;
+  }
+}
 
 /** Checks whether `val` exposes ProseMirror transaction `replaceWith`. */
 function isPmTransaction(val: unknown): val is ProseMirrorTransaction {
@@ -393,9 +407,9 @@ async function writeThroughPaste(write: PromptWrite): Promise<boolean> {
 async function writeThroughExecCommand(write: PromptWrite): Promise<boolean> {
   try {
     const sel = selectBoxContent(write.tb);
-    if (sel) document.execCommand("delete", false);
-    else document.execCommand("selectAll", false);
-    if (!document.execCommand("insertText", false, write.text)) return false;
+    if (sel) executePromptCommand("delete");
+    else executePromptCommand("selectAll");
+    if (!executePromptCommand("insertText", write.text)) return false;
     return await settleWrite(write, { minMs: 100, maxMs: 600 });
   } catch {
     // Fall through to the beforeinput tier.
@@ -453,6 +467,17 @@ export async function writePromptBox(
   tb: HTMLElement,
   rawText: unknown,
   opts: WritePromptOptions = {},
+): Promise<WritePromptResult> {
+  const result = await writePromptBoxContent(tb, rawText, opts);
+  if (result.ok) recordAutomationInput(tb);
+  return result;
+}
+
+/** Applies one automation prompt through the first tier that shows the text. */
+async function writePromptBoxContent(
+  tb: HTMLElement,
+  rawText: unknown,
+  opts: WritePromptOptions,
 ): Promise<WritePromptResult> {
   const text = String(rawText ?? "");
   if (tb instanceof HTMLTextAreaElement || tb instanceof HTMLInputElement) {

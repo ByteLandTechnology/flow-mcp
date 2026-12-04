@@ -254,9 +254,7 @@ async fn type_rename(engine: &ChromeEngine, name: &str) -> Result<bool> {
         dismiss_overlay(engine).await;
         return Ok(false);
     }
-    engine
-        .cdp_call("Input.insertText", json!({ "text": name }))
-        .await?;
+    engine.insert_automation_text(name).await?;
     tokio::time::sleep(Duration::from_millis(150)).await;
     let typed = page_op(engine, json!({ "action": "text_value" })).await?;
     if typed.get("value").and_then(|v| v.as_str()) != Some(name) {
