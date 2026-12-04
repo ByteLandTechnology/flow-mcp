@@ -1,0 +1,138 @@
+// Copyright 2026 ByteLand Technology Limited
+// SPDX-License-Identifier: MIT
+
+// Field names in the most recent verified builds of the Flow front end.
+
+import type { FrontendBuild } from "./frontend_builds";
+import {
+  NOVEMBER_29_BIO,
+  NOVEMBER_29_COLLECTION,
+  NOVEMBER_29_CREATE,
+  NOVEMBER_29_PREVIEW,
+  NOVEMBER_29_SNAPSHOT,
+  NOVEMBER_29_STORE,
+  NOVEMBER_29_TRASH,
+  NOVEMBER_29_VOICE,
+  NOVEMBER_29_VOICE_CONFIRMATION,
+} from "./frontend_nov29";
+import { NOVEMBER_29_AGENT } from "./frontend_nov29_agent";
+import { NOVEMBER_29_AGENT_SETTINGS } from "./frontend_nov29_settings";
+import { NOVEMBER_29_ATTACHMENTS, NOVEMBER_29_PAGE } from "./frontend_nov29_upload";
+import {
+  DECEMBER_01_BIO,
+  DECEMBER_01_COLLECTION,
+  DECEMBER_01_CREATE,
+  DECEMBER_01_PREVIEW,
+  DECEMBER_01_SNAPSHOT,
+  DECEMBER_01_STORE,
+  DECEMBER_01_TRASH,
+  DECEMBER_01_VOICE,
+  DECEMBER_01_VOICE_CONFIRMATION,
+} from "./frontend_dec01";
+import {
+  DECEMBER_02_BIO,
+  DECEMBER_02_COLLECTION,
+  DECEMBER_02_CREATE,
+  DECEMBER_02_PREVIEW,
+  DECEMBER_02_SNAPSHOT,
+  DECEMBER_02_STORE,
+  DECEMBER_02_TRASH,
+  DECEMBER_02_VOICE,
+  DECEMBER_02_VOICE_CONFIRMATION,
+} from "./frontend_dec02";
+import { DECEMBER_02_AGENT } from "./frontend_dec02_agent";
+import { DECEMBER_02_AGENT_SETTINGS } from "./frontend_dec02_settings";
+import { DECEMBER_02_ATTACHMENTS, DECEMBER_02_PAGE } from "./frontend_dec02_upload";
+import { DECEMBER_01_AGENT } from "./frontend_dec01_agent";
+import { DECEMBER_01_AGENT_SETTINGS } from "./frontend_dec01_settings";
+import { DECEMBER_01_ATTACHMENTS, DECEMBER_01_PAGE } from "./frontend_dec01_upload";
+import {
+  DECEMBER_03_BIO,
+  DECEMBER_03_COLLECTION,
+  DECEMBER_03_CREATE,
+  DECEMBER_03_PREVIEW,
+  DECEMBER_03_SNAPSHOT,
+  DECEMBER_03_STORE,
+  DECEMBER_03_TRASH,
+  DECEMBER_03_VOICE,
+  DECEMBER_03_VOICE_CONFIRMATION,
+} from "./frontend_dec03";
+import { DECEMBER_03_AGENT } from "./frontend_dec03_agent";
+import { DECEMBER_03_AGENT_SETTINGS } from "./frontend_dec03_settings";
+import { DECEMBER_03_ATTACHMENTS, DECEMBER_03_PAGE } from "./frontend_dec03_upload";
+
+/** Verified builds from November 29 on, in release order. */
+export const RECENT_BUILDS: readonly (readonly [string, FrontendBuild])[] = [
+  ["boq_labs-ai-sandbox-frontend_20261129.06_p0", {
+    projectStore: NOVEMBER_29_STORE,
+    snapshot: NOVEMBER_29_SNAPSHOT,
+    voiceConfirmation: NOVEMBER_29_VOICE_CONFIRMATION,
+    characterPreview: NOVEMBER_29_PREVIEW,
+    characterVoice: NOVEMBER_29_VOICE,
+    characterCreate: NOVEMBER_29_CREATE,
+    projectTitle: { saveEmitter: "cYa", stateSignal: "state" },
+    operations: {
+      collection_write: NOVEMBER_29_COLLECTION,
+      asset_trash_store: NOVEMBER_29_TRASH,
+      character_bio: NOVEMBER_29_BIO,
+      agent_chat: NOVEMBER_29_AGENT,
+      agent_attachments: NOVEMBER_29_ATTACHMENTS,
+      project_upload: { page: NOVEMBER_29_PAGE, media: NOVEMBER_29_ATTACHMENTS },
+      agent_settings: NOVEMBER_29_AGENT_SETTINGS,
+    },
+  }],
+  ["boq_labs-ai-sandbox-frontend_20261201.00_p0", {
+    projectStore: DECEMBER_01_STORE,
+    snapshot: DECEMBER_01_SNAPSHOT,
+    voiceConfirmation: DECEMBER_01_VOICE_CONFIRMATION,
+    characterPreview: DECEMBER_01_PREVIEW,
+    characterVoice: DECEMBER_01_VOICE,
+    characterCreate: DECEMBER_01_CREATE,
+    projectTitle: { saveEmitter: "y_a", stateSignal: "state" },
+    operations: {
+      collection_write: DECEMBER_01_COLLECTION,
+      asset_trash_store: DECEMBER_01_TRASH,
+      character_bio: DECEMBER_01_BIO,
+      agent_chat: DECEMBER_01_AGENT,
+      agent_attachments: DECEMBER_01_ATTACHMENTS,
+      project_upload: { page: DECEMBER_01_PAGE, media: DECEMBER_01_ATTACHMENTS },
+      agent_settings: DECEMBER_01_AGENT_SETTINGS,
+    },
+  }],
+  ["boq_labs-ai-sandbox-frontend_20261202.00_p0", {
+    projectStore: DECEMBER_02_STORE,
+    snapshot: DECEMBER_02_SNAPSHOT,
+    voiceConfirmation: DECEMBER_02_VOICE_CONFIRMATION,
+    characterPreview: DECEMBER_02_PREVIEW,
+    characterVoice: DECEMBER_02_VOICE,
+    characterCreate: DECEMBER_02_CREATE,
+    projectTitle: { saveEmitter: "k1a", stateSignal: "state" },
+    operations: {
+      collection_write: DECEMBER_02_COLLECTION,
+      asset_trash_store: DECEMBER_02_TRASH,
+      character_bio: DECEMBER_02_BIO,
+      agent_chat: DECEMBER_02_AGENT,
+      agent_attachments: DECEMBER_02_ATTACHMENTS,
+      project_upload: { page: DECEMBER_02_PAGE, media: DECEMBER_02_ATTACHMENTS },
+      agent_settings: DECEMBER_02_AGENT_SETTINGS,
+    },
+  }],
+  ["boq_labs-ai-sandbox-frontend_20261203.00_p0", {
+    projectStore: DECEMBER_03_STORE,
+    snapshot: DECEMBER_03_SNAPSHOT,
+    voiceConfirmation: DECEMBER_03_VOICE_CONFIRMATION,
+    characterPreview: DECEMBER_03_PREVIEW,
+    characterVoice: DECEMBER_03_VOICE,
+    characterCreate: DECEMBER_03_CREATE,
+    projectTitle: { saveEmitter: "Q2a", stateSignal: "state" },
+    operations: {
+      collection_write: DECEMBER_03_COLLECTION,
+      asset_trash_store: DECEMBER_03_TRASH,
+      character_bio: DECEMBER_03_BIO,
+      agent_chat: DECEMBER_03_AGENT,
+      agent_attachments: DECEMBER_03_ATTACHMENTS,
+      project_upload: { page: DECEMBER_03_PAGE, media: DECEMBER_03_ATTACHMENTS },
+      agent_settings: DECEMBER_03_AGENT_SETTINGS,
+    },
+  }],
+];
