@@ -52,6 +52,8 @@ interface QueryState {
   status?: string;
   /** Network activity state (`fetching`, `paused`, or `idle`). */
   fetchStatus?: string;
+  /** Cached result of a successful query. */
+  data?: unknown;
 }
 
 /** Native query entry in the shared query cache. */
@@ -68,13 +70,22 @@ interface SettingsQuery {
 
 /** Native cache shared by the metadata, credits, and project detail queries. */
 export interface QueryClient {
-  /** Returns the cached result for a full key. */
+  /** Returns the cached result for a full key. Builds before 20261203.00 define this method. */
   ha?: (key: unknown[]) => unknown;
   /** Query registry. */
   queryCache?: {
     /** Finds the project query with this exact key. */
     find?: (options: { queryKey: unknown[]; exact: true }) => SettingsQuery | undefined;
   };
+}
+
+/** Returns the cached result of `key` from the query registry, or from the `ha` method of earlier builds. */
+function cachedQueryData(client: QueryClient | undefined, key: unknown[]): unknown {
+  const query = client?.queryCache?.find?.({ queryKey: key, exact: true });
+  const data = readOwn(readOwn(query, "state"), "data");
+  if (data !== undefined) return data;
+  const legacy = readOwn(client, "ha");
+  return typeof legacy === "function" ? (legacy as (key: unknown[]) => unknown)(key) : undefined;
 }
 
 /** Model choices in the current project and account tier. */
@@ -218,7 +229,7 @@ async function modelContext(
     | undefined;
   const locale = service(injector, flow.locale);
   const models = service(injector, flow.modelService);
-  const cached = client.ha?.(flow.modelKey);
+  const cached = cachedQueryData(client, flow.modelKey);
   let catalogue = adaptCatalogue ? adaptCatalogue(cached) : cached;
   const loadCatalogue = !isCatalogue(catalogue) && models && typeof models === "object"
     ? flow.fetchModels(models).catch(() => undefined)
