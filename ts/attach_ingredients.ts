@@ -231,6 +231,8 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     ux?: ReturnType<typeof findLiveBasePromptBox>,
   ): Array<Record<string, unknown>> | null => {
     const raw =
+      page?.Oa?.qc?.all?.() ??
+      ux?.Oa?.qc?.all?.() ??
       page?.Oa?.oc?.all?.() ??
       ux?.Oa?.oc?.all?.() ??
       page?.Oa?.rc?.all?.() ??
