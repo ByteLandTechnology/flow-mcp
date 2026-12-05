@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::assets::{FlowAsset, list_assets_with_project, match_asset};
-use crate::characters::{exit_character_editor, open_character_editor};
+use crate::character_bio::{exit_character_editor, open_character_editor};
 use crate::config::downloads_dir;
 use crate::engine::{ChromeEngine, checked_runtime_result};
 use crate::platform::{create_private_dir_all, write_private_file_atomic};

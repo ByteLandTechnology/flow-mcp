@@ -8,7 +8,6 @@ import { delay, findMediaContainer, isTrashedTile, legacyTile } from "./dom";
 import { activeProjectStoreFormat, readBuildLabel } from "./frontend_builds";
 import {
   beginProjectMutation,
-  clearProjectStore,
   currentProjectStore,
   fetchProjectStore,
   projectMutationPending,
@@ -168,7 +167,6 @@ function sceneClipsConfirmed(
 export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
   const build = readBuildLabel();
   if (!activeProjectStoreFormat()) {
-    clearProjectStore();
     return { ok: false, error: "unsupported_front_end", build };
   }
   const helper = runtimeState.store;
