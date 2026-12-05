@@ -68,10 +68,12 @@ Running parallel edits on one Google Flow Angular tab causes UI race conditions,
 ### Media download pipeline (`flow_download` and job downloads)
 
 1. **URL resolution**: `flow-mcp` uses a signed URL from the project snapshot first. If the snapshot has no signed URL, it requests signed URLs from Flow by media ID before it tries an unsigned proxy.
-2. **Signed HTTP stream and authenticated `fetchMedia`**: For signed CDN URLs (`storage.googleapis.com`, `flow-content.google`, and `video-downloads.googleusercontent.com`), `reqwest` streams bytes directly to a temporary file without cookie headers and falls back to `fetchMedia` if needed.
-3. **Authenticated browser fetch and live CDP cookie fallback**: For unsigned Google and Flow URLs, `ChromeEngine` runs `fetchMedia` inside the Flow page first and falls back to `reqwest` with `Referer: https://flow.google.com/` and live Chrome CDP cookies.
+2. **Signed HTTP stream and authenticated `beginMediaRead` / `readMediaChunk`**: For signed CDN URLs (`storage.googleapis.com`, `flow-content.google`, and `video-downloads.googleusercontent.com`), `reqwest` streams bytes directly to a temporary file without cookie headers and falls back to `beginMediaRead` / `readMediaChunk` if needed.
+3. **Authenticated browser fetch and live CDP cookie fallback**: For unsigned Google and Flow URLs, `ChromeEngine` runs `beginMediaRead` / `readMediaChunk` inside the Flow page first and falls back to `reqwest` with `Referer: https://flow.google.com/` and live Chrome CDP cookies.
 4. **Validation and natural naming**: `flow-mcp` rejects zero-byte files and checks `Content-Type` plus magic bytes. It selects the file name from `Content-Disposition`, the URL path, or `<asset_id>.<ext>`, resolves duplicate names, and updates SQLite (`downloads`).
 5. **MCP resource serving**: `flow-mcp` registers each download as `flow://downloads/{id}` and `flow://downloads/asset/{asset_id}`. `resources/list` returns `100` items per page. `resources/read` serves files up to `64 MiB` as Base64, while `flow_downloads` (`action="read_chunk"`) reads larger files in slices.
+
+The browser sends at most 256 KiB of decoded media in each CDP response. Two browser readers can be open at the same time. Each download has a default 2 GiB byte limit; set `FLOW_MCP_MAX_DOWNLOAD_BYTES` to a positive integer (maximum 9007199254740991) to change it. The browser closes idle readers after 30 seconds and limits their total lifetime to 120 seconds. A temporary file guard removes incomplete downloads on error or cancellation.
 
 ## 5. Agent plugins
 
