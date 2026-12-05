@@ -252,6 +252,8 @@ export interface FlowTile extends FlowMediaPayload {
   trimEndSeconds?: number;
   /** Creation time alias. */
   createTime?: string;
+  /** Workflow media generation history entries on an image or video tile. */
+  history?: FlowMediaPayload[];
   /** Scene clip array. */
   Oc?: SceneClipItem[];
   /** Scene clip workflow history lookup. */
@@ -554,6 +556,10 @@ export interface SnapshotAssetItem {
   media_status: string | null;
   /** Failure description when present. */
   media_error: string | null;
+  /** True when the primary media item succeeded and is eligible for URL resolution. */
+  primary_ready?: boolean;
+  /** Ordered identifiers of failed or canceled workflow history items. */
+  failed_history?: string[];
   /** Media width in pixels. */
   width: number | null;
   /** Media height in pixels. */
