@@ -3,7 +3,7 @@
 
 // Configure Google Flow generation mode, settings, model, aspect ratio, and count.
 
-import { resolveLView, withLViewMapCapture } from "./angular";
+import { readOwn, resolveLView, withLViewMapCapture } from "./angular";
 import {
   closeModelMenu,
   closeSettingsAndMenus,
@@ -11,11 +11,14 @@ import {
   findLiveBasePromptBox,
   findProjectPageInstance,
   findPromptBoxHost,
+  isEditOrSceneRoute,
+  NON_COMPOSER_PANELS,
   settingsOpen,
 } from "./composer";
 import { delay, elText, hoverProbe, isVisibleEnabled } from "./dom";
+import { promptComposerFormat } from "./frontend_builds";
 import { runtimeState } from "./state";
-import type { GenerationConfig, NgLView } from "./types";
+import type { GenerationConfig, NgLView, PromptStateController } from "./types";
 
 /** Escapes regular expression metacharacters in literal labels. */
 function escapeRegex(s: unknown): string {
@@ -216,9 +219,12 @@ async function ensureLViewCapture(allowSettingsClick = false): Promise<void> {
     return;
   }
   if (allowSettingsClick) {
-    const sBtn = document.querySelector(
-      'flow-prompt-box button[aria-label="Settings trigger"], button[aria-label="Settings trigger"]',
-    );
+    const sBtn =
+      Array.from(
+        document.querySelectorAll(
+          'flow-prompt-box button[aria-label="Settings trigger"], button[aria-label="Settings trigger"]',
+        ),
+      ).find((el) => !el.closest(NON_COMPOSER_PANELS)) ?? null;
     if (isVisibleEnabled(sBtn) && !settingsOpen()) {
       await withLViewMapCapture(async () => {
         sBtn.click();
@@ -232,16 +238,19 @@ async function ensureLViewCapture(allowSettingsClick = false): Promise<void> {
 export async function setupGeneration(
   cfg: GenerationConfig,
 ): Promise<{ ok: boolean; error?: string }> {
-  const onEditPage = /\/edit\//.test(location.pathname || "");
+  const onEditPage = isEditOrSceneRoute();
 
   if (!onEditPage) {
     const textbox = await ensureManualComposer();
     if (!textbox) return { ok: false, error: "manual_prompt_not_ready" };
     await ensureLViewCapture(true);
 
-    const settingsBtn = document.querySelector(
-      'flow-prompt-box button[aria-label="Settings trigger"], button[aria-label="Settings trigger"]',
-    );
+    const settingsBtn =
+      Array.from(
+        document.querySelectorAll(
+          'flow-prompt-box button[aria-label="Settings trigger"], button[aria-label="Settings trigger"]',
+        ),
+      ).find((el) => !el.closest(NON_COMPOSER_PANELS)) ?? null;
     const scope = findComposerRoot(textbox);
 
     if (isVisibleEnabled(settingsBtn) && !settingsOpen()) {
@@ -414,11 +423,13 @@ export async function setupGeneration(
     }
 
     try {
+      const fmt = promptComposerFormat();
       const liveUx = findLiveBasePromptBox(
         false,
         findPromptBoxHost(findProjectPageInstance()),
       );
-      const curMode = String(liveUx?.Qa?.config?.mode?.() || "");
+      const liveState = readOwn(liveUx, fmt.promptState) as PromptStateController | undefined;
+      const curMode = String(liveState?.config?.mode?.() || "");
       const wantImageMode =
         mode === "image" || mode === "character" || mode === "scene";
       if (wantImageMode && curMode && curMode !== "IMAGE") {
@@ -439,37 +450,25 @@ export async function setupGeneration(
       }
       if (
         cfg.count != null &&
-        typeof liveUx?.Qa?.config?.outputCount === "function" &&
-        Number(liveUx.Qa.config.outputCount()) !== Number(cfg.count)
+        typeof liveState?.config?.outputCount === "function" &&
+        Number(liveState.config.outputCount()) !== Number(cfg.count)
       ) {
         const settingsEl = document.querySelector("flow-prompt-box-settings");
         if (settingsEl) {
           let lv: NgLView | null = resolveLView(settingsEl);
           for (let d = 0; d < 4 && Array.isArray(lv); d += 1) {
-            const iw = lv.find(
-              (
-                c,
-              ): c is {
-                Osa?: (count: number) => void;
-                Ula?: (count: number) => void;
-              } =>
-                Boolean(
-                  c &&
-                    typeof c === "object" &&
-                    !(c instanceof Node) &&
-                    (typeof (c as { Osa?: unknown }).Osa === "function" ||
-                      typeof (c as { Ula?: unknown }).Ula === "function"),
-                ),
-            );
-            if (iw) {
-              if (typeof iw.Osa === "function") {
-                iw.Osa(Number(cfg.count));
-              } else if (typeof iw.Ula === "function") {
-                iw.Ula(Number(cfg.count));
+            let applied = false;
+            for (const c of lv) {
+              if (!c || typeof c !== "object" || c instanceof Node) continue;
+              const setCount = readOwn(c, fmt.settingsSetCount);
+              if (typeof setCount === "function") {
+                setCount.call(c, Number(cfg.count));
+                await delay(100);
+                applied = true;
+                break;
               }
-              await delay(100);
-              break;
             }
+            if (applied) break;
             lv = Array.isArray(lv[3])
               ? lv[3]
               : Array.isArray(lv[15])

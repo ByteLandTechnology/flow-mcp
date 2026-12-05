@@ -19,6 +19,8 @@ import {
   findProjectPageInstance,
   findPromptBoxHost,
   findTextbox,
+  isEditOrSceneRoute,
+  NON_COMPOSER_PANELS,
   settingsOpen,
 } from "./composer";
 import {
@@ -32,9 +34,10 @@ import {
   pickTileUrl,
   setNativeValue,
 } from "./dom";
+import { characterPreviewFormat, promptComposerFormat } from "./frontend_builds";
 import { writePromptBox } from "./prompt_writer";
 import { runtimeState } from "./state";
-import type { FlowTile, GenerationConfig, NgLView } from "./types";
+import type { FlowTile, GenerationConfig, NgLView, PromptStateController } from "./types";
 
 /** Normalized target ingredient asset or character descriptor. */
 interface IngredientTarget {
@@ -93,7 +96,7 @@ function framesReady(items: unknown[] | null, targets: IngredientTarget[]): bool
 
 /** Attaches reference ingredients or characters and writes the generation prompt text. */
 export async function attachIngredients(cfg: GenerationConfig): Promise<unknown> {
-  const onEditPage = /\/edit\//.test(location.pathname || "");
+  const onEditPage = isEditOrSceneRoute();
 
   const ingredientTargets: IngredientTarget[] = [];
   const tileMap = runtimeState.store?.getTileMap?.();
@@ -252,7 +255,9 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
   ) {
     const tipEls = Array.from(
       document.querySelectorAll("[mattooltip], button[aria-label]"),
-    ).slice(0, 8);
+    )
+      .filter((el) => !el.closest(NON_COMPOSER_PANELS))
+      .slice(0, 8);
     await withLViewMapCapture(async () => {
       await hoverProbe(tipEls, 50);
     });
@@ -266,18 +271,23 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     ...(scope && scope !== document && scope !== promptBoxEl ? [scope] : []),
     document,
   ];
+  const fmt = promptComposerFormat();
   const initialPage = !onEditPage ? findProjectPageInstance() : null;
   const initialUx = !onEditPage
     ? findLiveBasePromptBox(false, findPromptBoxHost(initialPage))
     : null;
+  const initialUxState = readOwn(initialUx, fmt.promptState) as PromptStateController | undefined;
   const initialQaMode = String(
-    initialPage?.Oa?.config?.mode?.() || initialPage?.Qa?.config?.mode?.() ||
-      initialUx?.Qa?.config?.mode?.() || "",
+    initialPage?.Oa?.config?.mode?.() ||
+      initialPage?.Qa?.config?.mode?.() ||
+      initialUxState?.config?.mode?.() ||
+      "",
   );
   const hasAddIngredientsBtn = ingSearchRoots.some((root) =>
     Array.from(root.querySelectorAll('button, [role="button"]')).some(
       (el) =>
         isVisibleEnabled(el) &&
+        !el.closest(NON_COMPOSER_PANELS) &&
         /add ingredients to the prompt box|\bingredients\b/i.test(
           (
             el.getAttribute("aria-label") ||
@@ -292,6 +302,7 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     Array.from(root.querySelectorAll('button, [role="button"]')).some(
       (el) =>
         isVisibleEnabled(el) &&
+        !el.closest(NON_COMPOSER_PANELS) &&
         /^(?:start|end)$/i.test(
           (el.getAttribute("aria-label") || elText(el)).trim(),
         ),
@@ -344,7 +355,9 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
       ingBtn =
         Array.from(root.querySelectorAll('button, [role="button"]')).find(
           (el): el is HTMLElement => {
-            if (!isVisibleEnabled(el)) return false;
+            if (!isVisibleEnabled(el) || el.closest(NON_COMPOSER_PANELS)) {
+              return false;
+            }
             const label = (
               el.getAttribute("aria-label") ||
               elText(el) ||
@@ -361,7 +374,9 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
         ingBtn =
           Array.from(root.querySelectorAll('button, [role="button"]')).find(
             (el): el is HTMLElement => {
-              if (!isVisibleEnabled(el)) return false;
+              if (!isVisibleEnabled(el) || el.closest(NON_COMPOSER_PANELS)) {
+                return false;
+              }
               const label = (
                 el.getAttribute("aria-label") ||
                 elText(el) ||
@@ -418,28 +433,25 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     };
 
     let attached = false;
+    const popFmt = characterPreviewFormat();
     const popEl =
       overlay.querySelector("flow-add-menu-popover-content") ||
       document.querySelector("flow-add-menu-popover-content");
     interface PopoverComponent {
       isPending?: () => boolean;
-      ka?: () => unknown[];
-      Hi?: ((item?: unknown) => unknown) | undefined;
-      r9?: (item: unknown) => void;
-      Qda?: (item: unknown) => void;
     }
+    const readPopSelect = (cand: unknown): ((item: unknown) => unknown) | null => {
+      for (const key of [popFmt.pickerSelect, "r9", "Hi"]) {
+        const fn = readOwn(cand, key);
+        if (typeof fn === "function") return fn as (item: unknown) => unknown;
+      }
+      return null;
+    };
     if (popEl) {
       const findPopInst = (lv: NgLView | null): PopoverComponent | null => {
         if (!Array.isArray(lv)) return null;
         for (const cand of lv) {
-          if (
-            cand &&
-            typeof cand === "object" &&
-            !(cand instanceof Node) &&
-            (typeof (cand as PopoverComponent).Qda === "function" ||
-              typeof (cand as PopoverComponent).r9 === "function" ||
-              typeof (cand as PopoverComponent).Hi === "function")
-          ) {
+          if (cand && typeof cand === "object" && !(cand instanceof Node) && readPopSelect(cand)) {
             return cand as PopoverComponent;
           }
         }
@@ -467,10 +479,12 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
             break;
           }
         }
+        const readAssets =
+          readOwn(popInst, popFmt.pickerAssets) ??
+          readOwn(popInst, "ka") ??
+          readOwn(popInst, "Hi");
         const pool =
-          (typeof popInst.ka === "function" ? popInst.ka() : null) ||
-          (typeof popInst.Hi === "function" ? popInst.Hi() : null) ||
-          [];
+          typeof readAssets === "function" ? readAssets.call(popInst) : [];
         const m = Array.isArray(pool)
           ? pool.find((a) => pickerAssetMatches(a, matchTarget)) ||
             (lowName
@@ -483,18 +497,11 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
                 )
               : null)
           : null;
-        if (m) {
-          if (typeof popInst.Qda === "function") {
-            popInst.Qda(m);
-            attached = true;
-          } else if (typeof popInst.r9 === "function") {
-            popInst.r9(m);
-            attached = true;
-          } else if (typeof popInst.Hi === "function") {
-            popInst.Hi(m);
-            attached = true;
-          }
-          if (attached) await delay(180);
+        const selectAsset = readPopSelect(popInst);
+        if (m && selectAsset) {
+          selectAsset.call(popInst, m);
+          attached = true;
+          await delay(180);
         }
       }
     }
@@ -602,27 +609,27 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
   const promptHost = !onEditPage
     ? findPromptBoxHost(findProjectPageInstance())
     : null;
-  const composerSeeds = onEditPage
-    ? [
-        document.querySelector("flow-edit-video-prompt-box"),
-        document.querySelector("flow-editor-page flow-rich-text-editor"),
-        document.querySelector("flow-scene-builder flow-rich-text-editor"),
-        document.querySelector("flow-rich-text-editor"),
-      ]
-    : [
-        document.querySelector(
-          "flow-prompt-box flow-base-prompt-box flow-rich-text-editor",
-        ),
-        document.querySelector("flow-prompt-box flow-base-prompt-box"),
-        document.querySelector("flow-prompt-box flow-rich-text-editor"),
-      ];
+  const composerSeeds = (
+    onEditPage
+      ? [
+          document.querySelector("flow-edit-image-prompt-box"),
+          document.querySelector("flow-edit-video-prompt-box"),
+          document.querySelector("flow-editor-page flow-rich-text-editor"),
+          document.querySelector("flow-scene-builder flow-rich-text-editor"),
+          document.querySelector("flow-rich-text-editor"),
+        ]
+      : [
+          document.querySelector(
+            "flow-prompt-box flow-base-prompt-box flow-rich-text-editor",
+          ),
+          document.querySelector("flow-prompt-box flow-base-prompt-box"),
+          document.querySelector("flow-prompt-box flow-rich-text-editor"),
+        ]
+  ).filter((el): el is Element => Boolean(el && !el.closest(NON_COMPOSER_PANELS)));
   const writeInfo = await writePromptBox(tb, cfg.prompt, {
     liveUx: findLiveBasePromptBox(onEditPage, promptHost),
     seeds: composerSeeds,
-    excludeSelector:
-      !onEditPage
-        ? "flow-agent-panel, .agent-panel-wrapper, flow-creative-agent-prompt-box"
-        : null,
+    excludeSelector: NON_COMPOSER_PANELS,
     strictSync: true,
     onCloseSettings: closeSettingsAndMenus,
   });
@@ -633,6 +640,10 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     ? findPromptBoxHost(findProjectPageInstance())
     : null;
   const finalUx = findLiveBasePromptBox(onEditPage, finalHost);
+  const finalState = readOwn(finalUx, fmt.promptState) as PromptStateController | undefined;
+  const hostIsAgentFn = readOwn(finalHost, fmt.hostIsAgent);
+  const promptEmptyFn = readOwn(finalState?.prompt, fmt.promptEmpty);
+  const canSubmitFn = readOwn(finalUx, fmt.canSubmit);
   const tbLen =
     (tb instanceof HTMLTextAreaElement || tb instanceof HTMLInputElement
       ? tb.value
@@ -640,32 +651,26 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
   return {
     ok: true,
     composer:
-      tb
-        .closest(
-          "flow-edit-video-prompt-box, flow-creative-agent-prompt-box, flow-agent-panel, flow-base-prompt-box",
-        )
-        ?.tagName?.toLowerCase() || null,
+      (
+        tb.closest(
+          "flow-edit-image-prompt-box, flow-edit-video-prompt-box, flow-creative-agent-prompt-box, flow-agent-panel",
+        ) ?? tb.closest("flow-base-prompt-box")
+      )?.tagName?.toLowerCase() || null,
     prompt_tier: writeInfo.tier,
     prompt_len: tbLen.length,
     settings_open: Boolean(!onEditPage && settingsOpen()),
     sk_agent:
-      typeof finalHost?.Nl === "function"
-        ? Boolean(finalHost.Nl())
-        : typeof finalHost?.Sk === "function"
-          ? Boolean(finalHost.Sk())
-          : null,
-    qa_mode: finalUx?.Qa?.config?.mode?.() || null,
+      typeof hostIsAgentFn === "function"
+        ? Boolean(hostIsAgentFn.call(finalHost))
+        : null,
+    qa_mode: finalState?.config?.mode?.() || null,
     prompt_empty:
-      typeof finalUx?.Qa?.prompt?.Ke === "function"
-        ? Boolean(finalUx.Qa.prompt.Ke())
-        : typeof finalUx?.Qa?.prompt?.Le === "function"
-          ? Boolean(finalUx.Qa.prompt.Le())
-          : null,
+      typeof promptEmptyFn === "function"
+        ? Boolean(promptEmptyFn.call(finalState?.prompt))
+        : null,
     qf:
-      typeof finalUx?.wf === "function"
-        ? Boolean(finalUx.wf())
-        : typeof finalUx?.qf === "function"
-          ? Boolean(finalUx.qf())
-          : null,
+      typeof canSubmitFn === "function"
+        ? Boolean(canSubmitFn.call(finalUx))
+        : null,
   };
 }

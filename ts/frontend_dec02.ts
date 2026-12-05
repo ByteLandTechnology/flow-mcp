@@ -12,6 +12,7 @@ import type {
   CollectionWriteFormat,
   VoiceConfirmationFormat,
   ProjectStoreFormat,
+  PromptComposerFormat,
   SnapshotFormat,
 } from "./frontend_builds";
 
@@ -106,4 +107,12 @@ export const DECEMBER_02_VOICE: CharacterVoiceFormat = {
 export const DECEMBER_02_VOICE_CONFIRMATION: VoiceConfirmationFormat = {
   editor: "pw", entityQuery: "ma", savedVoice: "Swb", selectedVoice: "Z8",
   previewSaved: "iO", pickerSelection: "fp",
+};
+
+/** Prompt composer fields of build 20261202.00. */
+export const DECEMBER_02_PROMPT_COMPOSER: PromptComposerFormat = {
+  promptState: "Oa", applyPrompt: "hp", segments: "Nf", promptEmpty: "Be", validator: "If",
+  validatorReason: "Xhb", richEditor: "dN", editorView: "Mh", pmTransaction: "tf", pmDispatch: "Td",
+  submit: "submit", canSubmit: "kQ", settingsOverlay: "ZQ", disabledReason: "UZ", settingsSetCount: "dAa",
+  pagePromptHost: "yA", hostToggleAgent: "Kw", hostIsAgent: "rl", hostManualBox: "Dp",
 };
