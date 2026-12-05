@@ -304,6 +304,8 @@ export interface AgentAttachmentFields extends MediaUploadFields {
   text: string;
   /** Attachment references in the message request. */
   references: string;
+  /** Upsampled video variant array on a project tile. Default `yn`. */
+  upsampled?: string;
 }
 
 /** Project page and upload formats for an independent library upload. */
@@ -553,6 +555,7 @@ const NOVEMBER_20_AGENT: AgentChatFormat = {
   },
   wire: {
     methods: { stop: "uv", deleteSession: "eM", renameSession: "Z2", clearSession: "eM", permissions: "La", answer: "nB" },
+    sessionSignals: ["oa", "ka"],
     send: { Oe: "Te", Gn: "Wn", hi: "wi", Aq: "Wq" },
     hydrate: { BF: "hG", hka: "Rla", xe: "Ce" },
     resume: { BF: "hG", TM: "BN" },
@@ -613,7 +616,7 @@ const NOVEMBER_20_ATTACHMENTS: AgentAttachmentFormat = {
   fields: {
     character: "Oc", text: "Nc", references: "oc", accepted: "IA", errors: "Ir",
     duration: "pu", workflow: "lf", media: "Eh", file: "Nn", date: "lc",
-    dimensions: "Bc", completion: "Jm", project: "ua",
+    dimensions: "Bc", completion: "Jm", project: "ua", upsampled: "yn",
   },
 };
 

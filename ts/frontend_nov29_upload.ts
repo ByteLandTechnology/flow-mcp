@@ -20,7 +20,7 @@ export const NOVEMBER_29_ATTACHMENTS: AgentAttachmentFormat = {
   fields: {
     character: "vc", text: "Mc", references: "rc", accepted: "gC", errors: "Er",
     duration: "Zu", workflow: "wf", media: "Sh", file: "vo", date: "Yb",
-    dimensions: "Gc", completion: "vn", project: "oa",
+    dimensions: "Gc", completion: "vn", project: "oa", upsampled: "bo",
   },
 };
 

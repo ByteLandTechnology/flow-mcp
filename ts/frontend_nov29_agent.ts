@@ -61,6 +61,8 @@ export const NOVEMBER_29_AGENT: AgentChatFormat = {
       permissions: "Na",
       answer: "JC",
     },
+    sessionSignals: ["ta", "ka"],
+    streamSubscription: "Ak",
     send: { ua: "oa", Oe: "lf", Gn: "Do", hi: "Oi", Aq: "rq" },
     hydrate: { BF: "KH", hka: "hpa", xe: "Le" },
     resume: { ua: "oa", BF: "KH", TM: "MP" },
