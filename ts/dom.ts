@@ -142,10 +142,14 @@ export function legacyMedia<T extends FlowMediaPayload | null | undefined>(m: T)
   ].find((v) => v instanceof Date) as Date | undefined;
   const mappedStatus = mediaFmt ? readMediaField(m, mediaFmt.status) : undefined;
   const mappedError = mediaFmt ? readMediaField(m, mediaFmt.error) : undefined;
+  // A build can use the old dimension key `tc` for the media URL. Keep that URL and put the size in `width` and `height`.
+  const urlKeyIsTc = mediaFmt?.url === "tc";
+  const size = dims && hasDimensions(dims) ? { width: dims.width, height: dims.height } : {};
   return {
     ...m,
+    ...(urlKeyIsTc ? size : {}),
     Zc: (typeof mappedStatus === "string" ? mappedStatus : undefined) ?? m.Zc ?? m.od ?? findStatus(m),
-    tc: dims,
+    tc: urlKeyIsTc ? m.tc : dims,
     nf: mappedError ?? m.nf ?? m.Bf,
     Lf: m.Lf ?? duration,
     hc: m.hc ?? created,
