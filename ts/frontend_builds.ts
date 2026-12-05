@@ -8,6 +8,8 @@ import type { AgentExport } from "./agent_protocol";
 import type { AgentWireFormat } from "./agent_wire";
 import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
+import type { SceneBuilderFormat, SceneTileFormat } from "./scene_tiles";
+export type { SceneBuilderFormat, SceneTileFormat };
 import { RECENT_BUILDS } from "./frontend_recent";
 
 /** Field names for the collection write requests of one build. */
@@ -354,16 +356,10 @@ export interface ProjectStoreFormat {
   lContextView: string;
   /** Field names of a scene tile and its workflow history. */
   scene?: SceneTileFormat;
+  /** Native scene builder controller, timeline, and player signal names. */
+  sceneBuilder?: SceneBuilderFormat;
   /** Native names for mutations that use the general store adapter. */
   mutations?: ProjectMutationFormat;
-}
-
-/** Fields that identify the contents of a scene tile. */
-export interface SceneTileFormat {
-  /** Clip array on a scene tile. */
-  clips: string;
-  /** Workflow history map on a scene tile. */
-  history: string;
 }
 
 /** Names of fields used by the general project mutations. */
@@ -384,6 +380,18 @@ export interface ProjectMutationFormat {
   trimStart: string;
   /** End time in a video trim request. */
   trimEnd: string;
+  /** Start time in a scene clip primary media update. */
+  clipTrimStart: string;
+  /** End time in a scene clip primary media update. */
+  clipTrimEnd: string;
+  /** Positional clip index in a scene clip deletion request. */
+  clipIndex?: string;
+  /** Optimistic scene seed object in a scene creation request. */
+  scenePending?: string;
+  /** Timestamp in a scene creation request. */
+  sceneDate?: string;
+  /** Completion callback field in scene creation and clip addition requests. */
+  sceneCompletion?: string;
 }
 
 /** Project store format of build 20261117.10. */
@@ -437,9 +445,15 @@ const NOVEMBER_20_STORE: ProjectStoreFormat = {
   componentSlots: ["fh", "ha", "Ew", "la", "ka"],
   lContextView: "zp",
   scene: { clips: "Uc", history: "Cg" },
+  sceneBuilder: {
+    controller: "su", timeline: "B6", player: "Gc", playerReady: "Dx",
+    selectedClip: "la", clips: "Uc", extendDisabledReason: "Yo",
+    activeExtendClip: "TL", exitExtend: "rE", modelsQuery: "Od",
+  },
   mutations: {
     tileId: "Xc", tileChange: "mf", sceneWorkflows: "ng", sceneCollection: "Dc",
-    sceneCreated: "t6a", sceneId: "yc", trimStart: "dh", trimEnd: "ug",
+    sceneCreated: "y6a", sceneId: "yc", trimStart: "dh", trimEnd: "ug",
+    clipTrimStart: "Ji", clipTrimEnd: "Ci", clipIndex: "ik", sceneCompletion: "De",
   },
 };
 
@@ -988,9 +1002,16 @@ export function withMutationAliases(payload: Record<string, unknown>): Record<st
   if (payload.type === "single_tile" && payload.Ve && typeof payload.Ve === "object") {
     const change = payload.Ve as Record<string, unknown>;
     if (format) {
-      const native = change.type === "set_video_trim_seconds" ? {
-        ...change, [format.trimStart]: change.Cg, [format.trimEnd]: change.Rf,
-      } : change;
+      let native: Record<string, unknown> = change;
+      if (change.type === "set_video_trim_seconds") {
+        native = { ...change, [format.trimStart]: change.Cg, [format.trimEnd]: change.Rf };
+      } else if (change.type === "set_scene_clip_primary_media") {
+        native = { ...change };
+        if (typeof change.Ji === "number") native[format.clipTrimStart] = change.Ji;
+        if (typeof change.Ci === "number") native[format.clipTrimEnd] = change.Ci;
+      } else if (change.type === "scene_delete_clip_mutation" && format.clipIndex) {
+        native = { ...change, [format.clipIndex]: change.ik };
+      }
       return { ...payload, [format.tileId]: payload.Xc ?? payload.Uc, [format.tileChange]: native };
     }
     const collectionWrite = build?.operations.collection_write;
@@ -1004,10 +1025,26 @@ export function withMutationAliases(payload: Record<string, unknown>): Record<st
     return payload;
   }
   if (format && payload.type === "create_scene") {
-    return { ...payload, [format.sceneWorkflows]: payload.rg, [format.sceneCollection]: payload.Fc };
+    const completion = payload.Be ?? payload.De ?? payload.ve;
+    return {
+      ...payload,
+      [format.sceneWorkflows]: payload.rg,
+      [format.sceneCollection]: payload.Fc,
+      ...(format.scenePending
+        ? { [format.scenePending]: payload[format.scenePending] ?? { id: crypto.randomUUID() } }
+        : {}),
+      ...(format.sceneDate ? { [format.sceneDate]: payload[format.sceneDate] ?? new Date() } : {}),
+      ...(format.sceneCompletion && completion ? { [format.sceneCompletion]: completion } : {}),
+    };
   }
   if (format && payload.type === "add_workflows_to_scene") {
-    return { ...payload, [format.sceneId]: payload.Lc, [format.sceneWorkflows]: payload.rg };
+    const completion = payload.Be ?? payload.De ?? payload.ve;
+    return {
+      ...payload,
+      [format.sceneId]: payload.Lc,
+      [format.sceneWorkflows]: payload.rg,
+      ...(format.sceneCompletion && completion ? { [format.sceneCompletion]: completion } : {}),
+    };
   }
   return payload;
 }
