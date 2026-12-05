@@ -596,6 +596,48 @@ export interface ProjectsOpRequest {
   project_id?: string;
 }
 
+/** Native fields for project metadata mutations, title caches, and home grid queries. */
+export interface ProjectMetadataFormat {
+  /** Injected metadata service property on the project store. */
+  metadataService: string;
+  /** Exported metadata service class on the Angular frontend namespace. */
+  metadataServiceClass: string;
+  /** Signal query property on the project store that loads `PROJECT` metadata. */
+  metadataQuery: string;
+  /** Project metadata mutation runner property on the project store. */
+  metadataMutator: string;
+  /** Async project metadata mutation dispatcher method on the metadata service. */
+  metadataDispatcher: string;
+  /** Computed signal method on the project store returning the project title. */
+  titleSignal: string;
+  /** Title field name inside a `set_project_title` mutation payload. */
+  titleField: string;
+  /** Exported query-key builder function for `PROJECT` cache entries. */
+  projectKey: string;
+  /** Getter method on a `PROJECT` protobuf message returning its metadata block. */
+  projectInfoGetter: string;
+  /** Getter method on the `PROJECT` metadata block returning the title string. */
+  projectTitleGetter: string;
+  /** Exported `flow-projects-grid` component class on the Angular frontend namespace. */
+  gridClass: string;
+  /** Infinite query and page items property for `PROJECTS` on `flow-projects-grid`. */
+  ownedQuery: string;
+  /** Infinite query and page items property for `SHARED_PROJECTS` on `flow-projects-grid`. */
+  sharedQuery: string;
+  /** Feature-flag method on `flow-projects-grid` reporting whether `SHARED_PROJECTS` is enabled. */
+  sharedEnabled: string;
+  /** Injected feature-flags service property on `flow-projects-grid`. */
+  gridFlags: string;
+  /** Getter method returning the project ID on a card or details protobuf message. */
+  cardIdGetter: string;
+  /** Getter method returning the card metadata protobuf message. */
+  cardMetadataGetter: string;
+  /** Getter method returning the project title string on card metadata. */
+  cardTitleGetter: string;
+  /** Getter method returning the inner project protobuf on a shared project card entry. */
+  sharedProjectGetter: string;
+}
+
 /** Extra options for `assetOps("rename", ...)`. */
 export interface AssetRenameExtra {
   /** Updated display name. */
@@ -823,6 +865,12 @@ export interface FlowMcpRuntime {
   projectNav: (action: string) => Promise<unknown>;
   /** Lists, renames, or deletes Google Flow projects on home or workspace pages. */
   projectsOp: (req: ProjectsOpRequest) => Promise<unknown>;
+  /** Mutates project metadata in the pinned project store. */
+  projectMetadataOp: (
+    projectId: string,
+    session: string,
+    request: import("./project_metadata").ProjectMetadataRequest,
+  ) => Promise<unknown>;
   /** Renames or moves asset tiles to trash. */
   assetOps: (action: string, id: string, extra: AssetRenameExtra | null) => Promise<unknown>;
   /** Moves one asset to trash in the pinned project store. */

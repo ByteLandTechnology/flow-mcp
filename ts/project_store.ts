@@ -173,7 +173,7 @@ function isAngularSignal(fn: Function): boolean {
 }
 
 /** Resolves an async promise runner from the verified `mutator` field on the store. */
-function resolveAsyncMutator(
+export function resolveAsyncMutator(
   owner: object,
   mutator: unknown,
 ): ((payload: Record<string, unknown>) => Promise<unknown>) | null {
@@ -283,15 +283,23 @@ async function dispatchStoreMutation(
   throw new Error("store_mutate_missing");
 }
 
+/** Serializes one async store operation on the current document's mutation chain. */
+export function serializeStoreMutation<T>(
+  operation: () => Promise<T>,
+  gate?: Promise<void>,
+): Promise<T> {
+  const prev = mutationChain;
+  const run = prev.then(operation);
+  const settled = run.then(() => undefined, () => undefined);
+  mutationChain = gate ? prev.then(() => Promise.race([settled, gate])) : settled;
+  return run;
+}
+
 /** Serializes general store mutations in the current page session. */
 function mutateStore(store: ProjectStore, payload: Record<string, unknown>): Promise<unknown> {
   const gate = mutationGates.get(payload);
   mutationGates.delete(payload);
-  const prev = mutationChain;
-  const run = prev.then(() => dispatchStoreMutation(store, payload));
-  const settled = run.then(() => undefined, () => undefined);
-  mutationChain = gate ? prev.then(() => Promise.race([settled, gate])) : settled;
-  return run;
+  return serializeStoreMutation(() => dispatchStoreMutation(store, payload), gate);
 }
 
 /** Installs `store` into both `boundStore` and `runtimeState.store`. */
@@ -372,6 +380,7 @@ export function projectStoreStatus(projectId: string): ProjectStoreStatus {
   if (!readProjectStore(store)) {
     return { ok: false, error: "collection_store_not_bound" };
   }
+  runtimeState.routePath = location.pathname;
   session ??= crypto.randomUUID();
   return { ok: true, bound: true, session };
 }

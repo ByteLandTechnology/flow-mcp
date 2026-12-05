@@ -8,6 +8,8 @@ import type { AgentExport } from "./agent_protocol";
 import type { AgentWireFormat } from "./agent_wire";
 import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
+import type { ProjectMetadataFormat } from "./types";
+export type { ProjectMetadataFormat };
 import { RECENT_BUILDS } from "./frontend_recent";
 
 /** Field names for the collection write requests of one build. */
@@ -434,7 +436,7 @@ const NOVEMBER_20_STORE: ProjectStoreFormat = {
   tileQuery: "rs",
   mutator: "ld",
   errorStream: "Da",
-  componentSlots: ["fh", "ha", "Ew", "la", "ka"],
+  componentSlots: ["fh", "ha", "Ew", "la", "ka", "mc", "na", "EP"],
   lContextView: "zp",
   scene: { clips: "Uc", history: "Cg" },
   mutations: {
@@ -776,6 +778,8 @@ interface FrontendBuildFields {
   characterCreate?: CharacterCreateFormat;
   /** Native fields of editable project titles. */
   projectTitle?: ProjectTitleFormat;
+  /** Native fields for project metadata mutations, title signals, and grid queries. */
+  projectMetadata?: ProjectMetadataFormat;
 }
 
 /** A verified build with full or pre-Agent operation coverage. */
@@ -947,6 +951,14 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, Fron
       collections: ["tb", "ub"], completions: ["De", "ve"], created: ["NH"],
     },
     projectTitle: { saveEmitter: "HSa", stateSignal: "state" },
+    projectMetadata: {
+      metadataService: "Rb", metadataServiceClass: "$N", metadataQuery: "Ag",
+      metadataMutator: "Lc", metadataDispatcher: "YJ", titleSignal: "Jk", titleField: "Sg",
+      projectKey: "pM", projectInfoGetter: "AE", projectTitleGetter: "tI", gridClass: "Y7",
+      ownedQuery: "Id", sharedQuery: "xs", sharedEnabled: "zf", gridFlags: "ha",
+      cardIdGetter: "Ub", cardMetadataGetter: "getMetadata", cardTitleGetter: "Qd",
+      sharedProjectGetter: "Jn",
+    },
     operations: {
       collection_write: {
         tileId: "Xc", tileChange: "mf", moveTarget: "mk", moveTiles: "yb", deleteCollections: "mu",
@@ -1009,6 +1021,10 @@ export function withMutationAliases(payload: Record<string, unknown>): Record<st
   if (format && payload.type === "add_workflows_to_scene") {
     return { ...payload, [format.sceneId]: payload.Lc, [format.sceneWorkflows]: payload.rg };
   }
+  const title = payload[build?.projectMetadata?.titleField ?? ""] ?? payload.title ?? payload.Sg;
+  if (build?.projectMetadata && payload.type === "set_project_title" && typeof title === "string") {
+    return { ...payload, [build.projectMetadata.titleField]: title };
+  }
   return payload;
 }
 
@@ -1041,4 +1057,9 @@ export function uploadMediaFields(): { uploaded: string; uploadSource: string } 
 /** Returns the verified snapshot field descriptors for the active build. */
 export function snapshotFormat(): SnapshotFormat | undefined {
   return frontendBuild(readBuildLabel())?.snapshot;
+}
+
+/** Returns the verified project metadata and grid query format for the active build. */
+export function activeProjectMetadataFormat(): ProjectMetadataFormat | undefined {
+  return frontendBuild(readBuildLabel())?.projectMetadata;
 }

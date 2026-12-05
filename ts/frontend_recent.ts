@@ -8,6 +8,7 @@ import {
   NOVEMBER_29_BIO,
   NOVEMBER_29_COLLECTION,
   NOVEMBER_29_CREATE,
+  NOVEMBER_29_METADATA,
   NOVEMBER_29_PREVIEW,
   NOVEMBER_29_SNAPSHOT,
   NOVEMBER_29_STORE,
@@ -33,6 +34,7 @@ import {
   DECEMBER_02_BIO,
   DECEMBER_02_COLLECTION,
   DECEMBER_02_CREATE,
+  DECEMBER_02_METADATA,
   DECEMBER_02_PREVIEW,
   DECEMBER_02_SNAPSHOT,
   DECEMBER_02_STORE,
@@ -85,6 +87,7 @@ export const RECENT_BUILDS: readonly (readonly [string, FrontendBuild])[] = [
     characterVoice: NOVEMBER_29_VOICE,
     characterCreate: NOVEMBER_29_CREATE,
     projectTitle: { saveEmitter: "cYa", stateSignal: "state" },
+    projectMetadata: NOVEMBER_29_METADATA,
     operations: {
       collection_write: NOVEMBER_29_COLLECTION,
       asset_trash_store: NOVEMBER_29_TRASH,
@@ -121,6 +124,7 @@ export const RECENT_BUILDS: readonly (readonly [string, FrontendBuild])[] = [
     characterVoice: DECEMBER_02_VOICE,
     characterCreate: DECEMBER_02_CREATE,
     projectTitle: { saveEmitter: "k1a", stateSignal: "state" },
+    projectMetadata: DECEMBER_02_METADATA,
     operations: {
       collection_write: DECEMBER_02_COLLECTION,
       asset_trash_store: DECEMBER_02_TRASH,

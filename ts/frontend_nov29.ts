@@ -10,6 +10,7 @@ import type {
   CharacterPreviewFormat,
   CharacterVoiceFormat,
   CollectionWriteFormat,
+  ProjectMetadataFormat,
   VoiceConfirmationFormat,
   ProjectStoreFormat,
   SnapshotFormat,
@@ -28,13 +29,36 @@ export const NOVEMBER_29_STORE: ProjectStoreFormat = {
   tileQuery: "mc",
   mutator: "Md",
   errorStream: "ta",
-  componentSlots: ["ha", "la", "ka", "na", "Hg", "OR"],
+  componentSlots: ["ha", "la", "ka", "na", "Hg", "OR", "ma", "Ba", "Mx", "ya", "Ca", "Ad"],
   lContextView: "lq",
   scene: { clips: "Pc", history: "Xg" },
   mutations: {
     tileId: "ud", tileChange: "hg", sceneWorkflows: "Fg", sceneCollection: "xc",
     sceneCreated: "Kbb", sceneId: "yc", trimStart: "vg", trimEnd: "tg",
   },
+};
+
+/** Project metadata, title signal, and home grid query fields of build 20261129.06. */
+export const NOVEMBER_29_METADATA: ProjectMetadataFormat = {
+  metadataService: "oc",
+  metadataServiceClass: "ZP",
+  metadataQuery: "Yf",
+  metadataMutator: "Ad",
+  metadataDispatcher: "IH",
+  titleSignal: "xl",
+  titleField: "qh",
+  projectKey: "sO",
+  projectInfoGetter: "hG",
+  projectTitleGetter: "iK",
+  gridClass: "K7",
+  ownedQuery: "Dd",
+  sharedQuery: "ot",
+  sharedEnabled: "nf",
+  gridFlags: "ha",
+  cardIdGetter: "Sb",
+  cardMetadataGetter: "getMetadata",
+  cardTitleGetter: "Ud",
+  sharedProjectGetter: "ko",
 };
 
 /** Snapshot format of build 20261129.06. */
