@@ -3,6 +3,7 @@
 
 // Verify Google Flow workspace access with route guards, Wiz tokens, and a read-only probe.
 
+import { isWorkspaceLocation, resolveFlowAuthuser } from "./flow_route";
 import type { AuthCheckResult } from "./types";
 
 /** Read-only `FLOW_APP_CONFIG` RPC identifier in the Flow workspace route guard. */
@@ -17,76 +18,9 @@ const WIZ_READY_WAIT_MS = 1500;
 /** Strict timeout in milliseconds for the read-only Flow backend probe. */
 const PROBE_TIMEOUT_MS = 5000;
 
-/** Exact or segment-prefix non-workspace routes from the live Flow route table. */
-const NON_WORKSPACE_SEGMENT_PREFIXES = [
-  "/unsupported-country",
-  "/unsupported-browser",
-  "/unavailable",
-  "/age-restricted",
-  "/privacy",
-  "/credits-terms",
-  "/about",
-  "/flow/about",
-  "/academy",
-  "/shared/tool",
-  "/shared",
-  "/flow/shared/tool",
-  "/flow/shared",
-  "/tools/flow/shared/tool",
-  "/tools/flow/shared",
-  "/404",
-  "/login",
-  "/tools/flow/about",
-  "/tools/flow/login",
-];
-
 /** Selector that matches explicit Google Sign-In prompts and Flow landing shells. */
 const SIGN_IN_SELECTOR =
   'flow-landing-page, a[aria-label="Sign in" i], button[aria-label="Sign in" i], button[aria-label="Create with Google Flow" i], a[href*="accounts.google.com/ServiceLogin" i], a[href*="accounts.google.com/v3/signin" i], a[href*="accounts.google.com/InteractiveLogin" i]';
-
-/** Returns `true` when `path` equals `prefix` or begins with `prefix` plus `/`. */
-function hasSegmentPrefix(path: string, prefix: string): boolean {
-  return path === prefix || path.startsWith(`${prefix}/`);
-}
-
-/** Normalizes a URL pathname to lowercase without trailing slashes, preserving `/`. */
-function normalizePathname(raw: string): string {
-  const lower = (raw || "/").trim().toLowerCase();
-  const withSlash = lower.startsWith("/") ? lower : `/${lower}`;
-  const trimmed = withSlash.replace(/\/+$/, "");
-  return trimmed || "/";
-}
-
-/** Returns `true` when `pathname` matches any of the 17 non-workspace Flow routes. */
-function isNonWorkspaceFlowPath(pathname: string): boolean {
-  const clean = normalizePathname(pathname);
-  const rel =
-    clean === "/fx"
-      ? "/"
-      : clean.startsWith("/fx/")
-        ? clean.slice(3)
-        : clean;
-  if (rel === "/flow") {
-    return true;
-  }
-  return NON_WORKSPACE_SEGMENT_PREFIXES.some((prefix) =>
-    hasSegmentPrefix(rel, prefix),
-  );
-}
-
-/** Returns `true` when `hostname` and `pathname` target an active Flow workspace route. */
-function isWorkspaceLocation(hostname: string, pathname: string): boolean {
-  const host = (hostname || "").toLowerCase();
-  const clean = normalizePathname(pathname);
-  const onLabsHost = host === "labs.google" || host.endsWith(".labs.google");
-  if (host !== "flow.google.com" && !onLabsHost) {
-    return false;
-  }
-  if (onLabsHost && !hasSegmentPrefix(clean, "/fx/tools/flow")) {
-    return false;
-  }
-  return !isNonWorkspaceFlowPath(clean);
-}
 
 /** Builds an `AuthCheckResult` record from the active document metadata. */
 function authResult(
@@ -239,6 +173,10 @@ export async function checkAuth(): Promise<AuthCheckResult> {
   }
   if (typeof wiz.FdrFJe === "string" && wiz.FdrFJe.trim()) {
     params.set("f.sid", wiz.FdrFJe.trim());
+  }
+  const authuser = resolveFlowAuthuser();
+  if (authuser) {
+    params.set("authuser", authuser);
   }
 
   const reqPayload = JSON.stringify([

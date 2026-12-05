@@ -11,6 +11,7 @@ import {
   normalizeFlowMediaUrl,
   readMediaUrl,
 } from "./dom";
+import { splitFlowPath } from "./flow_route";
 import { frontendBuild, readBuildLabel } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type { AngularRouter, FlowStoreHandle, FlowTile, NgLView } from "./types";
@@ -179,9 +180,11 @@ function flowQueryParams(search: string = location.search): Record<string, strin
   return params;
 }
 
-/** Extracts the active route prefix before `/project/` from the current page URL. */
+/** Extracts the active route prefix from the current page URL or `<base href>`. */
 function activeProjectPrefix(): string {
   const path = location.pathname || "";
+  const { prefix } = splitFlowPath(path);
+  if (prefix) return prefix;
   const projectIdx = path.indexOf("/project/");
   if (projectIdx >= 0) {
     return path.slice(0, projectIdx).replace(/\/+$/, "");
@@ -194,34 +197,10 @@ function activeProjectPrefix(): string {
         return basePath;
       }
     } catch {
-      // Fall through to segment check.
+      // Ignore malformed `<base href>` attributes.
     }
   }
-  const segs = path.split("/").filter(Boolean);
-  const prefixSegs: string[] = [];
-  let i = 0;
-  while (i < segs.length) {
-    if (
-      segs[i] === "fx" &&
-      segs[i + 1] === "tools" &&
-      segs[i + 2] === "flow"
-    ) {
-      prefixSegs.push("fx", "tools", "flow");
-      i += 3;
-    } else if (segs[i] === "u" && /^\d+$/.test(segs[i + 1] || "")) {
-      prefixSegs.push("u", segs[i + 1]);
-      i += 2;
-    } else if (
-      segs[i + 1] === "global" &&
-      !/^(?:project|projects|about|shared|flow|tools|fx|u)$/.test(segs[i])
-    ) {
-      prefixSegs.push(segs[i], "global");
-      i += 2;
-    } else {
-      break;
-    }
-  }
-  return prefixSegs.length > 0 ? `/${prefixSegs.join("/")}` : "";
+  return "";
 }
 
 /** Discovers the query-parameter key on `NavigationExtras` via `UrlSerializer.parse` on `router`. */
