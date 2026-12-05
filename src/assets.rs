@@ -17,7 +17,7 @@ use crate::collections::{FlowCollection, find_collection};
 use crate::db::FlowDb;
 use crate::download::eval_resolve_media_url;
 use crate::engine::ChromeEngine;
-use crate::project::{ensure_flow_store, read_snapshot};
+use crate::project::{ensure_flow_store, read_snapshot, snapshot_project_title};
 use crate::project_store::{ProjectStoreSession, rebind_current_store};
 use crate::tile_menu::{rename_through_menu, tile_state, trash_through_menu};
 
@@ -250,12 +250,7 @@ async fn read_project_assets(engine: &ChromeEngine) -> Result<ProjectAssetsSnaps
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    let project_title = snap
-        .get("projectTitle")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
+    let project_title = snapshot_project_title(&snap);
     let assets = serde_json::from_value(
         snap.get("assets")
             .cloned()

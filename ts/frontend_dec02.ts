@@ -21,6 +21,7 @@ export const DECEMBER_02_STORE: ProjectStoreFormat = {
   lifecycle: "ya",
   destroyed: "Pa",
   projectId: "oa",
+  projectScopes: ["PROJECT"],
   tilesService: "la",
   queryClient: "tb",
   dispatcher: "SI",

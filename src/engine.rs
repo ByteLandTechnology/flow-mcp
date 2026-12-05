@@ -860,6 +860,24 @@ pub(crate) fn checked_runtime_result(mut result: Value) -> Result<Value> {
     anyhow::bail!("{error} {result}");
 }
 
+/// Returns `true` when `call_flow_async` failed after the CDP evaluation request left for the page.
+pub(crate) fn write_could_have_happened(error: &anyhow::Error) -> bool {
+    let message = error.to_string();
+    if message.starts_with("JavaScript error")
+        || message.starts_with("Timed out waiting for CDP command Runtime.evaluate")
+        || message.starts_with("Chrome CDP closed during Runtime.evaluate")
+        || message == "Chrome CDP connection closed"
+    {
+        return true;
+    }
+    if let Some(cdp_err) = message.strip_prefix("Chrome CDP error:") {
+        let detail = cdp_err.trim();
+        return !detail.starts_with("Cannot find default execution context")
+            && !detail.starts_with("Cannot find context with specified id");
+    }
+    false
+}
+
 /// Queries live browser instances and passes them to the specified runtime binder.
 async fn bind_browser_instances(
     cdp: &CdpConnection,

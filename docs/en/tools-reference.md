@@ -122,6 +122,8 @@ List, create, open, rename, or delete Google Flow projects.
 | `id` | `string` | No | Target project ID for `"open"`, `"rename"`, or `"delete"`. |
 | `title` | `string` | No | New title for `"create"` or `"rename"`, or case-insensitive title match for `"open"` or `"delete"`. |
 
+For `"create"` (with `title`), `"rename"`, and `"delete"`, if confirmation fails after `flow-mcp` sends the change, the tool returns `outcome_unknown`. Call `"list"` or `flow_status` to check the project state before you retry.
+
 ---
 
 ## 2. Characters & voice tools
