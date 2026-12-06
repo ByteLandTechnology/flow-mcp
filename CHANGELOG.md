@@ -1,5 +1,65 @@
 # Changelog
 
+## [2.9.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.8.0...v2.9.0) (2026-12-06)
+
+
+### Features
+
+* support Flow front end build 20261204.08 ([09b3f94](https://github.com/ByteLandTechnology/flow-mcp/commit/09b3f94e8724ff072466fd757f930fb00bfa4c6a))
+
+
+### Bug Fixes
+
+* **flow:** read the media status from the mapped key ([19143ba](https://github.com/ByteLandTechnology/flow-mcp/commit/19143babe02c60f749aac9640d39d4f11c825a7a))
+
+## [2.8.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.7.0...v2.8.0) (2026-12-05)
+
+
+### Features
+
+* support Flow front end build 20261204.02 ([1cb5a59](https://github.com/ByteLandTechnology/flow-mcp/commit/1cb5a59e00d6e2824ab526abfcc1a7a3532c5af5))
+
+
+### Bug Fixes
+
+* **flow:** keep the media URL when the old size key matches ([516bb65](https://github.com/ByteLandTechnology/flow-mcp/commit/516bb6513db1abefd0037331df184f18df3b70e1))
+
+## [2.7.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.6.0...v2.7.0) (2026-12-04)
+
+
+### Features
+
+* support Flow front end build 20261203.00 ([a332be7](https://github.com/ByteLandTechnology/flow-mcp/commit/a332be75d4a3626a814230ea403ef809bbd3b47c))
+
+
+### Bug Fixes
+
+* **flow:** bind the store again after a menu fallback ([ecab833](https://github.com/ByteLandTechnology/flow-mcp/commit/ecab833c84a26441686ec5ba6937bbfb87e2d6b3))
+* **flow:** read cached queries from the query registry ([396aef2](https://github.com/ByteLandTechnology/flow-mcp/commit/396aef2685d6b263e856eb29006081eee2852841))
+* **flow:** wait longer for the scene clip callback ([7c8f55e](https://github.com/ByteLandTechnology/flow-mcp/commit/7c8f55ef71cfe8924e922bfb0e9945ffb5fa37ca))
+
+## [2.6.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.5.0...v2.6.0) (2026-12-03)
+
+
+### Features
+
+* **flow:** support Flow front end build 20261202.00 ([d34417e](https://github.com/ByteLandTechnology/flow-mcp/commit/d34417e55bf66ba988602f7cd77a5f25f9a271d7))
+
+## [2.5.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.4.1...v2.5.0) (2026-12-02)
+
+
+### Features
+
+* **flow:** support Flow front end build 20261201.00 ([82594e5](https://github.com/ByteLandTechnology/flow-mcp/commit/82594e5d9771b200cd1bad225ff470dfda8fccaa))
+
+## [2.4.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.4.0...v2.4.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **flow:** bound scene clip addition wait and confirm on timeout ([f10b1d7](https://github.com/ByteLandTechnology/flow-mcp/commit/f10b1d7627bf197c7f497df04a1027d68f859847))
+* **flow:** fix character voice dialogs and slot actions ([96eacfb](https://github.com/ByteLandTechnology/flow-mcp/commit/96eacfb335ceda540d1e7914e38bf37a212bea88))
+
 ## [2.4.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.3.0...v2.4.0) (2026-12-01)
 
 

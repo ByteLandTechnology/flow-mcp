@@ -6,7 +6,7 @@
 import { isLiveLView, readOwn, resolveLView, withLViewMapCapture } from "./angular";
 import { characterVoice } from "./character_bio";
 import { clickButtonByRegex, delay, dismissOverlay, elText, findSnackbarMatch, hoverProbe, isVisibleEnabled, normalizeFlowMediaUrl, setNativeValue } from "./dom";
-import { fetchMedia } from "./fetch_media";
+import { fetchMediaBase64 } from "./fetch_media";
 import { characterPreviewFormat, characterVoiceFormat, frontendBuild, readBuildLabel, type CharacterVoiceFormat, type VoiceConfirmationFormat } from "./frontend_builds";
 import { resolveVideoUrl } from "./resolve_video_url";
 import { runtimeState } from "./state";
@@ -488,7 +488,7 @@ async function audioResult(src: string, fallbacks: readonly string[] = [], errPr
   let lastErr = "0";
   for (const url of candidates) {
     try {
-      const res = await fetchMedia(url, "audio");
+      const res = await fetchMediaBase64(url, "audio");
       return { ok: true, mime: res.contentType || "audio/wav", data: res.b64, voice: voiceButtonText() };
     } catch (e) {
       lastErr = e instanceof Error ? e.message : String(e);
@@ -673,14 +673,15 @@ async function auditionVoice(req: CharacterExtraOpRequest): Promise<Record<strin
     const sampleSuffix = `/samples/${row.name.toLowerCase()}.wav`;
     const gstaticSample = `https://www.gstatic.com/aitestkitchen/voices/samples/${encodeURIComponent(row.name)}.wav`;
     const staticFallbacks = (): string[] => !row.custom ? [...knownAudioUrls().filter((u) => u.toLowerCase().includes(sampleSuffix)), gstaticSample] : [];
-    const presetSample = !row.custom && row.sampleUrl && matchesPlainAuditionUrl(row.sampleUrl, row, priorPaneSrc, switched) ? row.sampleUrl : "";
+    const entrySample = row.sampleUrl && matchesPlainAuditionUrl(row.sampleUrl, row, "", false) ? row.sampleUrl : "";
+    const presetSample = !row.custom ? entrySample : "";
     const initialPane = previewPaneAudioUrl(pane);
     if (presetSample) {
       src = presetSample;
       fallbacks = [initialPane, ...staticFallbacks()].filter((u) => matchesPlainAuditionUrl(u, row, priorPaneSrc, switched));
     } else if (matchesPlainAuditionUrl(initialPane, row, priorPaneSrc, switched)) {
       src = initialPane;
-      fallbacks = [row.sampleUrl || "", ...staticFallbacks()].filter(Boolean);
+      fallbacks = [entrySample, ...staticFallbacks()].filter(Boolean);
     } else {
       const before = new Set(knownAudioUrls());
       const curPane = voicePane() ?? pane;
@@ -692,7 +693,7 @@ async function auditionVoice(req: CharacterExtraOpRequest): Promise<Record<strin
         if (matchesPlainAuditionUrl(paneUrl, row, priorPaneSrc, switched)) { src = paneUrl; break; }
         src = knownAudioUrls().find((u) => !before.has(u) && matchesPlainAuditionUrl(u, row, priorPaneSrc, switched)) || "";
         if (!src && i >= 2) {
-          if (row.sampleUrl && matchesPlainAuditionUrl(row.sampleUrl, row, priorPaneSrc, switched)) src = row.sampleUrl;
+          if (entrySample) src = entrySample;
           else if (!row.custom) src = staticFallbacks()[0] || "";
         }
         if (!src && i === 6 && row.custom) {
@@ -700,7 +701,7 @@ async function auditionVoice(req: CharacterExtraOpRequest): Promise<Record<strin
           if (resolved.length > 0) [src, ...fallbacks] = resolved;
         }
       }
-      fallbacks = [row.sampleUrl || "", ...fallbacks, ...staticFallbacks()].filter((u) => Boolean(u && u !== src));
+      fallbacks = [entrySample, ...fallbacks, ...staticFallbacks()].filter((u) => Boolean(u && u !== src));
     }
   } else {
     const curPane = voicePane() ?? pane;
