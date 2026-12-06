@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.9.0...v2.9.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* stream media downloads with bounded memory ([#66](https://github.com/ByteLandTechnology/flow-mcp/issues/66)) ([97a30dd](https://github.com/ByteLandTechnology/flow-mcp/commit/97a30dd5b3bcffcb4e0972bec411808bc4ca4ca9))
+
 ## [2.9.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.8.0...v2.9.0) (2026-12-06)
 
 
