@@ -611,16 +611,6 @@ export interface AssetRenameExtra {
   resetOld?: boolean;
 }
 
-/** Payload returned by `fetchMedia`. */
-export interface FetchedMediaPayload {
-  /** Base64 encoded binary media payload. */
-  b64: string;
-  /** Response `Content-Type` header if present. */
-  contentType: string | null;
-  /** Response `Content-Disposition` header if present. */
-  disposition: string | null;
-}
-
 /** Result returned by `resolveVideoUrl`. */
 export type ResolvedMediaResult =
   | { ok: false; error: string }
@@ -846,8 +836,12 @@ export interface FlowMcpRuntime {
     session: string,
     request: import("./collection_ops").CollectionRequest,
   ) => Promise<unknown>;
-  /** Fetches a media URL with page credentials and returns Base64 payload metadata. */
-  fetchMedia: (u: string, expectedKind: string) => Promise<FetchedMediaPayload>;
+  /** Opens a bounded media reader with page credentials. */
+  beginMediaRead: (u: string, expectedKind: string, limit: number) => Promise<import("./fetch_media").MediaReadInfo>;
+  /** Reads one bounded Base64 media chunk. */
+  readMediaChunk: (id: string) => Promise<import("./fetch_media").MediaReadChunk>;
+  /** Closes a media reader after completion, error, or cancellation. */
+  closeMediaRead: (id: string) => Promise<void>;
   /** Resolves stream and download URLs for a primary media identifier via `as29s`. */
   resolveVideoUrl: (
     primaryMediaId: string,

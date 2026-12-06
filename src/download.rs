@@ -22,6 +22,29 @@ use crate::media_files::{
 };
 use crate::platform::create_private_dir_all;
 
+/// Default upper bound for one downloaded file, including streamed transfers.
+const DEFAULT_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Maximum bytes in one decoded browser transfer reply.
+const BROWSER_CHUNK_BYTES: usize = 262_144;
+/// Marker that prevents a rejected oversized file from being fetched twice.
+const DOWNLOAD_LIMIT_TAG: &str = "[download_limit]";
+
+/// Reads the shared download byte limit without accepting values that JavaScript rounds.
+fn download_byte_limit() -> Result<u64> {
+    let value = match std::env::var("FLOW_MCP_MAX_DOWNLOAD_BYTES") {
+        Ok(raw) => raw
+            .parse::<u64>()
+            .context("FLOW_MCP_MAX_DOWNLOAD_BYTES must be a positive integer")?,
+        Err(std::env::VarError::NotPresent) => DEFAULT_DOWNLOAD_BYTES,
+        Err(error) => return Err(error).context("Cannot read FLOW_MCP_MAX_DOWNLOAD_BYTES"),
+    };
+    anyhow::ensure!(
+        value > 0 && value <= 9_007_199_254_740_991,
+        "FLOW_MCP_MAX_DOWNLOAD_BYTES must be in 1..=9007199254740991"
+    );
+    Ok(value)
+}
+
 /// Source location for the media bytes of one [`FlowAsset`].
 #[derive(Debug, Clone)]
 enum DownloadSource {
@@ -71,6 +94,7 @@ async fn stream_http_to_temp(
     expected_kind: &str,
     temp_path: &Path,
 ) -> Result<(Option<String>, Option<String>, u64)> {
+    let limit = download_byte_limit()?;
     let signed_url = is_signed_direct_url(media_url);
     let cookie_header = if signed_url {
         None
@@ -96,6 +120,10 @@ async fn stream_http_to_temp(
     }
 
     let mut resp = req.send().await?.error_for_status()?;
+    anyhow::ensure!(
+        resp.content_length().is_none_or(|length| length <= limit),
+        "{DOWNLOAD_LIMIT_TAG} Media exceeds the {limit} byte limit"
+    );
     let raw_ct = resp
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -112,8 +140,12 @@ async fn stream_http_to_temp(
     let mut writer = BufWriter::new(file);
     let mut size_bytes = 0u64;
     while let Some(chunk) = resp.chunk().await? {
+        anyhow::ensure!(
+            chunk.len() as u64 <= limit.saturating_sub(size_bytes),
+            "{DOWNLOAD_LIMIT_TAG} Media exceeds the {limit} byte limit"
+        );
         writer.write_all(&chunk).await?;
-        size_bytes = size_bytes.saturating_add(chunk.len() as u64);
+        size_bytes += chunk.len() as u64;
     }
     writer.flush().await?;
     if size_bytes == 0 {
@@ -123,37 +155,90 @@ async fn stream_http_to_temp(
     Ok((validated_ct, disp, size_bytes))
 }
 
-/// Fetches a media URL inside the active Chrome page and writes bytes to `temp_path`.
+/// Streams authenticated media from the active page in bounded CDP replies.
 async fn fetch_via_browser_to_temp(
     engine: &ChromeEngine,
     media_url: &str,
     expected_kind: &str,
     temp_path: &Path,
 ) -> Result<(Option<String>, Option<String>, u64)> {
-    let val = engine
-        .call_flow_async("fetchMedia", json!([media_url, expected_kind]))
+    let limit = download_byte_limit()?;
+    let info = engine
+        .call_flow_async("beginMediaRead", json!([media_url, expected_kind, limit]))
         .await?;
-    let b64 = val
-        .get("b64")
-        .and_then(|v| v.as_str())
-        .context("Browser fetch returned no media payload")?;
-    let bytes = BASE64
-        .decode(b64)
-        .context("Failed to decode browser fetch base64 payload")?;
-    if bytes.is_empty() {
-        anyhow::bail!("Browser fetch returned empty body");
-    }
-    let raw_ct = val
+    let id = info
+        .get("id")
+        .and_then(Value::as_str)
+        .context("Browser fetch returned no transfer ID")?;
+    let result = read_browser_media(engine, id, &info, expected_kind, temp_path, limit).await;
+    let _ = engine.call_flow_async("closeMediaRead", json!([id])).await;
+    result
+}
+
+/// Writes each browser chunk before it requests the next chunk.
+async fn read_browser_media(
+    engine: &ChromeEngine,
+    id: &str,
+    info: &Value,
+    expected_kind: &str,
+    temp_path: &Path,
+    limit: u64,
+) -> Result<(Option<String>, Option<String>, u64)> {
+    let raw_ct = info
         .get("contentType")
-        .and_then(|v| v.as_str())
+        .and_then(Value::as_str)
         .map(str::to_string);
     validate_content_type_header(raw_ct.as_deref(), expected_kind)?;
-    let disp = val
+    let disp = info
         .get("disposition")
-        .and_then(|v| v.as_str())
+        .and_then(Value::as_str)
         .map(str::to_string);
-    let size_bytes = bytes.len() as u64;
-    tokio::fs::write(temp_path, &bytes).await?;
+    let file = tokio::fs::File::create(temp_path).await?;
+    let mut writer = BufWriter::new(file);
+    let mut size_bytes = 0u64;
+    loop {
+        let chunk = engine
+            .call_flow_async("readMediaChunk", json!([id]))
+            .await?;
+        let b64 = chunk
+            .get("b64")
+            .and_then(Value::as_str)
+            .context("Browser fetch returned no media chunk")?;
+        anyhow::ensure!(
+            b64.len() <= BROWSER_CHUNK_BYTES.div_ceil(3) * 4,
+            "Browser fetch exceeded the chunk size limit"
+        );
+        let bytes = BASE64
+            .decode(b64)
+            .context("Invalid browser media Base64 chunk")?;
+        anyhow::ensure!(
+            bytes.len() <= BROWSER_CHUNK_BYTES,
+            "Browser media chunk is too large"
+        );
+        anyhow::ensure!(
+            bytes.len() as u64 <= limit.saturating_sub(size_bytes),
+            "{DOWNLOAD_LIMIT_TAG} Media exceeds the {limit} byte limit"
+        );
+        let eof = chunk
+            .get("eof")
+            .and_then(Value::as_bool)
+            .context("Missing media EOF flag")?;
+        anyhow::ensure!(
+            !bytes.is_empty() || eof,
+            "Browser fetch returned an empty nonterminal chunk"
+        );
+        size_bytes += bytes.len() as u64;
+        anyhow::ensure!(
+            chunk.get("size").and_then(Value::as_u64) == Some(size_bytes),
+            "Browser media byte count does not match the received data"
+        );
+        writer.write_all(&bytes).await?;
+        if eof {
+            break;
+        }
+    }
+    writer.flush().await?;
+    anyhow::ensure!(size_bytes > 0, "Browser fetch returned empty body");
     let validated_ct = validate_downloaded_file(temp_path, raw_ct, expected_kind).await?;
     Ok((validated_ct, disp, size_bytes))
 }
@@ -385,7 +470,7 @@ fn select_download_source(target: &FlowAsset, label: &str) -> Result<DownloadSou
     }
 }
 
-/// Downloads signed URLs over HTTP first and routes authenticated URLs through `fetchMedia` or live CDP cookies.
+/// Downloads signed URLs over HTTP first and streams other URLs through the browser or live CDP cookies.
 async fn try_download_candidates(
     engine: &ChromeEngine,
     candidates: &[String],
@@ -402,7 +487,7 @@ async fn try_download_candidates(
                 Ok(res) => return Ok((res, cand_url.clone())),
                 Err(http_err) => {
                     let _ = tokio::fs::remove_file(temp_path).await;
-                    if http_err.to_string().contains(MEDIA_KIND_MISMATCH_TAG) {
+                    if is_rejected_media(&http_err) {
                         attempts.push(format!("{} (HTTP: {})", cand_url, http_err));
                         continue;
                     }
@@ -426,7 +511,7 @@ async fn try_download_candidates(
                 Ok(res) => return Ok((res, cand_url.clone())),
                 Err(browser_err) => {
                     let _ = tokio::fs::remove_file(temp_path).await;
-                    if browser_err.to_string().contains(MEDIA_KIND_MISMATCH_TAG) {
+                    if is_rejected_media(&browser_err) {
                         attempts.push(format!("{} (browser: {})", cand_url, browser_err));
                         continue;
                     }
@@ -456,6 +541,12 @@ async fn try_download_candidates(
     anyhow::bail!("{}", attempts.join(" | "))
 }
 
+/// Returns true when a second transport cannot fix a size or media type rejection.
+fn is_rejected_media(error: &anyhow::Error) -> bool {
+    let message = error.to_string();
+    message.contains(MEDIA_KIND_MISMATCH_TAG) || message.contains(DOWNLOAD_LIMIT_TAG)
+}
+
 /// Downloads a resolved [`FlowAsset`] into `<home>/downloads` and indexes it in SQLite.
 pub(crate) async fn download_resolved_asset(
     engine: &ChromeEngine,
@@ -464,6 +555,7 @@ pub(crate) async fn download_resolved_asset(
     project_id: Option<String>,
     project_title: Option<String>,
 ) -> Result<DownloadRecord> {
+    download_byte_limit()?;
     let label = if target.name.is_empty() {
         &target.id
     } else {
@@ -474,8 +566,11 @@ pub(crate) async fn download_resolved_asset(
     let raw_dir = downloads_dir();
     create_private_dir_all(&raw_dir)?;
     let stage_dir = std::fs::canonicalize(&raw_dir).unwrap_or(raw_dir);
-    let temp_name = format!(".flow-mcp-{}.part", &uuid::Uuid::new_v4().to_string()[..8]);
-    let temp_path = stage_dir.join(temp_name);
+    let temp_path = tempfile::Builder::new()
+        .prefix(".flow-mcp-")
+        .suffix(".part")
+        .tempfile_in(&stage_dir)?
+        .into_temp_path();
 
     let mut effective_kind = target.kind.clone();
     let download_res = match source {

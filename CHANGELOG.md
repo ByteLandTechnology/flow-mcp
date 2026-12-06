@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.9.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.8.0...v2.9.0) (2026-12-06)
+
+
+### Features
+
+* support Flow front end build 20261204.08 ([09b3f94](https://github.com/ByteLandTechnology/flow-mcp/commit/09b3f94e8724ff072466fd757f930fb00bfa4c6a))
+
+
+### Bug Fixes
+
+* **flow:** read the media status from the mapped key ([19143ba](https://github.com/ByteLandTechnology/flow-mcp/commit/19143babe02c60f749aac9640d39d4f11c825a7a))
+
+## [2.8.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.7.0...v2.8.0) (2026-12-05)
+
+
+### Features
+
+* support Flow front end build 20261204.02 ([1cb5a59](https://github.com/ByteLandTechnology/flow-mcp/commit/1cb5a59e00d6e2824ab526abfcc1a7a3532c5af5))
+
+
+### Bug Fixes
+
+* **flow:** keep the media URL when the old size key matches ([516bb65](https://github.com/ByteLandTechnology/flow-mcp/commit/516bb6513db1abefd0037331df184f18df3b70e1))
+
 ## [2.7.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.6.0...v2.7.0) (2026-12-04)
 
 
