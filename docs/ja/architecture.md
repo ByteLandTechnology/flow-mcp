@@ -68,10 +68,12 @@ Google 認証は、対話型サインイン中に Device Bound Session Credentia
 ### メディアダウンロードパイプライン（`flow_download` とジョブダウンロード）
 
 1. **URL 解決**：`flow-mcp` はプロジェクトスナップショットから `fifeUrl`、`videoUrl`、または `imageUrl` を読み取ります。欠損時は Flow の `as29s` RPC を呼び出して署名付き URL を取得します。
-2. **署名付き HTTP ストリームと認証済み `fetchMedia`**：署名付き CDN URL（`storage.googleapis.com`、`flow-content.google`、`video-downloads.googleusercontent.com`）では、`reqwest` が Cookie ヘッダーなしで一時ファイルへ直接ストリーミングし、失敗時は `fetchMedia` にフォールバックします。
-3. **認証済みブラウザ取得とライブ CDP Cookie フォールバック**：未署名の Google / Flow URL では、`ChromeEngine` が先に Flow ページ内で `fetchMedia` を実行し、失敗時は `Referer: https://flow.google.com/` とライブ Chrome CDP Cookie を使う `reqwest` へフォールバックします。
+2. **署名付き HTTP ストリームと認証済み `beginMediaRead` / `readMediaChunk`**：署名付き CDN URL（`storage.googleapis.com`、`flow-content.google`、`video-downloads.googleusercontent.com`）では、`reqwest` が Cookie ヘッダーなしで一時ファイルへ直接ストリーミングし、失敗時は `beginMediaRead` / `readMediaChunk` にフォールバックします。
+3. **認証済みブラウザ取得とライブ CDP Cookie フォールバック**：未署名の Google / Flow URL では、`ChromeEngine` が先に Flow ページ内で `beginMediaRead` / `readMediaChunk` を実行し、失敗時は `Referer: https://flow.google.com/` とライブ Chrome CDP Cookie を使う `reqwest` へフォールバックします。
 4. **検証と自然な命名**：`flow-mcp` は 0 バイトファイルを拒否し、`Content-Type` とマジックバイトを確認します。`Content-Disposition`、URL パス、または `<asset_id>.<ext>` からファイル名を選択し、重複名を解決して SQLite（`downloads`）を更新します。
 5. **MCP リソース配信**：`flow-mcp` は各ダウンロードを `flow://downloads/{id}` と `flow://downloads/asset/{asset_id}` として登録します。`resources/list` は 1 ページ `100` 件を返します。`resources/read` は `64 MiB` までのファイルを Base64 として返し、より大きなファイルは `flow_downloads`（`action="read_chunk"`）がスライス単位で読み取ります。
+
+ブラウザは CDP 応答ごとに最大 256 KiB のデコード済みメディアを送信します。同時に開けるブラウザリーダーは 2 個までです。ダウンロードごとの既定の上限は 2 GiB です。`FLOW_MCP_MAX_DOWNLOAD_BYTES` に正の整数（最大 9007199254740991）を設定して変更できます。ブラウザは 30 秒間アイドル状態のリーダーを閉じ、全体の有効期間を 120 秒に制限します。エラーやキャンセル時は一時ファイルガードが不完全なダウンロードを削除します。
 
 ## 5. Agent プラグイン
 

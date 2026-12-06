@@ -150,16 +150,16 @@ export function readSceneCollectionId(clip0: FlowTile | undefined): string | und
   return fallback || undefined;
 }
 
-/** Reads the Angular Ivy component definition object (`Ka`, `Ma`, or `ɵcmp`) on `ctor`. */
+/** Reads the Angular Ivy component definition object (`Ka`, `La`, `Ma`, or `ɵcmp`) on `ctor`. */
 function readIvyComponentDef(ctor: unknown): unknown {
   if (typeof ctor !== "function") return undefined;
-  for (const key of ["Ka", "Ma", "ɵcmp", ...Object.keys(ctor)]) {
+  for (const key of ["Ka", "La", "Ma", "ɵcmp", ...Object.keys(ctor)]) {
     const candidate = readOwn(ctor, key);
     if (candidate && typeof candidate === "object" && readOwn(candidate, "type") === ctor) {
       return candidate;
     }
   }
-  return readOwn(ctor, "Ka") ?? readOwn(ctor, "Ma") ?? readOwn(ctor, "ɵcmp");
+  return readOwn(ctor, "Ka") ?? readOwn(ctor, "La") ?? readOwn(ctor, "Ma") ?? readOwn(ctor, "ɵcmp");
 }
 
 /** Finds the timeline class in the global namespace or in the controller's Ivy dependencies. */
@@ -211,7 +211,7 @@ function hasDeferredSceneRoute(routes: unknown, controllerName: string): boolean
     if (!route || typeof route !== "object") continue;
     const path = readOwn(route, "path");
     if (typeof path === "string" && path.includes("scene/")) {
-      const loaderKeys = new Set(["eh", "mh", "loadComponent", ...Object.keys(route)]);
+      const loaderKeys = new Set(["Lh", "eh", "mh", "loadComponent", ...Object.keys(route)]);
       for (const loaderKey of loaderKeys) {
         const loader = readOwn(route, loaderKey);
         if (typeof loader === "function" && referencesExport(Function.prototype.toString.call(loader), controllerName)) {

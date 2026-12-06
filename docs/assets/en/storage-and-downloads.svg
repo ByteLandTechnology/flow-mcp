@@ -96,7 +96,7 @@
   <circle data-anchor="1" cx="532" cy="87" r="2.6" fill="#f59e0b" fill-opacity="0.88"/>
   <rect x="516" y="126" width="108" height="68" rx="10" fill="#f59e0b" fill-opacity="0.1" stroke="#f59e0b" stroke-opacity="0.48" stroke-width="1.5" stroke-dasharray="5 4"/>
   <rect data-capsule="1" x="519.5" y="133.0" width="101" height="24.0" rx="6.0" fill="#9a3412" fill-opacity="0.90" stroke="none"/>
-  <text x="570.0" y="149.2" text-anchor="middle" class="h1 mono" fill="#f8fafc">fetchMedia</text>
+  <text x="570.0" y="149.2" text-anchor="middle" class="h1 mono" fill="#f8fafc">readMediaChunk</text>
   <rect data-capsule="1" x="534.0" y="163.0" width="72" height="22.0" rx="6.0" fill="#1e293b" fill-opacity="0.90" stroke="none"/>
   <text x="570.0" y="178.2" text-anchor="middle" class="lbl" fill="#f8fafc">Browser</text>
   <path d="M 442 196 C 442 214, 478 220, 492 230" fill="none" stroke="#3b82f6" stroke-opacity="0.78" stroke-width="1.75" marker-end="url(#arrow-blue)"/>

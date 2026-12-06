@@ -116,9 +116,11 @@ function findStatus(m: object): string | undefined {
 /** Copies the media fields of a current Flow front end to the old names (`Zc` status, `tc` dimensions, `nf` error, `Lf` duration, `hc` date). It checks verified build descriptors first, then falls back to shape detection. */
 export function legacyMedia<T extends FlowMediaPayload | null | undefined>(m: T): T {
   if (!m || typeof m !== "object") return m;
-  if (m.Zc !== undefined && m.tc !== undefined) return m;
-  const raw = m as Record<string, unknown>;
   const mediaFmt = snapshotFormat()?.media;
+  // A build can use the old status key `Zc` for another value. Its own status key then names the status.
+  const statusKeyIsZc = !mediaFmt || mediaFmt.status === "Zc";
+  if (statusKeyIsZc && m.Zc !== undefined && m.tc !== undefined) return m;
+  const raw = m as Record<string, unknown>;
   const mappedDims = mediaFmt
     ? (readMediaField(m, mediaFmt.dimensions) as { width?: number; height?: number } | undefined)
     : undefined;
@@ -142,10 +144,14 @@ export function legacyMedia<T extends FlowMediaPayload | null | undefined>(m: T)
   ].find((v) => v instanceof Date) as Date | undefined;
   const mappedStatus = mediaFmt ? readMediaField(m, mediaFmt.status) : undefined;
   const mappedError = mediaFmt ? readMediaField(m, mediaFmt.error) : undefined;
+  // A build can use the old dimension key `tc` for the media URL. Keep that URL and put the size in `width` and `height`.
+  const urlKeyIsTc = mediaFmt?.url === "tc";
+  const size = dims && hasDimensions(dims) ? { width: dims.width, height: dims.height } : {};
   return {
     ...m,
-    Zc: (typeof mappedStatus === "string" ? mappedStatus : undefined) ?? m.Zc ?? m.od ?? findStatus(m),
-    tc: dims,
+    ...(urlKeyIsTc ? size : {}),
+    Zc: (typeof mappedStatus === "string" ? mappedStatus : undefined) ?? (statusKeyIsZc ? m.Zc : undefined) ?? m.od ?? findStatus(m),
+    tc: urlKeyIsTc ? m.tc : dims,
     nf: mappedError ?? m.nf ?? m.Bf,
     Lf: m.Lf ?? duration,
     hc: m.hc ?? created,

@@ -25,7 +25,7 @@ import { checkAuth } from "./check_auth";
 import { collectionOps } from "./collection_ops";
 import { bindProjectStore, projectStoreStatus } from "./project_store";
 import { discoverStore } from "./discover_store";
-import { fetchMedia } from "./fetch_media";
+import { beginMediaRead, closeMediaRead, readMediaChunk } from "./fetch_media";
 import { readBuildLabel } from "./frontend_builds";
 import { probeBuild, probeStore } from "./frontend_compatibility";
 import { openEditAsset } from "./open_edit_asset";
@@ -69,7 +69,9 @@ if (!window.__flowMcp) {
     collectionOps,
     bindProjectStore,
     projectStoreStatus,
-    fetchMedia,
+    beginMediaRead,
+    readMediaChunk,
+    closeMediaRead,
     resolveVideoUrl,
     setupGeneration,
     attachIngredients,
