@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.10.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.9.1...v2.10.0) (2026-12-08)
+
+
+### Features
+
+* support Flow front end build 20261207.00 ([06150df](https://github.com/ByteLandTechnology/flow-mcp/commit/06150df676371b95a514c2d580e15caa1504556e))
+
+
+### Bug Fixes
+
+* **build:** update serde_json to fix RUSTSEC-2026-0649 ([fb54eb7](https://github.com/ByteLandTechnology/flow-mcp/commit/fb54eb7edd8e362e932e61e309289cfd02418eaf))
+
 ## [2.9.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.9.0...v2.9.1) (2026-12-06)
 
 
