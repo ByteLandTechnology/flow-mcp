@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.11.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.10.0...v2.11.0) (2026-12-09)
+
+
+### Features
+
+* support Flow front end build 20261207.16_p1 ([9582f3e](https://github.com/ByteLandTechnology/flow-mcp/commit/9582f3ec0770aac55f95fc407868d8b9bd5a1ad3))
+
+
+### Bug Fixes
+
+* **flow:** open the edit prompt on the image editor page ([591e7da](https://github.com/ByteLandTechnology/flow-mcp/commit/591e7dae5f8fedfe13529a6f248f1449b8afb69b))
+
 ## [2.10.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.9.1...v2.10.0) (2026-12-08)
 
 
