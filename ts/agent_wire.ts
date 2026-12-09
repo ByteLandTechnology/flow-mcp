@@ -159,9 +159,11 @@ export function adaptAgentWire(
   const clear = method<Transport["ka"]["yL"]>(nativeStore, format.methods.clearSession);
   const requests = method<() => Map<string, object>>(nativeStore, format.methods.permissions);
   const answer = method<(value: object) => void>(questions, format.methods.answer);
-  if (!stop || !remove || !rename || !clear || !requests || !answer ||
+  // A build that renames the busy check lists the new name as `busy`. Other builds use `la`.
+  const busy = method<Transport["la"]>(transport, format.methods.busy ?? "la");
+  if (!stop || !remove || !rename || !clear || !requests || !answer || !busy ||
       !nativeStore || typeof nativeStore.ha !== "function" ||
-      typeof transport.la !== "function" || typeof transport.sendMessage !== "function") return;
+      typeof transport.sendMessage !== "function") return;
 
   return {
     questions: {
@@ -171,7 +173,7 @@ export function adaptAgentWire(
     },
     transport: {
       ha: transport.ha,
-      la: () => transport.la(),
+      la: () => busy(),
       yL: remove,
       W1: rename,
       ev: stop,

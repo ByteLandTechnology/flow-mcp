@@ -134,6 +134,10 @@ const BUILD_FORMAT_MODULES: &[&str] = &[
     "ts/frontend_dec07_agent.ts",
     "ts/frontend_dec07_settings.ts",
     "ts/frontend_dec07_upload.ts",
+    "ts/frontend_dec07b.ts",
+    "ts/frontend_dec07b_agent.ts",
+    "ts/frontend_dec07b_settings.ts",
+    "ts/frontend_dec07b_upload.ts",
 ];
 
 /// Location of one list of build entries in the TypeScript sources.
