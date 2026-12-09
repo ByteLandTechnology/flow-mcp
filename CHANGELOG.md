@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.11.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.11.0...v2.11.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **build:** update serde to replace the yanked 1.0.229 ([d359983](https://github.com/ByteLandTechnology/flow-mcp/commit/d3599833633aca20baa325d45463610cc9b933bd))
+
 ## [2.11.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.10.0...v2.11.0) (2026-12-09)
 
 
