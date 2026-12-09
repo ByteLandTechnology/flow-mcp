@@ -47,6 +47,26 @@ export function findTextbox(editFlag: boolean): HTMLElement | null {
     composerTextbox(document, editFlag);
 }
 
+/** Opens the edit prompt of an image editor page that shows the tool pills first, and returns its textbox. */
+export async function ensureEditComposer(): Promise<HTMLElement | null> {
+  const found = findTextbox(true);
+  if (found) return found;
+  const pill = Array.from(
+    document.querySelectorAll("flow-editor-page button, flow-stage-action-pills button"),
+  ).find(
+    (button): button is HTMLElement =>
+      isVisibleEnabled(button) && /^(?:edit\s*)?edit$/i.test(elText(button).trim()),
+  );
+  if (!pill) return null;
+  pill.click();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const textbox = findTextbox(true);
+    if (textbox) return textbox;
+    await delay(100);
+  }
+  return null;
+}
+
 /** Closes the active Agent panel and waits for the manual prompt to become editable. */
 export async function ensureManualComposer(): Promise<HTMLElement | null> {
   const clicked = new WeakSet<HTMLElement>();
