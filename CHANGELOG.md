@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.12.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.11.1...v2.12.0) (2026-12-10)
+
+
+### Features
+
+* keep the project model unless flow_generate sets one ([70b9500](https://github.com/ByteLandTechnology/flow-mcp/commit/70b95009dbfff34ab31efaea5299686fa75351b5))
+* support Flow front end build 20261208.18_p0 ([e855607](https://github.com/ByteLandTechnology/flow-mcp/commit/e855607a252a2bd4febc40f391bf593cd8516671))
+
 ## [2.11.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.11.0...v2.11.1) (2026-12-09)
 
 
