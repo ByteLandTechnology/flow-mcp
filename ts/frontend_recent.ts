@@ -116,6 +116,20 @@ import {
 import { DECEMBER_07B_AGENT } from "./frontend_dec07b_agent";
 import { DECEMBER_07B_AGENT_SETTINGS } from "./frontend_dec07b_settings";
 import { DECEMBER_07B_ATTACHMENTS, DECEMBER_07B_PAGE } from "./frontend_dec07b_upload";
+import {
+  DECEMBER_08_BIO,
+  DECEMBER_08_COLLECTION,
+  DECEMBER_08_CREATE,
+  DECEMBER_08_PREVIEW,
+  DECEMBER_08_SNAPSHOT,
+  DECEMBER_08_STORE,
+  DECEMBER_08_TRASH,
+  DECEMBER_08_VOICE,
+  DECEMBER_08_VOICE_CONFIRMATION,
+} from "./frontend_dec08";
+import { DECEMBER_08_AGENT } from "./frontend_dec08_agent";
+import { DECEMBER_08_AGENT_SETTINGS } from "./frontend_dec08_settings";
+import { DECEMBER_08_ATTACHMENTS, DECEMBER_08_PAGE } from "./frontend_dec08_upload";
 
 /** Verified builds from November 29 on, in release order. */
 export const RECENT_BUILDS: readonly (readonly [string, FrontendBuild])[] = [
@@ -261,6 +275,24 @@ export const RECENT_BUILDS: readonly (readonly [string, FrontendBuild])[] = [
       agent_attachments: DECEMBER_07B_ATTACHMENTS,
       project_upload: { page: DECEMBER_07B_PAGE, media: DECEMBER_07B_ATTACHMENTS },
       agent_settings: DECEMBER_07B_AGENT_SETTINGS,
+    },
+  }],
+  ["boq_labs-ai-sandbox-frontend_20261208.18_p0", {
+    projectStore: DECEMBER_08_STORE,
+    snapshot: DECEMBER_08_SNAPSHOT,
+    voiceConfirmation: DECEMBER_08_VOICE_CONFIRMATION,
+    characterPreview: DECEMBER_08_PREVIEW,
+    characterVoice: DECEMBER_08_VOICE,
+    characterCreate: DECEMBER_08_CREATE,
+    projectTitle: { saveEmitter: "z7a", stateSignal: "state" },
+    operations: {
+      collection_write: DECEMBER_08_COLLECTION,
+      asset_trash_store: DECEMBER_08_TRASH,
+      character_bio: DECEMBER_08_BIO,
+      agent_chat: DECEMBER_08_AGENT,
+      agent_attachments: DECEMBER_08_ATTACHMENTS,
+      project_upload: { page: DECEMBER_08_PAGE, media: DECEMBER_08_ATTACHMENTS },
+      agent_settings: DECEMBER_08_AGENT_SETTINGS,
     },
   }],
 ];
