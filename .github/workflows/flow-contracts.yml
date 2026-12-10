@@ -1,3 +1,8 @@
+# Live check of the Google Flow front-end build.
+#
+# Runs `flow-mcp doctor` without sign-in. It reads the build label of the live
+# page and spends no credits. A scheduled failure opens or updates one drift issue.
+
 name: Flow Contracts
 
 on:
@@ -12,11 +17,17 @@ concurrency:
   group: flow-contracts-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DRIFT_ISSUE_TITLE: Google Flow front-end drift
+
 jobs:
   live-doctor:
     name: Verify live Google Flow build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     defaults:
       run:
         shell: bash
@@ -63,8 +74,64 @@ jobs:
           RUSTFLAGS: -D warnings
         run: cargo build --locked --bin flow-mcp
 
+      - name: Check the build formats offline
+        run: cargo xtask contracts
+
       - name: Probe live Google Flow build
+        id: doctor
         run: |
           HOME_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/flow-mcp-doctor.XXXXXX")"
+          REPORT="${RUNNER_TEMP:-/tmp}/doctor.json"
           trap 'rm -rf "$HOME_DIR"' EXIT
-          ./target/debug/flow-mcp --home "$HOME_DIR" --headless doctor --json
+          status=0
+          ./target/debug/flow-mcp --home "$HOME_DIR" --headless doctor --json > "$REPORT" || status=$?
+          cat "$REPORT"
+          {
+            echo "### flow-mcp doctor"
+            echo
+            echo "| Check | Status | Detail |"
+            echo "| --- | --- | --- |"
+            jq -r '.checks[] | "| \(.name) | \(.status) | \(.detail | gsub("\\|"; "\\|") | gsub("\n"; " ")) |"' "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
+
+      - name: Open or update the drift issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          REPORT="${RUNNER_TEMP:-/tmp}/doctor.json"
+          BODY="${RUNNER_TEMP:-/tmp}/drift-issue.md"
+          {
+            echo "The scheduled \`Flow Contracts\` run found a difference between the code and the live Google Flow front end."
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo "Failed checks:"
+            echo
+            if [ -s "$REPORT" ]; then
+              jq -r '.checks[] | select(.status == "fail") | "- `\(.name)`: \(.detail)"' "$REPORT" || echo "- The doctor report is not valid JSON. Read the run log."
+            else
+              echo "- A step before \`doctor\` failed, for example \`cargo xtask contracts\` or the build. Read the run log."
+            fi
+            echo
+            echo "Follow \`.claude/skills/flow-frontend-compat/SKILL.md\` to add the new build."
+          } > "$BODY"
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$DRIFT_ISSUE_TITLE\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$DRIFT_ISSUE_TITLE" --body-file "$BODY"
+          fi
+
+      - name: Close the drift issue
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$DRIFT_ISSUE_TITLE\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "The scheduled check passes again: $RUN_URL"
+          fi

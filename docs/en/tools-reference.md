@@ -24,6 +24,18 @@ flow-mcp [OPTIONS] <COMMAND>
 
 The exit status is `0` when the subcommand runs to completion and no `doctor` check reports `fail`. A `warn` or `skip` result (for example when you are not signed in) still exits with status `0`. The exit status is `1` when any `doctor` check reports `fail` or when an error occurs, for example a sign-in timeout or a Chrome profile that another running `flow-mcp` uses. The exit status is `2` when a flag value is not valid.
 
+### Check for front-end drift
+
+Google Flow ships a new front-end build often, and each build renames the minified names that `flow-mcp` reads. Three checks find such a change. None of them starts a generation or spends credits.
+
+| Check | Command | Sign-in | What it checks |
+| :--- | :--- | :--- | :--- |
+| Build formats | `cargo xtask contracts` | Not necessary, offline | Each build in `VERIFIED_BUILDS` defines the seven managed operations and all required names. `cargo xtask check` and `cargo xtask ci` include this check. |
+| `flow-build` | `flow-mcp doctor` | Not necessary | The build label of the live Google Flow page is in `VERIFIED_BUILDS`. |
+| Operation probe | `flow_status` with `{"probe": true}` on a project page | Necessary | `flow.frontend.operations` shows each of the seven operations and its `failed_checks` on the live page. |
+
+The `Flow Contracts` workflow runs the build format check and `doctor` without sign-in every 6 hours. It writes the result table to the run summary. When a scheduled run fails, it opens or updates the issue `Google Flow front-end drift`. It closes the issue when a later run passes. To add a new build, follow `.claude/skills/flow-frontend-compat/SKILL.md`.
+
 ### HTTP transport
 
 `flow-mcp serve --http <IP:PORT>` serves MCP over Streamable HTTP at `http://<IP:PORT>/mcp` instead of standard input and output. All HTTP clients share one Chrome process and one job queue.

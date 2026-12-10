@@ -24,6 +24,18 @@ flow-mcp [OPTIONS] <COMMAND>
 
 サブコマンドが最後まで実行され、`doctor` のどのチェックも `fail` でない場合、終了ステータスは `0` です（未サインインなどの `warn` や `skip` のみの場合も `0` です）。`doctor` のいずれかのチェックが `fail` になった場合や、エラーが発生した場合（たとえばサインインのタイムアウトや、実行中の別の `flow-mcp` が Chrome プロファイルを使用している場合）は `1` です。フラグの値が無効な場合は `2` です。
 
+### フロントエンドの変更を検出する
+
+Google Flow は新しいフロントエンドビルドを頻繁に公開し、ビルドごとに `flow-mcp` が読み取る圧縮名が変わります。次の 3 つのチェックがそのような変更を検出します。いずれも生成を開始せず、クレジットも消費しません。
+
+| チェック | コマンド | ログイン | 確認内容 |
+| :--- | :--- | :--- | :--- |
+| ビルド形式 | `cargo xtask contracts` | 不要（オフライン） | `VERIFIED_BUILDS` の各ビルドが、7 つの管理対象オペレーションと必要なすべての名前を定義していること。`cargo xtask check` と `cargo xtask ci` にこのチェックが含まれます。 |
+| `flow-build` | `flow-mcp doctor` | 不要 | 稼働中の Google Flow ページのビルドラベルが `VERIFIED_BUILDS` にあること。 |
+| オペレーションのプローブ | プロジェクトページで `flow_status` に `{"probe": true}` を指定 | 必要 | `flow.frontend.operations` が、稼働中のページでの 7 つのオペレーションの状態と `failed_checks` を示します。 |
+
+`Flow Contracts` ワークフローは、6 時間ごとに未ログイン状態でビルド形式のチェックと `doctor` を実行し、結果の表を実行サマリーに書き込みます。スケジュール実行が失敗すると、Issue `Google Flow front-end drift` を作成または更新します。その後の実行が成功すると、その Issue を閉じます。新しいビルドを追加するには、`.claude/skills/flow-frontend-compat/SKILL.md` に従ってください。
+
 ### HTTP トランスポート
 
 `flow-mcp serve --http <IP:PORT>` は標準入出力の代わりに、`http://<IP:PORT>/mcp` で Streamable HTTP により MCP を提供します。すべての HTTP クライアントは 1 つの Chrome プロセスと 1 つのジョブキューを共有します。

@@ -24,6 +24,18 @@ flow-mcp [OPTIONS] <COMMAND>
 
 子命令正常执行完毕且没有 `doctor` 检查项为 `fail` 时退出状态码为 `0`（仅出现 `warn` 或 `skip`——例如尚未登录——时退出状态码仍为 `0`）。任意 `doctor` 检查项为 `fail` 或发生运行错误时（例如登录超时，或 Chrome 配置目录正被另一个运行中的 `flow-mcp` 使用）退出状态码为 `1`。参数值无效时退出状态码为 `2`。
 
+### 检查前端漂移
+
+Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-mcp` 读取的压缩名称。下面三项检查用于发现此类变化，它们都不会启动生成任务，也不会消耗积分。
+
+| 检查 | 命令 | 登录 | 检查内容 |
+| :--- | :--- | :--- | :--- |
+| 构建格式 | `cargo xtask contracts` | 不需要，离线 | `VERIFIED_BUILDS` 中的每个构建都定义了七个受管操作及全部必需名称。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
+| `flow-build` | `flow-mcp doctor` | 不需要 | 线上 Google Flow 页面的构建标签在 `VERIFIED_BUILDS` 中。 |
+| 操作探测 | 在项目页面上调用 `flow_status` 并传入 `{"probe": true}` | 需要 | `flow.frontend.operations` 显示七个操作在线上页面的状态及其 `failed_checks`。 |
+
+`Flow Contracts` 工作流每 6 小时在未登录状态下运行构建格式检查和 `doctor`，并把结果表写入运行摘要。定时运行失败时，它会创建或更新议题 `Google Flow front-end drift`；之后的运行通过时，它会关闭该议题。要添加新构建，请按照 `.claude/skills/flow-frontend-compat/SKILL.md` 操作。
+
 ### HTTP 传输
 
 `flow-mcp serve --http <IP:PORT>` 会改为在 `http://<IP:PORT>/mcp` 通过 Streamable HTTP 提供 MCP，而不使用标准输入输出。所有 HTTP 客户端共用同一个 Chrome 进程与同一个任务队列。
