@@ -200,7 +200,7 @@ Google Flow でキャラクターボイスピッカーを開き、リスト全�
 | :--- | :--- | :--- | :--- |
 | `prompt` | `string` | はい | `flow-mcp` が Google Flow へ送信するテキストプロンプト。 |
 | `mode` | `string` | いいえ | `"video"`（既定）または `"image"`。 |
-| `model` | `string` | いいえ | モデル上書き。既定は `"veo-3.1-fast"`（`video`）または `"nano-banana-2"`（`image`）。 |
+| `model` | `string` | いいえ | Flow に表示されるモデル名（例：`"Nano Banana 3"`）。大文字小文字、スペース、ハイフンは区別しないため、`"nano-banana-3"` も使えます。指定しない場合はプロジェクトの現在のモデルを使います。どの選択肢にも一致しない場合、ジョブは `model_not_found:<名前一覧>` で失敗します。複数に一致する場合は `model_ambiguous:<名前一覧>` で失敗するため、`"Nano Banana 2.1"` のように完全な名前を指定してください。`flow_agent` の `get_settings` で利用可能なモデルを確認できます。 |
 | `aspect` | `string` | いいえ | アスペクト比：`"16:9"`（既定）、`"9:16"`、または `"1:1"`。 |
 | `count` | `integer` | いいえ | 出力バッチ数（`1..=4`）。既定は `2`。 |
 | `frames` | `string[]` | いいえ | 送信前にアップロードするローカル参照またはキーフレーム画像パス。 |

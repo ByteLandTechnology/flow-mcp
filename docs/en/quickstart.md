@@ -164,7 +164,6 @@ You can also sign in from a terminal with `flow-mcp login --home /path/to/.flow-
 {
   "prompt": "Slow dolly shot over a sunlit bamboo forest in morning mist",
   "mode": "video",
-  "model": "veo-3.1-fast",
   "aspect": "16:9",
   "count": 2,
   "download": true

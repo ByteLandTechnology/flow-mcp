@@ -12,7 +12,6 @@
 {
   "prompt": "Low tracking shot of a red tram gliding across wet cobblestones at dusk",
   "mode": "video",
-  "model": "veo-3.1-fast",
   "aspect": "16:9",
   "duration": "8s",
   "resolution": "1080p",
@@ -48,13 +47,12 @@
 
 ## 2. 画像生成と Flow Agent チャット
 
-標準的な画像生成（`mode="image"` の既定は `nano-banana-2`）：
+標準的な画像生成（`model` を指定しない場合、`flow_generate` はプロジェクトの現在の画像モデルを使います）：
 
 ```json
 {
   "prompt": "Architectural cutaway of a serene timber library in soft morning light",
   "mode": "image",
-  "model": "nano-banana-2",
   "aspect": "1:1",
   "count": 4
 }

@@ -14,6 +14,7 @@ import {
   settingsOpen,
 } from "./composer";
 import { delay, elText, hoverProbe, isVisibleEnabled } from "./dom";
+import { matchModelOption } from "./model_picker";
 import { runtimeState } from "./state";
 import type { GenerationConfig, NgLView } from "./types";
 
@@ -354,22 +355,18 @@ export async function setupGeneration(
       // Optional resolution control may be unavailable.
     }
 
+    let modelError: string | null = null;
     try {
       if (cfg.model) {
-        const flexPattern = escapeRegex(String(cfg.model).trim()).replace(
-          /[-_\s]+/g,
-          "[\\s\\-_]*",
-        );
-        const modelRe = new RegExp(flexPattern, "i");
         const familyBtn = document.querySelector(
           'button[aria-label="Select model family"]',
         );
+        let pane: ParentNode = settingsScope();
         if (isVisibleEnabled(familyBtn)) {
           familyBtn.click();
-          let pickerPane: Element | null = null;
           for (let w = 0; w < 8; w += 1) {
             await delay(50);
-            pickerPane =
+            const picker =
               document.querySelector(".flow-model-picker-panel") ||
               Array.from(document.querySelectorAll(".cdk-overlay-pane"))
                 .reverse()
@@ -378,20 +375,22 @@ export async function setupGeneration(
                     !p.querySelector(".mdc-tooltip") && !p.contains(familyBtn),
                 ) ||
               null;
-            if (pickerPane) break;
+            if (picker) {
+              pane = picker;
+              break;
+            }
           }
-          if (pickerPane) {
-            clickByText(modelRe, pickerPane, false);
-          }
-          await delay(120);
-          await closeModelMenu();
-        } else if (clickByText(modelRe, settingsScope(), false)) {
-          await delay(120);
         }
+        const match = matchModelOption(pane, String(cfg.model));
+        if (match.click) match.click();
+        else modelError = match.error ?? "model_not_found:";
+        await delay(120);
+        if (isVisibleEnabled(familyBtn)) await closeModelMenu();
       }
     } catch {
-      // Optional model selector may differ by mode.
+      // A failed picker step keeps the model of the page.
     }
+    if (modelError) return { ok: false, error: modelError };
 
     try {
       // Some models show the resolution toggle and the length slider only after the model changes.

@@ -12,7 +12,6 @@ Queue a text-to-video job with `flow_generate`:
 {
   "prompt": "Low tracking shot of a red tram gliding across wet cobblestones at dusk",
   "mode": "video",
-  "model": "veo-3.1-fast",
   "aspect": "16:9",
   "duration": "8s",
   "resolution": "1080p",
@@ -48,13 +47,12 @@ Each `flow_wait` call blocks for at most `45` seconds and returns `{"pending": t
 
 ## 2. Generate images and chat with Flow Agent
 
-For standard image generation (`mode="image"` defaults to `nano-banana-2`):
+For standard image generation (`flow_generate` uses the image model of the project unless you set `model`):
 
 ```json
 {
   "prompt": "Architectural cutaway of a serene timber library in soft morning light",
   "mode": "image",
-  "model": "nano-banana-2",
   "aspect": "1:1",
   "count": 4
 }

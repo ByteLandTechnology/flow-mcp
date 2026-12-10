@@ -200,7 +200,7 @@ Queue a Veo video or Imagen image generation job on `JobQueue`. Returns a `JobVi
 | :--- | :--- | :--- | :--- |
 | `prompt` | `string` | Yes | Text prompt that `flow-mcp` sends to Google Flow. |
 | `mode` | `string` | No | `"video"` (default) or `"image"`. |
-| `model` | `string` | No | Model override. Defaults to `"veo-3.1-fast"` (`video`) or `"nano-banana-2"` (`image`). |
+| `model` | `string` | No | Model name as Flow shows it, for example `"Nano Banana 3"`. Case, spaces, and hyphens do not matter, so `"nano-banana-3"` works. Omit it to keep the model of the project. If the name matches no option, the job fails with `model_not_found:<names>`. If it matches more than one option, the job fails with `model_ambiguous:<names>`. Use the full name then, for example `"Nano Banana 2.1"`. `flow_agent` `get_settings` lists the available models. |
 | `aspect` | `string` | No | Aspect ratio: `"16:9"` (default), `"9:16"`, or `"1:1"`. |
 | `count` | `integer` | No | Output batch count in `1..=4`. Default `2`. |
 | `frames` | `string[]` | No | Local reference or keyframe image paths to upload before submission. |

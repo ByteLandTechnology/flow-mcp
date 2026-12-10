@@ -200,7 +200,7 @@ flow-mcp [OPTIONS] <COMMAND>
 | :--- | :--- | :--- | :--- |
 | `prompt` | `string` | 是 | `flow-mcp` 发送给 Google Flow 的文本提示词。 |
 | `mode` | `string` | 否 | `"video"`（默认）或 `"image"`。 |
-| `model` | `string` | 否 | 模型覆盖。默认为 `"veo-3.1-fast"`（`video`）或 `"nano-banana-2"`（`image`）。 |
+| `model` | `string` | 否 | Flow 界面显示的模型名称，例如 `"Nano Banana 3"`。不区分大小写，空格和连字符也不影响匹配，所以 `"nano-banana-3"` 可用。不设置时沿用项目当前的模型。名称匹配不到任何选项时，任务以 `model_not_found:<名称列表>` 失败；匹配到多个选项时，任务以 `model_ambiguous:<名称列表>` 失败，此时请使用完整名称，例如 `"Nano Banana 2.1"`。`flow_agent` 的 `get_settings` 会列出可用模型。 |
 | `aspect` | `string` | 否 | 画面比例：`"16:9"`（默认）、`"9:16"` 或 `"1:1"`。 |
 | `count` | `integer` | 否 | 输出批次数量，范围 `1..=4`。默认 `2`。 |
 | `frames` | `string[]` | 否 | 提交前上传的本地参考图像或关键帧路径。 |

@@ -18,7 +18,7 @@ All parameters are in `docs/en/tools-reference.md` of the repository. This page 
 | `mode` | `"video"` (default) or `"image"` |
 | `count` | 1 to 4, default 2 |
 | `aspect` | `"16:9"` (default), `"9:16"`, `"1:1"` |
-| `model` | Default `veo-3.1-fast` for video, `nano-banana-2` for image |
+| `model` | Model name as Flow shows it, for example `Nano Banana 3`. Omit it to keep the model of the project. An unknown name fails with `model_not_found`. |
 | `duration`, `resolution` | Video only, for example `"8s"` and `"1080p"` |
 | `characters` | Character IDs or names to attach |
 | `asset_ids`, `frames` | Reference assets or local image paths |
