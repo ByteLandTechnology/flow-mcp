@@ -41,6 +41,7 @@ The command `cargo xtask ci` checks most of these rules.
 ## Flow front-end compatibility
 
 - When Google Flow ships a new front-end build, follow `.claude/skills/flow-frontend-compat/SKILL.md` to find the new names, verify them on the live site, and release.
+- `cargo xtask contracts` checks the build formats offline. The `Flow Contracts` workflow runs it and `flow-mcp doctor` every 6 hours, and opens the issue `Google Flow front-end drift` when a scheduled run fails.
 
 ## Disk use and cleanup
 

@@ -56,6 +56,11 @@ pub(crate) fn run_forbidden_code(root: &Path) -> Result<(), String> {
     report_errors(errors)
 }
 
+/// Runs the offline Google Flow front-end contract check only.
+pub(crate) fn run_contracts(root: &Path) -> Result<(), String> {
+    report_errors(check_flow_contracts(root))
+}
+
 /// Executes the full CI gate and prints `CI: OK` on success.
 pub(crate) fn run_ci(root: &Path) -> Result<(), String> {
     run_cargo(root, &["fmt", "--all", "--", "--check"], &[])?;
