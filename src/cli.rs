@@ -83,6 +83,15 @@ pub(crate) struct Cli {
     )]
     headless: bool,
 
+    /// Do not save verified Flow front-end builds and do not pin pages to them
+    #[arg(
+        long,
+        env = "FLOW_MCP_NO_FRONTEND_PIN",
+        global = true,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    no_frontend_pin: bool,
+
     /// Subcommand to run.
     #[command(subcommand)]
     command: Command,
@@ -416,6 +425,20 @@ async fn check_flow_build_in_engine(engine: &ChromeEngine) -> Value {
                         .get("build")
                         .and_then(Value::as_str)
                         .unwrap_or("verified");
+                    let pin = engine.frontend_pin_status();
+                    if pin.get("pinned_build").is_some_and(Value::is_string) {
+                        let live = pin
+                            .get("live_build")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown");
+                        return check(
+                            "flow-build",
+                            "warn",
+                            format!(
+                                "Pinned to the saved Google Flow build ({build}); the live build ({live}) is not verified"
+                            ),
+                        );
+                    }
                     return check(
                         "flow-build",
                         "ok",
@@ -568,6 +591,7 @@ pub(crate) async fn run(cli: Cli) -> Result<ExitCode> {
         cdp_port: cli.cdp_port,
         pause_ms: cli.pause,
         headless: cli.headless,
+        no_frontend_pin: cli.no_frontend_pin,
     });
     match cli.command {
         Command::Serve { http, http_token } => {

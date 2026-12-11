@@ -151,6 +151,8 @@ impl FlowService {
             "persistent_profile": true,
             "profile_dir": config::chrome_profile_dir().to_string_lossy(),
             "cdp_endpoint": self.engine.cdp_endpoint().await,
+            "frontend_pin": self.engine.frontend_pin_status(),
+            "frontend_snapshots_dir": config::frontend_snapshots_dir().to_string_lossy(),
             "chrome_binary": crate::chrome::find_chrome().map(|p| p.to_string_lossy().into_owned()),
         }))
     }
