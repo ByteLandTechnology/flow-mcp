@@ -32,6 +32,7 @@ Google authentication checks Device Bound Session Credentials (DBSC) and automat
 2. **`ManagedChrome` (default background mode)**:
    - Starts Chrome with a visible window on `<home>/chrome-profile` (or headless Chrome with `--headless`) with a local WebSocket CDP connection (`--cdp-port`, `FLOW_MCP_CDP_PORT`, or port `0`).
    - Evaluates the embedded `flow_runtime.js` IIFE bundle on page load and verifies workspace access with `WIZ_global_data` tokens and a read-only Flow backend probe.
+   - Pauses the Flow page request and the Flow script requests with the CDP `Fetch` domain. This lets `flow-mcp` save a verified front-end build in `<home>/frontend-snapshots` and pin a page to a saved build when the live build is not verified. `--no-frontend-pin` disables this function.
 3. **Explicit cookie export and import**:
    - Normal sign-in, status, and download operations use `<home>/chrome-profile` directly without reading or writing `<home>/cookies.json`.
    - Explicit `save_cookies` and `sync_cookies` actions write normalized `google.com`, `labs.google`, `googleusercontent.com`, and `gstatic.com` cookies atomically to `<home>/cookies.json` (`0600` permissions on Unix) while preserving `__Host-` prefixes and host-only scope for undotted domains.

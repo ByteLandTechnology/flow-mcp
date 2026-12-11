@@ -29,6 +29,8 @@ flow-mcp --help
 
 Run `flow-mcp doctor` to check the Chrome binary, `<home>` permissions, the live Google Flow front-end build, and the sign-in status. It exits with status `1` if any check fails.
 
+When Google ships a Flow front-end build that is not verified, `flow-mcp` pins signed-in pages to the newest verified build that it saved in `<home>/frontend-snapshots`. Refer to [Front-end pin](docs/en/tools-reference.md#front-end-pin).
+
 With `@flow-mcp/cli`, `npm` installs the matching optional package (`@flow-mcp/darwin-arm64`, `@flow-mcp/darwin-x64`, `@flow-mcp/linux-arm64`, `@flow-mcp/linux-x64`, `@flow-mcp/win32-arm64`, or `@flow-mcp/win32-x64`). Linux packages use `glibc`. On `musl` systems (for example Alpine Linux), build from source.
 
 > [!IMPORTANT]

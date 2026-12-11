@@ -31,10 +31,22 @@ Google Flow ships a new front-end build often, and each build renames the minifi
 | Check | Command | Sign-in | What it checks |
 | :--- | :--- | :--- | :--- |
 | Build formats | `cargo xtask contracts` | Not necessary, offline | Each build in `VERIFIED_BUILDS` defines the seven managed operations and all required names. `cargo xtask check` and `cargo xtask ci` include this check. |
-| `flow-build` | `flow-mcp doctor` | Not necessary | The build label of the live Google Flow page is in `VERIFIED_BUILDS`. |
+| `flow-build` | `flow-mcp doctor` | Not necessary | The build label of the live Google Flow page is in `VERIFIED_BUILDS`. On a pinned page, the result is `warn`. |
 | Operation probe | `flow_status` with `{"probe": true}` on a project page | Necessary | `flow.frontend.operations` shows each of the seven operations and its `failed_checks` on the live page. |
 
 The `Flow Contracts` workflow runs the build format check and `doctor` without sign-in every 6 hours. It writes the result table to the run summary. When a scheduled run fails, it opens or updates the issue `Google Flow front-end drift`. It closes the issue when a later run passes. To add a new build, follow `.claude/skills/flow-frontend-compat/SKILL.md`.
+
+### Front-end pin
+
+`flow-mcp` saves each verified Flow front-end build on your computer. When Google ships a build that is not verified, `flow-mcp` loads the newest saved build instead, and the tools continue to operate.
+
+- **Save**: When a signed-in Flow page loads a verified build, `flow-mcp` downloads the base script and all lazy modules of that build from Google. It saves them with the page document in `<home>/frontend-snapshots/<build>/` (`0600` files on Unix). It removes the session values from the saved page, and it keeps the three newest snapshots.
+- **Pin**: When a signed-in Flow page loads a build that is not verified, `flow-mcp` answers the page request and the script requests of that page from the newest saved build that is verified. The pinned page uses the session values and the cookies of the live page. Requests to the Flow backend go to Google as usual. The Chrome cache is off on a pinned page.
+- **State**: The `frontend_pin` field of `flow_status` shows the state. On a pinned page, `flow.frontend.build` is the saved build, and `flow-mcp doctor` reports `flow-build` as `warn` with the two build labels.
+- **Limits**: The pin needs a snapshot, so a new installation cannot pin a page before it loads one verified build. The pin does not change a signed-out page. If the Flow backend stops support for the saved front-end, the tools can fail. Then update `flow-mcp`.
+- **Off switch**: Start `flow-mcp` with `--no-frontend-pin` (or `FLOW_MCP_NO_FRONTEND_PIN=1`) to use the live build always. Use this option when you verify a new build.
+
+The snapshots hold scripts that Google owns. Do not publish them.
 
 ### HTTP transport
 
@@ -56,11 +68,12 @@ You can write these options before or after the subcommand. A flag has priority 
 
 | Option | Environment variable | Effect | Default and bounds |
 | :--- | :--- | :--- | :--- |
-| `--home <PATH>` | `FLOW_MCP_HOME` | Set the root directory for `flow-mcp.db`, `downloads/`, `cookies.json`, and `chrome-profile/` | `~/.flow-mcp` |
+| `--home <PATH>` | `FLOW_MCP_HOME` | Set the root directory for `flow-mcp.db`, `downloads/`, `cookies.json`, `chrome-profile/`, and `frontend-snapshots/` | `~/.flow-mcp` |
 | `--chrome <PATH>` | `FLOW_MCP_CHROME` | Set the Chrome or Chromium binary path | OS paths and Playwright cache |
 | `--cdp-port <PORT>` | `FLOW_MCP_CDP_PORT` | Set a fixed local Chrome DevTools Protocol TCP port | Ephemeral port; `1..=65535` |
 | `--pause <MIN[,MAX]>` | `FLOW_MCP_PAUSE` | Set the random pause in seconds between queued jobs. One value sets a fixed pause. `0` disables the pause. | `25,70`; `0..=86400`, `MIN` not greater than `MAX` |
 | `--headless` | `FLOW_MCP_HEADLESS` | Run background Chrome with `--headless=new` instead of a visible window. Use it on a computer without a display. Google Flow can reject generations from headless Chrome as unusual activity. | Off: Chrome shows a window. Do not close or use that window while jobs run. |
+| `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | Do not save verified Flow front-end builds, and do not pin pages to a saved build. Refer to [Front-end pin](#front-end-pin). | Off: the pin is active. |
 | `-h`, `--help` | — | Print help and exit | — |
 | `-V`, `--version` | — | Print the version and exit | — |
 
@@ -103,6 +116,8 @@ Check Google Flow authentication state, active project, `JobQueue`, SQLite index
 Returns `{ flow: FlowStatus, queue: [...], downloads_count, home, db_path, downloads_dir, cookies_saved, profile_dir, ... }`. Does not open or create projects.
 
 On any Google Flow page, `flow.frontend` holds `build` (the Flow front-end build label, or `null`), `ok`, `checks`, and `operations`. Each check has `name`, `ok`, and `detail`, and the checks do not change the page or project. The `operations` field reports `agent_chat`, `agent_attachments`, `agent_settings`, `project_upload`, `collection_write`, `character_bio`, and `asset_trash_store`, each with `ok` and `failed_checks`. Outside `/project/<id>`, `flow.frontend` checks whether the active Flow build is verified for all seven operations. Inside `/project/<id>`, it also checks the runtime project store, media tile URLs, and Agent and upload exports and page services. Top-level `ok` is `true` only when the build is verified, all checks pass, and all seven operations report `ok: true`.
+
+`frontend_pin` holds `enabled`. When the pin is enabled, it also holds `live_build` (the build label that Google served last, or `null`), `pinned_build` (the saved build that answers page requests now, or `null`), `snapshots` (the saved build labels, newest first), `capturing` (the build that `flow-mcp` saves now, or `null`), and `last_error`. `frontend_snapshots_dir` is the snapshot directory. Refer to [Front-end pin](#front-end-pin).
 
 ### `flow_login`
 

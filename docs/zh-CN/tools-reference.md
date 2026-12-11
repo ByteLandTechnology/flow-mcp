@@ -31,10 +31,22 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 | 检查 | 命令 | 登录 | 检查内容 |
 | :--- | :--- | :--- | :--- |
 | 构建格式 | `cargo xtask contracts` | 不需要，离线 | `VERIFIED_BUILDS` 中的每个构建都定义了七个受管操作及全部必需名称。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
-| `flow-build` | `flow-mcp doctor` | 不需要 | 线上 Google Flow 页面的构建标签在 `VERIFIED_BUILDS` 中。 |
+| `flow-build` | `flow-mcp doctor` | 不需要 | 线上 Google Flow 页面的构建标签在 `VERIFIED_BUILDS` 中。页面被固定时结果为 `warn`。 |
 | 操作探测 | 在项目页面上调用 `flow_status` 并传入 `{"probe": true}` | 需要 | `flow.frontend.operations` 显示七个操作在线上页面的状态及其 `failed_checks`。 |
 
 `Flow Contracts` 工作流每 6 小时在未登录状态下运行构建格式检查和 `doctor`，并把结果表写入运行摘要。定时运行失败时，它会创建或更新议题 `Google Flow front-end drift`；之后的运行通过时，它会关闭该议题。要添加新构建，请按照 `.claude/skills/flow-frontend-compat/SKILL.md` 操作。
+
+### 前端固定
+
+`flow-mcp` 会把每个已验证的 Flow 前端构建保存在本机。Google 发布尚未验证的构建时，`flow-mcp` 改为加载最新保存的构建，工具继续可用。
+
+- **保存**：已登录的 Flow 页面加载已验证的构建时，`flow-mcp` 从 Google 下载该构建的基础脚本和全部懒加载模块，连同页面文档保存到 `<home>/frontend-snapshots/<build>/`（Unix 上文件权限为 `0600`）。保存的页面不含会话值；只保留最新的三个快照。
+- **固定**：已登录的 Flow 页面加载未验证的构建时，`flow-mcp` 用最新保存的已验证构建应答该页面的页面请求和脚本请求。固定后的页面使用线上页面的会话值和 Cookie，发往 Flow 后端的请求照常发送给 Google。固定页面上 Chrome 缓存处于关闭状态。
+- **状态**：`flow_status` 的 `frontend_pin` 字段显示状态。在固定页面上，`flow.frontend.build` 是保存的构建，`flow-mcp doctor` 把 `flow-build` 报告为 `warn` 并给出两个构建标签。
+- **限制**：固定需要快照，因此新安装在加载过一个已验证构建之前无法固定页面。未登录的页面不会被固定。如果 Flow 后端不再支持保存的前端，工具可能失败，此时请升级 `flow-mcp`。
+- **关闭**：使用 `--no-frontend-pin`（或 `FLOW_MCP_NO_FRONTEND_PIN=1`）启动 `flow-mcp`，可始终使用线上构建。验证新构建时请使用此选项。
+
+快照包含 Google 拥有的脚本，请勿公开发布。
 
 ### HTTP 传输
 
@@ -56,11 +68,12 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 | 选项 | 环境变量 | 作用 | 默认值与范围 |
 | :--- | :--- | :--- | :--- |
-| `--home <PATH>` | `FLOW_MCP_HOME` | 设置 `flow-mcp.db`、`downloads/`、`cookies.json` 与 `chrome-profile/` 的根目录 | `~/.flow-mcp` |
+| `--home <PATH>` | `FLOW_MCP_HOME` | 设置 `flow-mcp.db`、`downloads/`、`cookies.json`、`chrome-profile/` 与 `frontend-snapshots/` 的根目录 | `~/.flow-mcp` |
 | `--chrome <PATH>` | `FLOW_MCP_CHROME` | 设置 Chrome 或 Chromium 二进制路径 | 系统路径与 Playwright 缓存 |
 | `--cdp-port <PORT>` | `FLOW_MCP_CDP_PORT` | 固定本地 Chrome DevTools Protocol TCP 端口 | 临时端口；`1..=65535` |
 | `--pause <MIN[,MAX]>` | `FLOW_MCP_PAUSE` | 设置队列任务之间的随机暂停秒数。只写一个值表示固定暂停，`0` 表示不暂停。 | `25,70`；`0..=86400`，`MIN` 不大于 `MAX` |
 | `--headless` | `FLOW_MCP_HEADLESS` | 后台 Chrome 使用 `--headless=new` 运行，不显示窗口。用于没有显示器的机器。Google Flow 可能把无头 Chrome 的生成判为异常活动。 | 关闭：Chrome 显示窗口。任务运行期间不要关闭或操作该窗口。 |
+| `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | 不保存已验证的 Flow 前端构建，也不把页面固定到已保存的构建。参见[前端固定](#前端固定)。 | 关闭：固定功能生效。 |
 | `-h`, `--help` | — | 输出帮助并退出 | — |
 | `-V`, `--version` | — | 输出版本并退出 | — |
 
@@ -103,6 +116,8 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 返回 `{ flow: FlowStatus, queue: [...], downloads_count, home, db_path, downloads_dir, cookies_saved, profile_dir, ... }`。不会自动打开或创建项目。
 
 在任意 Google Flow 页面上，`flow.frontend` 包含 `build`（Flow 前端构建标签，可能为 `null`）、`ok`、`checks` 和 `operations`。每个检查项含 `name`、`ok` 和 `detail`，检查不会修改页面或项目。`operations` 报告全部七项受管操作（`agent_chat`、`agent_attachments`、`agent_settings`、`project_upload`、`collection_write`、`character_bio` 和 `asset_trash_store`，每项均包含 `ok` 和 `failed_checks`）。在 `/project/<id>` 以外的 Flow 页面上，`flow.frontend` 检查当前线上构建是否已验证并覆盖全部七项操作；在 `/project/<id>` 项目页内，它还会检查运行时项目 store、媒体资产 URL 以及 Agent 与上传导出符号和页面服务。顶层 `ok` 仅在构建已验证、全部检查通过且七项操作均为 `ok: true` 时才为 `true`。
+
+`frontend_pin` 包含 `enabled`。固定功能启用时，它还包含 `live_build`（Google 最近一次提供的构建标签，可能为 `null`）、`pinned_build`（当前应答页面请求的已保存构建，可能为 `null`）、`snapshots`（已保存的构建标签，从新到旧）、`capturing`（`flow-mcp` 正在保存的构建，可能为 `null`）和 `last_error`。`frontend_snapshots_dir` 是快照目录。参见[前端固定](#前端固定)。
 
 ### `flow_login`
 

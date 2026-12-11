@@ -31,10 +31,22 @@ Google Flow は新しいフロントエンドビルドを頻繁に公開し、�
 | チェック | コマンド | ログイン | 確認内容 |
 | :--- | :--- | :--- | :--- |
 | ビルド形式 | `cargo xtask contracts` | 不要（オフライン） | `VERIFIED_BUILDS` の各ビルドが、7 つの管理対象オペレーションと必要なすべての名前を定義していること。`cargo xtask check` と `cargo xtask ci` にこのチェックが含まれます。 |
-| `flow-build` | `flow-mcp doctor` | 不要 | 稼働中の Google Flow ページのビルドラベルが `VERIFIED_BUILDS` にあること。 |
+| `flow-build` | `flow-mcp doctor` | 不要 | 稼働中の Google Flow ページのビルドラベルが `VERIFIED_BUILDS` にあること。固定されたページでは結果は `warn` になります。 |
 | オペレーションのプローブ | プロジェクトページで `flow_status` に `{"probe": true}` を指定 | 必要 | `flow.frontend.operations` が、稼働中のページでの 7 つのオペレーションの状態と `failed_checks` を示します。 |
 
 `Flow Contracts` ワークフローは、6 時間ごとに未ログイン状態でビルド形式のチェックと `doctor` を実行し、結果の表を実行サマリーに書き込みます。スケジュール実行が失敗すると、Issue `Google Flow front-end drift` を作成または更新します。その後の実行が成功すると、その Issue を閉じます。新しいビルドを追加するには、`.claude/skills/flow-frontend-compat/SKILL.md` に従ってください。
+
+### フロントエンドの固定
+
+`flow-mcp` は、検証済みの Flow フロントエンドビルドをそれぞれローカルに保存します。Google が未検証のビルドを公開すると、`flow-mcp` は保存済みの最新ビルドを読み込み、ツールは引き続き動作します。
+
+- **保存**：サインイン済みの Flow ページが検証済みビルドを読み込むと、`flow-mcp` はそのビルドのベーススクリプトとすべての遅延モジュールを Google からダウンロードし、ページドキュメントとともに `<home>/frontend-snapshots/<build>/` に保存します（Unix ではファイル権限 `0600`）。保存したページからセッション値を取り除き、最新の 3 つのスナップショットだけを残します。
+- **固定**：サインイン済みの Flow ページが未検証のビルドを読み込むと、`flow-mcp` はそのページのページリクエストとスクリプトリクエストに、保存済みの最新の検証済みビルドで応答します。固定されたページは、稼働中のページのセッション値と Cookie を使います。Flow バックエンドへのリクエストは通常どおり Google に送られます。固定されたページでは Chrome のキャッシュは無効です。
+- **状態**：`flow_status` の `frontend_pin` フィールドが状態を示します。固定されたページでは `flow.frontend.build` は保存済みビルドになり、`flow-mcp doctor` は `flow-build` を `warn` として 2 つのビルドラベルとともに報告します。
+- **制限**：固定にはスナップショットが必要です。新規インストールでは、検証済みビルドを一度読み込むまでページを固定できません。未サインインのページは固定されません。Flow バックエンドが保存済みフロントエンドのサポートを終了すると、ツールが失敗することがあります。その場合は `flow-mcp` を更新してください。
+- **無効化**：`--no-frontend-pin`（または `FLOW_MCP_NO_FRONTEND_PIN=1`）を指定して `flow-mcp` を起動すると、常に稼働中のビルドを使います。新しいビルドを検証するときはこのオプションを使ってください。
+
+スナップショットには Google が所有するスクリプトが含まれます。公開しないでください。
 
 ### HTTP トランスポート
 
@@ -56,11 +68,12 @@ Google Flow は新しいフロントエンドビルドを頻繁に公開し、�
 
 | オプション | 環境変数 | 効果 | 既定値と範囲 |
 | :--- | :--- | :--- | :--- |
-| `--home <PATH>` | `FLOW_MCP_HOME` | `flow-mcp.db`、`downloads/`、`cookies.json`、`chrome-profile/` のルートディレクトリを設定する | `~/.flow-mcp` |
+| `--home <PATH>` | `FLOW_MCP_HOME` | `flow-mcp.db`、`downloads/`、`cookies.json`、`chrome-profile/`、`frontend-snapshots/` のルートディレクトリを設定する | `~/.flow-mcp` |
 | `--chrome <PATH>` | `FLOW_MCP_CHROME` | Chrome または Chromium バイナリのパスを設定する | OS パスおよび Playwright キャッシュ |
 | `--cdp-port <PORT>` | `FLOW_MCP_CDP_PORT` | ローカル Chrome DevTools Protocol TCP ポートを固定する | エフェメラルポート。`1..=65535` |
 | `--pause <MIN[,MAX]>` | `FLOW_MCP_PAUSE` | キュー実行ジョブ間のランダムな休止秒数を設定する。値が 1 つの場合は固定の休止、`0` は休止なし | `25,70`。`0..=86400`、`MIN` は `MAX` 以下 |
 | `--headless` | `FLOW_MCP_HEADLESS` | バックグラウンドの Chrome をウィンドウ表示ではなく `--headless=new` で実行する。ディスプレイのないマシンで使う。Google Flow はヘッドレス Chrome の生成を不審なアクティビティとして拒否することがある | オフ：Chrome はウィンドウを表示する。ジョブ実行中はそのウィンドウを閉じたり操作したりしない |
+| `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | 検証済みの Flow フロントエンドビルドを保存せず、ページを保存済みビルドに固定しない。[フロントエンドの固定](#フロントエンドの固定)を参照 | オフ：固定は有効。 |
 | `-h`, `--help` | — | ヘルプを表示して終了する | — |
 | `-V`, `--version` | — | バージョンを表示して終了する | — |
 
@@ -103,6 +116,8 @@ Google Flow 認証状態、アクティブプロジェクト、`JobQueue`、SQLi
 `{ flow: FlowStatus, queue: [...], downloads_count, home, db_path, downloads_dir, cookies_saved, profile_dir, ... }` を返します。プロジェクトを自動的に開いたり作成したりしません。
 
 Google Flow のどのページでも、`flow.frontend` に `build`（Flow フロントエンドのビルドラベル。`null` の場合あり）、`ok`、`checks`、`operations` が入ります。各チェックには `name`、`ok`、`detail` があり、ページやプロジェクトを変更しません。`operations` は 7 つの管理対象操作（`agent_chat`、`agent_attachments`、`agent_settings`、`project_upload`、`collection_write`、`character_bio`、`asset_trash_store`）を報告し、それぞれに `ok` と `failed_checks` が含まれます。`/project/<id>` 以外のページでは、現在の Flow ビルドが 7 つの操作すべてで検証済みかどうかを確認します。`/project/<id>` 内では、ランタイムのプロジェクト store、メディアタイルの URL、および Agent とアップロードのエクスポートとページサービスも確認します。トップレベルの `ok` は、ビルドが検証済みで、すべてのチェックに合格し、7 つの操作すべてが `ok` になったときにのみ `true` になります。
+
+`frontend_pin` には `enabled` が入ります。固定が有効な場合は、`live_build`（Google が最後に配信したビルドラベル。`null` の場合あり）、`pinned_build`（現在ページリクエストに応答している保存済みビルド。`null` の場合あり）、`snapshots`（保存済みビルドラベル。新しい順）、`capturing`（`flow-mcp` が保存中のビルド。`null` の場合あり）、`last_error` も入ります。`frontend_snapshots_dir` はスナップショットのディレクトリです。[フロントエンドの固定](#フロントエンドの固定)を参照してください。
 
 ### `flow_login`
 

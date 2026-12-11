@@ -4,7 +4,7 @@ All parameters are in `docs/en/tools-reference.md` of the repository. This page 
 
 ## Session
 
-- `flow_status`: `{}` reads the state. `flow.frontend` is present only on a Flow page. `{"probe": true}` checks the active page without navigation.
+- `flow_status`: `{}` reads the state. `flow.frontend` is present only on a Flow page. `{"probe": true}` checks the active page without navigation. When `frontend_pin.pinned_build` is set, the page uses a saved front-end build and the tools operate as usual.
 - `flow_login`: `{"action": "login", "wait": true, "timeout_secs": 180}`. Other actions: `status`, `logout`, `sync_cookies`, `save_cookies`. Use `"force": true` to start from a clean profile.
 - `flow_projects`: `{"action": "list"}`.
 - `flow_new_project`: `{"title": "My project"}`.
