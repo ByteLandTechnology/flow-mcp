@@ -55,6 +55,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!("esbuild failed ({}): {}", output.status, stderr.trim()).into());
     }
 
+    write_verified_builds(&manifest_dir, &out_dir)
+}
+
+/// Writes the build labels in `VERIFIED_BUILDS` to `$OUT_DIR/verified_builds.txt`, one on each line.
+fn write_verified_builds(manifest_dir: &Path, out_dir: &Path) -> Result<(), Box<dyn Error>> {
+    const ENTRY_START: &str = "[\"boq_labs-ai-sandbox-frontend_";
+    let mut labels = Vec::new();
+    for file in ["ts/frontend_builds.ts", "ts/frontend_recent.ts"] {
+        let source = fs::read_to_string(manifest_dir.join(file))?;
+        let mut rest = source.as_str();
+        while let Some(at) = rest.find(ENTRY_START) {
+            rest = &rest[at + 2..];
+            let Some(end) = rest.find('"') else {
+                break;
+            };
+            let label = &rest[..end];
+            if !labels.iter().any(|known| known == label) {
+                labels.push(label.to_string());
+            }
+        }
+    }
+    if labels.is_empty() {
+        return Err("no verified Flow build labels found in ts/".into());
+    }
+    fs::write(out_dir.join("verified_builds.txt"), labels.join("\n"))?;
     Ok(())
 }
 

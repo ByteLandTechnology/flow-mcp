@@ -16,6 +16,7 @@ use tokio::sync::{Mutex, broadcast, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::engine::NetworkResponseEvent;
+use crate::frontend_pin::FrontendPin;
 
 /// Error object returned inside a CDP JSON-RPC response frame.
 #[derive(Debug, Deserialize)]
@@ -74,7 +75,7 @@ type WsSink = futures_util::stream::SplitSink<
 >;
 
 /// Shared WebSocket transport state for one CDP connection.
-struct CdpTransport {
+pub(crate) struct CdpTransport {
     /// Serialized outbound WebSocket sink.
     sink: Mutex<WsSink>,
     /// In-flight command response channels.
@@ -98,7 +99,12 @@ impl CdpTransport {
     }
 
     /// Sends one CDP command and waits up to `timeout` for its reply frame.
-    async fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
+    pub(crate) async fn call(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         {
@@ -157,27 +163,36 @@ impl Drop for CdpConnection {
 
 impl CdpConnection {
     /// Connects to `ws_url` and enables `Page`, `Runtime`, `DOM`, and `Network` domains.
+    ///
+    /// When `pin` is set, the connection also pauses Flow page and script requests for the front-end pin.
     pub(crate) async fn connect_page(
         ws_url: &str,
         network_tx: broadcast::Sender<NetworkResponseEvent>,
+        pin: Option<Arc<FrontendPin>>,
     ) -> Result<Self> {
-        let conn = Self::connect_raw(ws_url, Some(network_tx)).await?;
+        let pauses_requests = pin.is_some();
+        let conn = Self::connect_raw(ws_url, Some(network_tx), pin).await?;
         conn.call("Page.enable", json!({})).await?;
         conn.call("Runtime.enable", json!({})).await?;
         conn.call("DOM.enable", json!({})).await?;
         conn.call("Network.enable", json!({})).await?;
+        if pauses_requests {
+            conn.call("Fetch.enable", FrontendPin::fetch_params())
+                .await?;
+        }
         Ok(conn)
     }
 
     /// Connects to `ws_url` without enabling page domains.
     pub(crate) async fn connect_basic(ws_url: &str) -> Result<Self> {
-        Self::connect_raw(ws_url, None).await
+        Self::connect_raw(ws_url, None, None).await
     }
 
     /// Opens the WebSocket connection and spawns the inbound frame dispatcher task.
     async fn connect_raw(
         ws_url: &str,
         network_tx: Option<broadcast::Sender<NetworkResponseEvent>>,
+        pin: Option<Arc<FrontendPin>>,
     ) -> Result<Self> {
         let (ws_stream, _) = tokio::time::timeout(
             Duration::from_secs(10),
@@ -253,6 +268,14 @@ impl CdpConnection {
                                 )
                                 .await;
                         });
+                    }
+                    continue;
+                }
+                if method == "Fetch.requestPaused" {
+                    if let (Some(pin), Some(t), Some(params)) =
+                        (pin.as_ref(), weak_transport.upgrade(), frame.params)
+                    {
+                        tokio::spawn(Arc::clone(pin).on_request_paused(t, params));
                     }
                     continue;
                 }
