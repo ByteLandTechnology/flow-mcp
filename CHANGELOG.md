@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.13.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.12.0...v2.13.0) (2026-12-11)
+
+
+### Features
+
+* pin pages to a saved verified front-end build ([ac230ca](https://github.com/ByteLandTechnology/flow-mcp/commit/ac230ca509cbccf832dcb9b87a57766c9c38251c))
+* report front-end drift in the run summary and an issue ([#77](https://github.com/ByteLandTechnology/flow-mcp/issues/77)) ([e50c945](https://github.com/ByteLandTechnology/flow-mcp/commit/e50c945dea3ab54e8df654e7ef56c78f0100e4eb))
+
+
+### Bug Fixes
+
+* **flow:** keep the pin state for each page and replace addresses once ([5a3e9d9](https://github.com/ByteLandTechnology/flow-mcp/commit/5a3e9d999cf3cd851bff0d1636826b9406e0a5dd))
+
 ## [2.12.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.11.1...v2.12.0) (2026-12-10)
 
 
