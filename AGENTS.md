@@ -22,7 +22,7 @@ The command `cargo xtask ci` checks most of these rules.
 - Write `cookies.json`, `flow-mcp.db`, and `flow-mcp.lock` with `0600` permissions, and create `<home>/chrome-profile` with `0700` permissions on Unix.
 - Take an exclusive lock on `<home>/flow-mcp.lock` before Chrome starts, and keep it until the process stops. Stop orphaned Chrome processes on `<home>/chrome-profile` only while the process holds this lock.
 - Store the SQLite index, all downloads, cookies, the persistent Chrome profile, and the front-end snapshots under `<home>`.
-- Save front-end snapshots only in `<home>/frontend-snapshots/<build>/` with `0600` files, and without session values in the saved page. Do not put Google Flow scripts in this repository or in a release package.
+- Save front-end snapshots only in `<home>/frontend-snapshots/<build>/` with `0600` files, and without the `WIZ_global_data` session values in the saved page. Do not put Google Flow scripts in this repository or in a release package.
 - Preserve natural download file names from `Content-Disposition`, the URL path, or `<asset_id>.<ext>`.
 - Keep build outputs, `node_modules`, SQLite databases, downloaded media, local browser profiles, and credentials outside Git.
 
