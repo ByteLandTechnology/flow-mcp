@@ -231,9 +231,50 @@ fn without_session_data(html: &str, build: &str) -> Option<String> {
     ))
 }
 
+/// Replaces each occurrence of a first text of `pairs` in `text` with its second text.
+///
+/// The function reads `text` one time, so it does not change a text that it wrote. When two first texts start at the same position, the longer one applies.
+fn replace_each(text: &str, pairs: &[(String, String)]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    loop {
+        let next = pairs
+            .iter()
+            .filter_map(|(from, to)| rest.find(from.as_str()).map(|at| (at, from, to)))
+            .min_by(|a, b| a.0.cmp(&b.0).then(b.1.len().cmp(&a.1.len())));
+        let Some((at, from, to)) = next else {
+            out.push_str(rest);
+            return out;
+        };
+        out.push_str(&rest[..at]);
+        out.push_str(to);
+        rest = &rest[at + from.len()..];
+    }
+}
+
+/// Returns the text pairs that change the address of the saved page into the address of the live page.
+fn address_pairs(saved_url: &str, live_url: &str) -> Option<Vec<(String, String)>> {
+    let mut pairs = vec![
+        (percent_encode(saved_url), percent_encode(live_url)),
+        (
+            saved_url.replace('&', "&amp;"),
+            live_url.replace('&', "&amp;"),
+        ),
+        (saved_url.to_string(), live_url.to_string()),
+    ];
+    let saved_path = url::Url::parse(saved_url).ok()?.path().to_string();
+    let live_path = url::Url::parse(live_url).ok()?.path().to_string();
+    if saved_path.len() > 1 {
+        pairs.push((percent_encode(&saved_path), percent_encode(&live_path)));
+        pairs.push((saved_path, live_path));
+    }
+    pairs.retain(|(from, to)| !from.is_empty() && from != to);
+    Some(pairs)
+}
+
 /// Builds the page that pins a session to the saved build.
 ///
-/// The result is the saved document with the session values of the live document. It keeps the saved build label, and it replaces the address of the saved page with the address of the live page.
+/// The result is the saved document with the session values of the live document. It keeps the saved build label, and it replaces the address of the saved page with the address of the live page. The address change does not apply to the live session values.
 pub(crate) fn pinned_html(
     saved_html: &str,
     live_html: &str,
@@ -244,29 +285,13 @@ pub(crate) fn pinned_html(
     let (_, mut merged) = wiz_data(live_html)?;
     merged.insert("cfb2h".to_string(), saved.get("cfb2h")?.clone());
     let text = serde_json::to_string(&merged).ok()?.replace('<', "\\u003c");
-    let mut html = format!(
+    let pairs = address_pairs(saved_url, live_url)?;
+    Some(format!(
         "{}{}{}",
-        &saved_html[..span.start],
+        replace_each(&saved_html[..span.start], &pairs),
         text,
-        &saved_html[span.end..]
-    );
-    if saved_url != live_url {
-        html = html
-            .replace(&percent_encode(saved_url), &percent_encode(live_url))
-            .replace(
-                &saved_url.replace('&', "&amp;"),
-                &live_url.replace('&', "&amp;"),
-            )
-            .replace(saved_url, live_url);
-        let saved_path = url::Url::parse(saved_url).ok()?.path().to_string();
-        let live_path = url::Url::parse(live_url).ok()?.path().to_string();
-        if saved_path.len() > 1 && saved_path != live_path {
-            html = html
-                .replace(&percent_encode(&saved_path), &percent_encode(&live_path))
-                .replace(&saved_path, &live_path);
-        }
-    }
-    Some(html)
+        replace_each(&saved_html[span.end..], &pairs)
+    ))
 }
 
 /// Parts of the script URLs of one build.

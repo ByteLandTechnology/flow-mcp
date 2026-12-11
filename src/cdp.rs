@@ -16,7 +16,7 @@ use tokio::sync::{Mutex, broadcast, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::engine::NetworkResponseEvent;
-use crate::frontend_pin::FrontendPin;
+use crate::frontend_pin::{FrontendPin, PagePin};
 
 /// Error object returned inside a CDP JSON-RPC response frame.
 #[derive(Debug, Deserialize)]
@@ -202,6 +202,7 @@ impl CdpConnection {
         .with_context(|| format!("Timed out connecting to Chrome CDP WebSocket at {}", ws_url))?
         .with_context(|| format!("Failed to connect to Chrome CDP WebSocket at {}", ws_url))?;
 
+        let pin = pin.map(PagePin::new);
         let (sink, mut stream) = ws_stream.split();
         let transport = Arc::new(CdpTransport {
             sink: Mutex::new(sink),

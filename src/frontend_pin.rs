@@ -31,8 +31,8 @@ const EMPTY_SCRIPT: &str = "\"use strict\";\n";
 struct PinState {
     /// Build label of the newest page document that Google served.
     live_build: Option<String>,
-    /// Snapshot that answers requests while the live build is not verified.
-    pinned: Option<Arc<Snapshot>>,
+    /// Build label of the snapshot that answered the newest page document, if a snapshot answered it.
+    pinned_build: Option<String>,
     /// Build label of the capture that runs now.
     capturing: Option<String>,
     /// Message of the newest capture or pin failure.
@@ -79,10 +79,7 @@ impl FrontendPin {
         let (live, pinned, capturing, last_error) = match self.state.lock() {
             Ok(state) => (
                 state.live_build.clone(),
-                state
-                    .pinned
-                    .as_ref()
-                    .map(|snapshot| snapshot.manifest.build.clone()),
+                state.pinned_build.clone(),
                 state.capturing.clone(),
                 state.last_error.clone(),
             ),
@@ -105,12 +102,61 @@ impl FrontendPin {
         }
     }
 
-    /// Returns the snapshot that answers requests now.
+    /// Saves a snapshot of the live verified build in a background task, one build at a time.
+    fn start_capture(self: &Arc<Self>, page: LivePage) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if state.capturing.is_some() {
+            return;
+        }
+        state.capturing = Some(page.build.clone());
+        drop(state);
+
+        let pin = Arc::clone(self);
+        tokio::spawn(async move {
+            let result = capture(page).await;
+            pin.update(|state| {
+                state.capturing = None;
+                state.last_error = result.err().map(|error| format!("{error:#}"));
+            });
+        });
+    }
+}
+
+/// Front-end pin of one page connection.
+///
+/// Each page keeps its own snapshot, because two pages can get different live builds while Google ships a build.
+pub(crate) struct PagePin {
+    /// Pin state that all pages of one Chrome process share.
+    shared: Arc<FrontendPin>,
+    /// Snapshot that answers the script requests of this page, set by the newest page document.
+    pinned: Mutex<Option<Arc<Snapshot>>>,
+}
+
+impl PagePin {
+    /// Creates the pin of one page connection.
+    pub(crate) fn new(shared: Arc<FrontendPin>) -> Arc<Self> {
+        Arc::new(Self {
+            shared,
+            pinned: Mutex::new(None),
+        })
+    }
+
+    /// Returns the snapshot that answers the script requests of this page now.
     fn pinned(&self) -> Option<Arc<Snapshot>> {
-        self.state
-            .lock()
-            .ok()
-            .and_then(|state| state.pinned.clone())
+        self.pinned.lock().ok().and_then(|pinned| pinned.clone())
+    }
+
+    /// Sets the snapshot of this page, and records its build label in the shared state.
+    fn set_pinned(&self, snapshot: Option<Arc<Snapshot>>) {
+        let build = snapshot
+            .as_ref()
+            .map(|snapshot| snapshot.manifest.build.clone());
+        if let Ok(mut pinned) = self.pinned.lock() {
+            *pinned = snapshot;
+        }
+        self.shared.update(|state| state.pinned_build = build);
     }
 
     /// Answers one `Fetch.requestPaused` event, or lets the request continue.
@@ -121,7 +167,8 @@ impl FrontendPin {
         let answered = match self.answer(&cdp, request_id, &params).await {
             Ok(answered) => answered,
             Err(error) => {
-                self.update(|state| state.last_error = Some(format!("{error:#}")));
+                self.shared
+                    .update(|state| state.last_error = Some(format!("{error:#}")));
                 false
             }
         };
@@ -137,12 +184,7 @@ impl FrontendPin {
     }
 
     /// Returns true when this call answered the paused request.
-    async fn answer(
-        self: &Arc<Self>,
-        cdp: &CdpTransport,
-        request_id: &str,
-        params: &Value,
-    ) -> Result<bool> {
+    async fn answer(&self, cdp: &CdpTransport, request_id: &str, params: &Value) -> Result<bool> {
         let url = params
             .pointer("/request/url")
             .and_then(Value::as_str)
@@ -161,7 +203,7 @@ impl FrontendPin {
 
     /// Reads the live page document, starts a capture for a verified build, or pins the page.
     async fn answer_document(
-        self: &Arc<Self>,
+        &self,
         cdp: &CdpTransport,
         request_id: &str,
         url: &str,
@@ -172,12 +214,13 @@ impl FrontendPin {
             return Ok(false);
         };
         let headers = response_headers(params);
-        self.update(|state| state.live_build = Some(info.build.clone()));
+        self.shared
+            .update(|state| state.live_build = Some(info.build.clone()));
 
         if is_verified_build(&info.build) {
-            self.update(|state| state.pinned = None);
+            self.set_pinned(None);
             if info.signed_in && !has_snapshot(&info.build) {
-                self.start_capture(LivePage {
+                self.shared.start_capture(LivePage {
                     build: info.build,
                     url: url.to_string(),
                     html: live_html,
@@ -202,7 +245,7 @@ impl FrontendPin {
         let mut response_headers = snapshot.manifest.page_headers.clone();
         response_headers.extend(headers.into_iter().filter(is_cookie));
 
-        self.update(|state| state.pinned = Some(Arc::new(snapshot)));
+        self.set_pinned(Some(Arc::new(snapshot)));
         // Chrome answers a cached script without a request, so the cache stays off on a pinned page.
         // Chrome replies to this command only after the paused request continues, so the two calls run together.
         let cache_off = cdp.call(
@@ -242,27 +285,6 @@ impl FrontendPin {
             return Ok(true);
         }
         Ok(false)
-    }
-
-    /// Saves a snapshot of the live verified build in a background task, one build at a time.
-    fn start_capture(self: &Arc<Self>, page: LivePage) {
-        let Ok(mut state) = self.state.lock() else {
-            return;
-        };
-        if state.capturing.is_some() {
-            return;
-        }
-        state.capturing = Some(page.build.clone());
-        drop(state);
-
-        let pin = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = capture(page).await;
-            pin.update(|state| {
-                state.capturing = None;
-                state.last_error = result.err().map(|error| format!("{error:#}"));
-            });
-        });
     }
 }
 
