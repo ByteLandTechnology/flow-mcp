@@ -32,6 +32,7 @@ Google 认证会在交互登录期间检查设备绑定会话凭据（DBSC）与
 2. **`ManagedChrome`（默认后台模式）**：
    - 在 `<home>/chrome-profile` 上启动带可见窗口的 Chrome（使用 `--headless` 时为无头 Chrome），并建立本地 WebSocket CDP 连接（`--cdp-port`、`FLOW_MCP_CDP_PORT` 或随机端口 `0`）。
    - 在页面加载时执行内嵌的 `flow_runtime.js` IIFE 包，并通过 `WIZ_global_data` 令牌与只读 Flow 后端探测验证工作区访问权限。
+   - 通过 CDP `Fetch` 域暂停 Flow 页面请求和 Flow 脚本请求。`flow-mcp` 借此把已验证的前端构建保存到 `<home>/frontend-snapshots`，并在线上构建未验证时把页面固定到已保存的构建。`--no-frontend-pin` 可关闭此功能。
 3. **显式 Cookie 导出与导入**：
    - 常规登录、状态检查与下载流程直接使用 `<home>/chrome-profile`，不自动读写 `<home>/cookies.json`。
    - 显式调用 `save_cookies` 与 `sync_cookies` 时，会将 `google.com`、`labs.google`、`googleusercontent.com` 与 `gstatic.com` 的归一化 Cookie 原子写入 `<home>/cookies.json`（Unix 权限 `0600`），同时保留 `__Host-` 前缀以及无前导点域名的仅主机作用域。

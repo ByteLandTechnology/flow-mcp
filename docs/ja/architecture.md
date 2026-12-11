@@ -32,6 +32,7 @@ Google 認証は、対話型サインイン中に Device Bound Session Credentia
 2. **`ManagedChrome`（既定のバックグラウンドモード）**：
    - `<home>/chrome-profile` 上でローカル WebSocket CDP 接続（`--cdp-port`、`FLOW_MCP_CDP_PORT`、またはポート `0`）付きのウィンドウ表示の Chrome（`--headless` 指定時はヘッドレス Chrome）を起動します。
    - ページ読み込み時に埋め込み済み `flow_runtime.js` IIFE バンドルを実行し、`WIZ_global_data` トークンと読み取り専用の Flow バックエンドプローブでワークスペースアクセスを検証します。
+   - CDP の `Fetch` ドメインで Flow のページリクエストとスクリプトリクエストを一時停止します。これにより `flow-mcp` は検証済みフロントエンドビルドを `<home>/frontend-snapshots` に保存し、稼働中のビルドが未検証のときにページを保存済みビルドに固定します。`--no-frontend-pin` でこの機能を無効にできます。
 3. **明示的な Cookie エクスポートとインポート**：
    - 通常のサインイン、状態確認、およびダウンロード操作は `<home>/cookies.json` を読み書きせず、`<home>/chrome-profile` を直接使用します。
    - 明示的な `save_cookies` と `sync_cookies` アクションは、`__Host-` プレフィックスと先頭ドットなしドメインのホスト限定スコープを保持したまま、`google.com`、`labs.google`、`googleusercontent.com`、`gstatic.com` の正規化済み Cookie を `<home>/cookies.json`（Unix 権限 `0600`）へ原子的に書き込みます。

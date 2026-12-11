@@ -14,7 +14,8 @@ Write all English text in ASD-STE100. Obey `AGENTS.md`. Put test tools, bundles,
 1. Find the running server version. Run `flow-mcp --version` and `ps` for the `flow-mcp serve` process. The MCP client caches `npx @flow-mcp/cli@latest`. A cached old version fails on a new build, and the fix is a restart (`/mcp` reconnect, or delete the `~/.npm/_npx/<hash>` directory). Do not change code before this check.
 2. Call `flow_status` with `{"probe": true}` on a project page. Read `flow.frontend`: `build`, `ok`, and `operations.*.failed_checks`.
 3. If `verified_build` fails, the build is new. Go to section 2.
-4. If the build is verified but one operation fails, a name in that operation is wrong. Go to section 5.
+4. If `frontend_pin.pinned_build` is set, the page uses a saved build and the tools operate. The build in `frontend_pin.live_build` is new and has no support. Go to section 2.
+5. If the build is verified but one operation fails, a name in that operation is wrong. Go to section 5.
 
 The seven operations are `agent_settings`, `agent_chat`, `agent_attachments`, `project_upload`, `asset_trash_store`, `collection_write`, and `character_bio`. `flow-mcp doctor --json` and the `Flow Contracts` workflow run the same check.
 
@@ -31,8 +32,8 @@ The seven operations are `agent_settings`, `agent_chat`, `agent_attachments`, `p
 
 Closure names only change between builds. Compare the old bundle with the new bundle, so you must keep both.
 
-1. After you verify a build, save its JavaScript bundles outside the repository (for example `~/flow-bundles/<build>/`). Flow serves only the newest build, so you cannot fetch an old bundle later. If no old bundle exists, use only live inspection and structure searches.
-2. Open a Flow project in the Chrome that `flow-mcp` controls. Start a separate test server with the built binary, a copy of the home directory, and `--cdp-port <port>`. Only one `flow-mcp` process can hold the lock for a home directory.
+1. `flow-mcp` saves `base.js` and `modules.js` of each verified build in `<home>/frontend-snapshots/<build>/` when a signed-in page loads that build. Use these files as the old bundle. If they are absent, save the bundles outside the repository after you verify a build (for example `~/flow-bundles/<build>/`). Google removes the scripts of old builds from its servers after some time, so do not rely on a later download. If no old bundle exists, use only live inspection and structure searches.
+2. Open a Flow project in the Chrome that `flow-mcp` controls. Start a separate test server with the built binary, a copy of the home directory, `--no-frontend-pin`, and `--cdp-port <port>`. Without `--no-frontend-pin`, a signed-in page can load a saved build and not the new build. Only one `flow-mcp` process can hold the lock for a home directory.
 3. List `script[src]` and the page resource entries over CDP. Download each file with `fetch`. Save each file as `<buildhash>__<name>.js`.
 
 ## 4. Find the new names
@@ -68,7 +69,7 @@ Write the result into the new format files. Keep the same shape as the previous 
 
 ## 6. Verify
 
-1. Build the binary and run it with a copy of the home directory. Do not use a mock. Use a test project and delete it at the end.
+1. Build the binary and run it with a copy of the home directory and `--no-frontend-pin`. Do not use a mock. Use a test project and delete it at the end.
 2. `flow_status` with `probe: true` must show `frontend.ok: true` and all seven operations `ok`.
 3. Run the live matrix. Each item must succeed, not only start:
    - Agent: read and write settings and memory cards, create a session, `send_message`, `get_turn`, rename, stop, delete, send attachments (asset ID and local file), complete one turn. The default image model costs 0 credits. A video request raises a permission card (about 12 credits).

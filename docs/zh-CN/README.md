@@ -29,6 +29,8 @@ flow-mcp --help
 
 运行 `flow-mcp doctor` 可检查 Chrome 二进制文件、`<home>` 权限、线上 Google Flow 前端构建以及登录状态；任一检查失败时退出状态码为 `1`。
 
+Google 发布尚未验证的 Flow 前端构建时，`flow-mcp` 会把已登录的页面固定到保存在 `<home>/frontend-snapshots` 中的最新已验证构建。参见[前端固定](tools-reference.md#前端固定)。
+
 安装 `@flow-mcp/cli` 时，`npm` 会一并安装匹配的可选平台包（`@flow-mcp/darwin-arm64`、`@flow-mcp/darwin-x64`、`@flow-mcp/linux-arm64`、`@flow-mcp/linux-x64`、`@flow-mcp/win32-arm64` 或 `@flow-mcp/win32-x64`）。Linux 预编译包使用 `glibc`。在 `musl` 系统（例如 Alpine Linux）上，请从源码编译。
 
 > [!IMPORTANT]
