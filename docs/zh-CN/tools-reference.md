@@ -40,7 +40,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 `flow-mcp` 会把每个已验证的 Flow 前端构建保存在本机。Google 发布尚未验证的构建时，`flow-mcp` 改为加载最新保存的构建，工具继续可用。
 
-- **保存**：已登录的 Flow 页面加载已验证的构建时，`flow-mcp` 从 Google 下载该构建的基础脚本和全部懒加载模块，连同页面文档保存到 `<home>/frontend-snapshots/<build>/`（Unix 上文件权限为 `0600`）。保存的页面不含会话值；只保留最新的三个快照。
+- **保存**：已登录的 Flow 页面加载已验证的构建时，`flow-mcp` 从 Google 下载该构建的基础脚本和全部懒加载模块，连同页面文档保存到 `<home>/frontend-snapshots/<build>/`（Unix 上文件权限为 `0600`）。保存的页面不含 `WIZ_global_data` 中的会话值；只保留最新的三个快照。保存的页面仍含有 Google 账号栏中的账号名称和邮箱地址。
 - **固定**：已登录的 Flow 页面加载未验证的构建时，`flow-mcp` 用最新保存的已验证构建应答该页面的页面请求和脚本请求。固定后的页面使用线上页面的会话值和 Cookie，发往 Flow 后端的请求照常发送给 Google。固定页面上 Chrome 缓存处于关闭状态。
 - **状态**：`flow_status` 的 `frontend_pin` 字段显示状态。在固定页面上，`flow.frontend.build` 是保存的构建，`flow-mcp doctor` 把 `flow-build` 报告为 `warn` 并给出两个构建标签。
 - **限制**：固定需要快照，因此新安装在加载过一个已验证构建之前无法固定页面。未登录的页面不会被固定。如果 Flow 后端不再支持保存的前端，工具可能失败，此时请升级 `flow-mcp`。

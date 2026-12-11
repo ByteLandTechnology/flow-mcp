@@ -219,7 +219,7 @@ fn percent_encode(text: &str) -> String {
 
 /// Returns `html` with only the build label in `WIZ_global_data`.
 ///
-/// The other values belong to one session, and a pinned page takes them from the live document.
+/// The other values belong to one session, and a pinned page takes them from the live document. The account bar of the page keeps the account name and the email address.
 fn without_session_data(html: &str, build: &str) -> Option<String> {
     let (span, _) = wiz_data(html)?;
     let text = serde_json::to_string(&json!({ "cfb2h": build })).ok()?;
