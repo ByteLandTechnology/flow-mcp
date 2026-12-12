@@ -55,7 +55,7 @@ export const DECEMBER_10_AGENT: AgentChatFormat = {
   wire: {
     methods: {
       stop: "kA",
-      busy: "ma",
+      busy: "na",
       deleteSession: "DP",
       renameSession: "Ofa",
       clearSession: "DP",
