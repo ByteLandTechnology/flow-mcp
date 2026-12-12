@@ -13,6 +13,16 @@ const MAX_MEDIA_READERS = 2;
 const MEDIA_IDLE_MS = 30_000;
 /** Maximum lifetime of one browser transfer. */
 const MEDIA_TOTAL_MS = 120_000;
+/** Maximum bytes for one inline media fetch. */
+const MAX_INLINE_MEDIA_BYTES = 33_554_432;
+
+/** Decoded Base64 media payload and content type. */
+export interface InlineMediaData {
+  /** Base64 media bytes. */
+  b64: string;
+  /** Response media type, when supplied. */
+  contentType: string | null;
+}
 
 /** Metadata for a media stream that stays inside the page. */
 export interface MediaReadInfo {
@@ -185,5 +195,34 @@ export async function readMediaChunk(id: string): Promise<MediaReadChunk> {
     throw error;
   } finally {
     state.reading = false;
+  }
+}
+
+/** Fetches a small media resource into Base64 with byte and time limits. */
+export async function fetchMediaBase64(
+  u: string,
+  expectedKind: string,
+  limit = MAX_INLINE_MEDIA_BYTES,
+): Promise<InlineMediaData> {
+  if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid media byte limit");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MEDIA_IDLE_MS);
+  try {
+    const response = await openMediaResponse(u, controller.signal);
+    const contentType = response.headers.get("content-type");
+    checkMediaType(contentType, expectedKind);
+    const length = Number(response.headers.get("content-length"));
+    if (Number.isFinite(length) && length > limit) throw new Error("[download_limit] Media exceeds the byte limit");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength === 0) throw new Error("Media URL returned empty body");
+    if (bytes.byteLength > limit) throw new Error("[download_limit] Media exceeds the byte limit");
+    const parts: string[] = [];
+    for (let offset = 0; offset < bytes.byteLength; offset += 0x4000) {
+      parts.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x4000)));
+    }
+    return { b64: btoa(parts.join("")), contentType };
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
   }
 }

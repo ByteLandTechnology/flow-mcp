@@ -99,7 +99,9 @@ export const DECEMBER_04B_PREVIEW: CharacterPreviewFormat = {
 /** Character voice form fields of build 20261204.08. */
 export const DECEMBER_04B_VOICE: CharacterVoiceFormat = {
   lifecycle: "wa", destroyed: "Qa", voiceMap: "J7", selectedVoice: "tba",
-  selectedRecord: "nHa", changeEmitter: "kda", emptyMap: false,
+  selectedRecord: "qHa", changeEmitter: "Poa", emptyMap: false,
+  customFlag: "Via", presetFlag: "kz", sampleUrl: "U0",
+  audioSrc: "jHb", itemAsset: "ff", previewAudio: "Mq",
 };
 
 /** Custom voice save confirmation fields of build 20261204.08. */
