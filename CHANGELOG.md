@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.14.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.13.0...v2.14.0) (2026-12-12)
+
+
+### Features
+
+* **flow:** support Flow front end build 20261210.17_p3 ([f13d90f](https://github.com/ByteLandTechnology/flow-mcp/commit/f13d90fec1195e5ffb1558a13d6596d978e918be))
+
+
+### Bug Fixes
+
+* **flow:** read Agent sessions of build 20261210.17_p3 ([074f263](https://github.com/ByteLandTechnology/flow-mcp/commit/074f263d6b809cea589a1f1f83d653f134208baa))
+* **flow:** set the Agent busy field of build 20261210.17_p3 ([e8217cf](https://github.com/ByteLandTechnology/flow-mcp/commit/e8217cff42d0e5cf665db413ca72be457e281081))
+* **flow:** stop calling page methods to find the prompt box ([a854ac2](https://github.com/ByteLandTechnology/flow-mcp/commit/a854ac2e597b373db90bc4912d9d9900642a4ab1))
+
 ## [2.13.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.12.0...v2.13.0) (2026-12-11)
 
 
