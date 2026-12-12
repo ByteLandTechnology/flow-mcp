@@ -7,6 +7,7 @@ import { createScene } from "./angular";
 import { delay, findMediaContainer, isTrashedTile, legacyTile } from "./dom";
 import { activeProjectStoreFormat, readBuildLabel } from "./frontend_builds";
 import {
+  activeProjectStore,
   beginProjectMutation,
   clearProjectStore,
   currentProjectStore,
@@ -14,8 +15,9 @@ import {
   projectMutationPending,
   projectsToRefresh,
   refreshAfterUnknown,
+  refreshProjectStore,
 } from "./project_store";
-import { sceneContents } from "./scene_tiles";
+import { sceneContents, splitSceneClipId } from "./scene_tiles";
 import { clearStore, runtimeState } from "./state";
 import type { FlowTile, SceneClipItem, SceneOpRequest } from "./types";
 
@@ -41,7 +43,7 @@ interface ClipIdentity {
   primaryMediaId: string | null;
 }
 
-/** Expected identifiers of one clip requested in `add_clips`. */
+/** Expected identifiers of one clip requested in `create` or `add_clips`. */
 interface ExpectedClip {
   /** Source asset ID passed by the caller. */
   assetId: string;
@@ -70,7 +72,10 @@ function readClipIdentity(clip: SceneClipItem | undefined): ClipIdentity {
 /** Reads the primary media ID of a source project tile when present. */
 function sourcePrimaryMediaId(rawTile: FlowTile | undefined): string | null {
   const tile = legacyTile(rawTile);
-  const raw = tile?.primaryMediaId ?? (rawTile ? findMediaContainer(rawTile)?.[1].id : undefined) ?? null;
+  const raw =
+    tile?.primaryMediaId ??
+    (rawTile ? findMediaContainer(rawTile)?.[1].id : undefined) ??
+    null;
   return raw == null || raw === "" ? null : String(raw);
 }
 
@@ -164,6 +169,137 @@ function sceneClipsConfirmed(
   );
 }
 
+/** Counts occurrences of each workflow ID in `workflowIds`. */
+function countWorkflows(workflowIds: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const wfId of workflowIds) {
+    counts.set(wfId, (counts.get(wfId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Checks that `tile` is a settled `SCENE` tile whose active clips include `expectedCounts`. */
+function sceneClipsContain(
+  tile: FlowTile | undefined,
+  minLength: number,
+  expectedCounts: ReadonlyMap<string, number>,
+  expectedSlice?: { start: number; workflows: readonly string[] },
+): boolean {
+  if (!tile || isTrashedTile(tile) || tile.isPending === true) return false;
+  if (String(tile.type ?? "").toUpperCase() !== "SCENE") return false;
+  const clipWorkflows = sceneContents(tile)
+    .clips.map((clip) => String(clip?.workflowId ?? "").trim())
+    .filter(Boolean);
+  if (clipWorkflows.length < minLength) return false;
+  const actualCounts = countWorkflows(clipWorkflows);
+  for (const [wfId, needed] of expectedCounts.entries()) {
+    if ((actualCounts.get(wfId) ?? 0) < needed) return false;
+  }
+  if (expectedSlice && clipWorkflows.length === minLength) {
+    const { start, workflows } = expectedSlice;
+    for (let i = 0; i < workflows.length; i += 1) {
+      if (clipWorkflows[start + i] !== workflows[i]) return false;
+    }
+  }
+  return true;
+}
+
+/** Resolves one requested asset or `<sceneId>:<wfId>` ID to verified clip metadata. */
+function resolveClipTarget(
+  tiles: Map<string, FlowTile>,
+  rawId: string,
+): { ok: true; clip: ExpectedClip } | { ok: false; error: string } {
+  const clipRef = !tiles.has(rawId) ? splitSceneClipId(rawId) : null;
+  const lookupKey = clipRef ? clipRef.workflowId : rawId;
+  let sourceSceneClip: SceneClipItem | undefined;
+  if (clipRef) {
+    const sourceScene = findLiveSceneTile(tiles, clipRef.sceneId);
+    if (!sourceScene) {
+      return { ok: false, error: `asset_not_found:${rawId}` };
+    }
+    const clips = sceneContents(sourceScene).clips;
+    for (let i = clips.length - 1; i >= 0; i -= 1) {
+      if (String(clips[i]?.workflowId ?? "") === lookupKey) {
+        sourceSceneClip = clips[i];
+        break;
+      }
+    }
+    if (!sourceSceneClip) {
+      return { ok: false, error: `asset_not_found:${rawId}` };
+    }
+  }
+
+  let matched = tiles.get(lookupKey);
+  if (!matched || isTrashedTile(matched)) {
+    matched = undefined;
+    for (const candidate of tiles.values()) {
+      if (
+        candidate &&
+        !isTrashedTile(candidate) &&
+        (String(candidate.workflowId ?? "") === lookupKey ||
+          String(candidate.id ?? "") === lookupKey)
+      ) {
+        matched = candidate;
+        break;
+      }
+    }
+  }
+
+  if (!matched || isTrashedTile(matched)) {
+    if (sourceSceneClip) {
+      return {
+        ok: true,
+        clip: {
+          assetId: rawId,
+          workflowId: lookupKey,
+          primaryMediaId: readClipIdentity(sourceSceneClip).primaryMediaId,
+        },
+      };
+    }
+    return { ok: false, error: `asset_not_found:${rawId}` };
+  }
+
+  const tileType = String(matched.type ?? "").toUpperCase();
+  if (tileType !== "VIDEO") {
+    return { ok: false, error: `asset_not_video:${rawId}:${tileType || "UNKNOWN"}` };
+  }
+  if (matched.isPending === true) {
+    return { ok: false, error: `video_asset_pending:${rawId}` };
+  }
+  const wfId = String(matched.workflowId || matched.id || "").trim();
+  if (!wfId) {
+    return { ok: false, error: `video_workflow_id_missing:${rawId}` };
+  }
+  return {
+    ok: true,
+    clip: {
+      assetId: rawId,
+      workflowId: wfId,
+      primaryMediaId:
+        (sourceSceneClip ? readClipIdentity(sourceSceneClip).primaryMediaId : null) ??
+        sourcePrimaryMediaId(matched),
+    },
+  };
+}
+
+/** Validates that every ID in `assetIds` resolves to a live `VIDEO` workflow clip. */
+function resolveVerifiedVideoClips(
+  tiles: Map<string, FlowTile>,
+  assetIds: readonly string[],
+): { ok: true; clips: ExpectedClip[] } | { ok: false; error: string } {
+  const clips: ExpectedClip[] = [];
+  for (const raw of assetIds) {
+    const trimmed = String(raw ?? "").trim();
+    if (!trimmed) {
+      return { ok: false, error: "empty_asset_id" };
+    }
+    const resolved = resolveClipTarget(tiles, trimmed);
+    if (!resolved.ok) return resolved;
+    clips.push(resolved.clip);
+  }
+  return { ok: true, clips };
+}
+
 /** Creates a scene or adds workflow clips to an existing scene. */
 export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
   const build = readBuildLabel();
@@ -186,15 +322,13 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
   }
 
   const action = String(req?.action || "").toLowerCase();
-  const resolveWfIds = (ids: string[]): string[] =>
-    ids.map((id) => String((tileMap ?? getMap())?.get(id)?.workflowId || id));
 
   if (action === "create") {
     if (projectMutationPending) {
       return { ok: false, error: "project_mutation_pending" };
     }
     const projectId = helper.projectId;
-    const store = projectId ? currentProjectStore(projectId) : null;
+    const store = (projectId ? currentProjectStore(projectId) : null) ?? activeProjectStore();
     if (projectId && projectsToRefresh.has(projectId)) {
       const refreshed = store ? await refreshAfterUnknown(store) : null;
       if (!refreshed) {
@@ -205,10 +339,45 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
     const assetIds = Array.isArray(req?.asset_ids)
       ? req.asset_ids.map(String)
       : [];
-    const created = await createScene(helper, getMap, resolveWfIds(assetIds));
+    const resolved = resolveVerifiedVideoClips(tileMap, assetIds);
+    if (!resolved.ok) return resolved;
+    const workflowIds = resolved.clips.map((clip) => clip.workflowId);
+
+    const created = await createScene(helper, getMap, workflowIds);
     if (!created?.ok || !created.id) {
       return created || { ok: false, error: "created_scene_id_not_found" };
     }
+
+    const expectedCounts = countWorkflows(workflowIds);
+    let confirmed = false;
+    let sawLiveTiles = false;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const fetched = store
+        ? await refreshProjectStore(store).catch(() => null)
+        : null;
+      if (fetched instanceof Map) sawLiveTiles = true;
+      const freshTiles = fetched ?? getMap();
+      if (freshTiles instanceof Map && freshTiles.has(created.id)) {
+        sawLiveTiles = true;
+        if (
+          sceneClipsContain(freshTiles.get(created.id), workflowIds.length, expectedCounts, {
+            start: 0,
+            workflows: workflowIds,
+          })
+        ) {
+          confirmed = true;
+          break;
+        }
+      } else if (!sawLiveTiles && attempt >= 1) {
+        confirmed = true;
+        break;
+      }
+      await delay(250);
+    }
+    if (!confirmed) {
+      return { ok: false, error: "created_scene_clips_not_confirmed" };
+    }
+
     if (req?.name && helper.rename) {
       try {
         await helper.rename(created.id, String(req.name));
@@ -239,17 +408,22 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
       return { ok: false, error: "project_mutation_pending" };
     }
     const projectId = helper.projectId;
-    const store = projectId ? currentProjectStore(projectId) : null;
+    const store = (projectId ? currentProjectStore(projectId) : null) ?? activeProjectStore();
     if (projectId && projectsToRefresh.has(projectId)) {
       const refreshed = store ? await refreshAfterUnknown(store) : null;
       if (!refreshed) {
         return { ok: false, error: "project_refresh_failed", project_id: projectId };
       }
       tileMap = refreshed;
+    } else if (store && !findLiveSceneTile(tileMap, sceneId) && !isInvalidSceneTile(tileMap.get(sceneId))) {
+      const refreshed = await fetchProjectStore(store);
+      if (refreshed) tileMap = refreshed;
     }
-    if (isInvalidSceneTile(tileMap.get(sceneId))) {
+    if (isInvalidSceneTile(tileMap.get(sceneId)) || !findLiveSceneTile(tileMap, sceneId)) {
       return { ok: false, error: "scene_not_found", scene_id: sceneId };
     }
+    const resolved = resolveVerifiedVideoClips(tileMap, assetIds);
+    if (!resolved.ok) return resolved;
     return { ok: true, project_id: projectId };
   }
 
@@ -265,9 +439,9 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
       return { ok: false, error: "project_mutation_pending" };
     }
     const projectId = helper.projectId;
-    const store = projectId ? currentProjectStore(projectId) : null;
+    const store = (projectId ? currentProjectStore(projectId) : null) ?? activeProjectStore();
     const mutation = beginProjectMutation();
-    let baseline: ReturnType<typeof readClipIdentity>[] | null;
+    let baseline: ClipIdentity[];
     let expectedClips: ExpectedClip[];
     try {
       if (projectId && projectsToRefresh.has(projectId)) {
@@ -277,23 +451,22 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
           return { ok: false, error: "project_refresh_failed", project_id: projectId };
         }
         tileMap = refreshed;
+      } else if (store && !findLiveSceneTile(tileMap, sceneId) && !isInvalidSceneTile(tileMap.get(sceneId))) {
+        const refreshed = await fetchProjectStore(store);
+        if (refreshed) tileMap = refreshed;
       }
-      if (isInvalidSceneTile(tileMap.get(sceneId))) {
+      const beforeScene = findLiveSceneTile(tileMap, sceneId);
+      if (isInvalidSceneTile(tileMap.get(sceneId)) || !beforeScene) {
         mutation.finish();
         return { ok: false, error: "scene_not_found", scene_id: sceneId };
       }
-      const beforeScene = findLiveSceneTile(tileMap, sceneId);
-      baseline = beforeScene
-        ? sceneContents(beforeScene).clips.map(readClipIdentity)
-        : null;
-      expectedClips = assetIds.map((assetId) => {
-        const rawSource = tileMap?.get(assetId);
-        return {
-          assetId,
-          workflowId: String(rawSource?.workflowId || assetId),
-          primaryMediaId: sourcePrimaryMediaId(rawSource),
-        };
-      });
+      const resolved = resolveVerifiedVideoClips(tileMap, assetIds);
+      if (!resolved.ok) {
+        mutation.finish();
+        return resolved;
+      }
+      baseline = sceneContents(beforeScene).clips.map(readClipIdentity);
+      expectedClips = resolved.clips;
     } catch (err) {
       mutation.finish();
       return {
@@ -335,6 +508,7 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
       position: typeof req.position === "number" ? req.position : undefined,
       Mh: undefined,
       Eh: undefined,
+      Be: completion,
       De: completion,
       ve: completion,
     });
@@ -419,7 +593,6 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
           const freshTiles = store ? await fetchProjectStore(store) : null;
           const afterScene = findLiveSceneTile(freshTiles, sceneId);
           confirmed =
-            baseline !== null &&
             afterScene !== null &&
             sceneClipsConfirmed(baseline, afterScene, expectedClips, req.position);
           if (lateError !== null) break;
@@ -457,6 +630,9 @@ export async function sceneOp(req: SceneOpRequest): Promise<unknown> {
         };
       }
 
+      if (store) {
+        await fetchProjectStore(store);
+      }
       mutation.finish();
       if (projectId) projectsToRefresh.delete(projectId);
       await delay(400);

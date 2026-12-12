@@ -31,9 +31,16 @@ export const NOVEMBER_29_STORE: ProjectStoreFormat = {
   componentSlots: ["ha", "la", "ka", "na", "Hg", "OR"],
   lContextView: "lq",
   scene: { clips: "Pc", history: "Xg" },
+  sceneBuilder: {
+    controller: "Iv", timeline: "s6", player: "Lc", playerReady: "Ny",
+    selectedClip: "la", clips: "Pc", extendDisabledReason: "Rp",
+    activeExtendClip: "YN", exitExtend: "VF", modelsQuery: "ub",
+  },
   mutations: {
     tileId: "ud", tileChange: "hg", sceneWorkflows: "Fg", sceneCollection: "xc",
     sceneCreated: "Kbb", sceneId: "yc", trimStart: "vg", trimEnd: "tg",
+    clipTrimStart: "cj", clipTrimEnd: "Si", clipIndex: "oj",
+    scenePending: "LQ", sceneDate: "Yb", sceneCompletion: "Be",
   },
 };
 

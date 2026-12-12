@@ -34,6 +34,7 @@ export const DECEMBER_04_STORE: ProjectStoreFormat = {
   mutations: {
     tileId: "Hc", tileChange: "Dg", sceneWorkflows: "qh", sceneCollection: "Fc",
     sceneCreated: "slb", sceneId: "vc", trimStart: "Zg", trimEnd: "Xg",
+    clipTrimStart: "Cj", clipTrimEnd: "tj", sceneDate: "Wb", sceneCompletion: "Re",
   },
 };
 
