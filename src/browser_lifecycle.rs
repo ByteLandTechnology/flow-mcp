@@ -14,6 +14,7 @@ use crate::agent::AgentChat;
 use crate::cdp::{CdpConnection, page_target_socket};
 use crate::config;
 use crate::engine::{ChromeEngine, bind_browser_instances, set_local_files};
+use crate::frontend_pin::FrontendPin;
 use crate::queue::JobQueue;
 
 /// Retry time when an external page condition blocks parking.
@@ -82,11 +83,15 @@ impl BackgroundPage {
     }
 
     /// Verifies that this owned page has no manual or remote work to preserve.
-    pub(crate) async fn safe_to_park(&self, idle: Duration) -> Result<Option<String>> {
+    pub(crate) async fn safe_to_park(
+        &self,
+        idle: Duration,
+        project_id: &str,
+    ) -> Result<Option<String>> {
         if let Some(reason) = crate::browser_lifecycle::page_safe_to_park(&self.cdp, idle).await? {
             return Ok(Some(reason));
         }
-        let busy = self.call("agentBusy", json!([])).await?;
+        let busy = self.call("agentBusy", json!([project_id])).await?;
         match busy.as_bool() {
             Some(false) => Ok(None),
             Some(true) => Ok(Some("The Agent page reports active work".to_string())),
@@ -420,7 +425,7 @@ impl ChromeEngine {
             activity.set_skip(Some(error.to_string()));
             return false;
         }
-        match replace_main_page(active, self.network_tx.clone(), idle).await {
+        match replace_main_page(active, self.network_tx.clone(), self.frontend_pin(), idle).await {
             Ok(changed) => {
                 if changed {
                     activity.parks.fetch_add(1, Ordering::Relaxed);
@@ -446,6 +451,20 @@ pub(crate) async fn install_activity_probe(cdp: &CdpConnection) -> Result<()> {
     cdp.call("Runtime.evaluate", json!({"expression":INPUT_PROBE}))
         .await?;
     Ok(())
+}
+
+/// Returns true when two URLs target the same route, ignoring query and fragment.
+pub(crate) fn same_route(left: &str, right: &str) -> bool {
+    let parse = |value: &str| url::Url::parse(value).ok();
+    match (parse(left), parse(right)) {
+        (Some(a), Some(b)) => {
+            a.scheme() == b.scheme()
+                && a.host_str() == b.host_str()
+                && a.port_or_known_default() == b.port_or_known_default()
+                && a.path().trim_end_matches('/') == b.path().trim_end_matches('/')
+        }
+        _ => false,
+    }
 }
 
 /// Waits for the requested document with a single bounded navigation deadline.
@@ -524,6 +543,7 @@ pub(crate) async fn page_safe_to_park(
 async fn replace_main_page(
     active: &mut crate::engine::ActiveChrome,
     network_tx: tokio::sync::broadcast::Sender<crate::engine::NetworkResponseEvent>,
+    pin: Option<Arc<FrontendPin>>,
     idle: Duration,
 ) -> Result<bool> {
     let result = active
@@ -554,7 +574,7 @@ async fn replace_main_page(
         .to_string();
     let connected = async {
         let socket = page_target_socket(&active.managed.http_endpoint, &id).await?;
-        let cdp = Arc::new(CdpConnection::connect_page(&socket, network_tx, None).await?);
+        let cdp = Arc::new(CdpConnection::connect_page(&socket, network_tx, pin).await?);
         install_activity_probe(&cdp).await?;
         Ok::<_, anyhow::Error>(cdp)
     }

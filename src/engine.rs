@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::{Mutex, MutexGuard, broadcast};
 
-use crate::browser_lifecycle::{BrowserActivity, install_activity_probe, navigate_page};
+use crate::browser_lifecycle::{
+    BrowserActivity, install_activity_probe, navigate_page, same_route,
+};
 use crate::cdp::{CdpConnection, find_or_create_page_target, page_target_socket};
 use crate::chrome::{LoginChrome, ManagedChrome, inspect_login_profile};
 use crate::cookies::{
@@ -132,6 +134,11 @@ impl ChromeEngine {
             pin: crate::config::frontend_pin_enabled().then(FrontendPin::new),
             activity_state: BrowserActivity::new(),
         })
+    }
+
+    /// Returns the front-end pin shared by all page connections.
+    pub(crate) fn frontend_pin(&self) -> Option<Arc<FrontendPin>> {
+        self.pin.clone()
     }
 
     /// Returns the front-end pin state for `flow_status`.
@@ -337,6 +344,21 @@ impl ChromeEngine {
                             if !restored {
                                 navigate_page(&a.cdp, &url).await?;
                             }
+                            let final_url = a
+                                .cdp
+                                .call(
+                                    "Runtime.evaluate",
+                                    json!({"expression":"location.href","returnByValue":true}),
+                                )
+                                .await?
+                                .pointer("/result/value")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string();
+                            anyhow::ensure!(
+                                same_route(&final_url, &url),
+                                "Restored route {final_url} differs from the saved route {url}"
+                            );
                             a.resume_url = None;
                             self.activity_state.record_wake(started.elapsed());
                         }
@@ -636,6 +658,12 @@ impl ChromeEngine {
         self.mouse_click(x, y).await?;
         tokio::time::sleep(Duration::from_millis(300)).await;
         Ok(true)
+    }
+
+    /// Marks a provider mutation and dispatches the click that starts it.
+    pub(crate) async fn click_mutation(&self, point: &Value) -> Result<bool> {
+        self.mark_mutation();
+        self.click_point(point).await
     }
 
     /// Assigns local `files` to the `<input>` element matching `selector` through CDP `DOM.setFileInputFiles`.

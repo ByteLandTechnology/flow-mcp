@@ -407,7 +407,7 @@ pub(crate) async fn run_video_extend(
         .map(|asset| (asset.id.clone(), ClipBaseline::from_asset(asset)))
         .collect();
     let mut net_rx = engine.subscribe_network().await?;
-    engine.click_point(point).await?;
+    engine.click_mutation(point).await?;
 
     on_progress("extending video in Flow scene editor".to_string());
     let deadline = Instant::now() + Duration::from_secs(420);

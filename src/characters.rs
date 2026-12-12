@@ -265,7 +265,7 @@ async fn click_look_submit_if_present(
     op_res: &Value,
 ) -> Result<Option<(String, String, String)>> {
     if let Some(pt) = op_res.get("look_submit_point")
-        && engine.click_point(pt).await?
+        && engine.click_mutation(pt).await?
     {
         let read = |key: &str, default: &str| op_res[key].as_str().unwrap_or(default).to_string();
         return Ok(Some((
