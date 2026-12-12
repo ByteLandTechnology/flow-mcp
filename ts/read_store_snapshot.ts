@@ -214,20 +214,28 @@ export function readStoreSnapshot(): StoreSnapshotResult {
   }
 
   const { assets, collections } = readStoreTiles(tileMap);
-  const titleEl = document.querySelector(
-    'input[aria-label="Editable text"], .editable-text-input, [data-testid="project-title"]',
-  );
-  const rawTitle = titleEl
-    ? ((titleEl as HTMLInputElement).value || titleEl.textContent || "").trim()
-    : "";
-  const docTitle = (document.title || "")
-    .replace(/\s*[-–|]\s*(?:Google\s*)?Flow\s*$/i, "")
-    .trim();
-  const projectTitle = rawTitle || docTitle || null;
+  const rawStoreTitle =
+    typeof helper.getTitle === "function" ? helper.getTitle() : null;
+  const storeTitle =
+    typeof rawStoreTitle === "string" && rawStoreTitle.trim().length > 0
+      ? rawStoreTitle.trim()
+      : null;
+  const titleVerified =
+    storeTitle !== null || Boolean(helper.isTitleVerified?.());
+  const rawDocTitle = (document.title || "").trim();
+  const projectTitle = titleVerified ? storeTitle : rawDocTitle || null;
 
   const credits = readMappedCredits() ?? readDomAccountCredits();
 
-  return { ok: true, projectId, projectTitle, credits, assets, collections };
+  return {
+    ok: true,
+    projectId,
+    projectTitle,
+    projectTitleVerified: titleVerified,
+    credits,
+    assets,
+    collections,
+  };
 }
 
 /** Reads asset and collection details from the tile map. */

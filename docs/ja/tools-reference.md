@@ -149,6 +149,8 @@ Google Flow プロジェクトを一覧表示、作成、開く、名前変更�
 | `id` | `string` | いいえ | `"open"`、`"rename"`、または `"delete"` 用の対象プロジェクト ID。 |
 | `title` | `string` | いいえ | `"create"` または `"rename"` 用の新しいタイトル、あるいは `"open"` / `"delete"` 用の大文字小文字を区別しないタイトル一致。 |
 
+`"create"`（`title` 指定時）、`"rename"`、および `"delete"` で、`flow-mcp` が変更を送信した後に確認できなかった場合、ツールは `outcome_unknown` を返します。再試行する前に `"list"` または `flow_status` を呼び出してプロジェクトの状態を確認してください。
+
 ---
 
 ## 2. キャラクター・ボイスツール

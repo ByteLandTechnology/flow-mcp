@@ -15,7 +15,7 @@ use crate::assets::{
     rename_assets, resolve_asset, trash_asset,
 };
 use crate::db::FlowDb;
-use crate::engine::{ChromeEngine, checked_runtime_result};
+use crate::engine::{ChromeEngine, checked_runtime_result, write_could_have_happened};
 use crate::generation::{collect_created_assets, inspect_generation_network};
 use crate::project::{
     ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_workspace_url,
@@ -176,24 +176,6 @@ fn runtime_scene_error(res: Value) -> anyhow::Error {
         Ok(_) => anyhow::anyhow!("unknown"),
         Err(err) => err,
     }
-}
-
-/// Returns `true` when `call_flow_async` failed after the CDP evaluation request left for the page.
-fn write_could_have_happened(error: &anyhow::Error) -> bool {
-    let message = error.to_string();
-    if message.starts_with("JavaScript error")
-        || message.starts_with("Timed out waiting for CDP command Runtime.evaluate")
-        || message.starts_with("Chrome CDP closed during Runtime.evaluate")
-        || message == "Chrome CDP connection closed"
-    {
-        return true;
-    }
-    if let Some(cdp_err) = message.strip_prefix("Chrome CDP error:") {
-        let detail = cdp_err.trim();
-        return !detail.starts_with("Cannot find default execution context")
-            && !detail.starts_with("Cannot find context with specified id");
-    }
-    false
 }
 
 /// Dispatches `flow_scenes` actions (`list`, `create`, `add_clips`, `rename`, `trash`).
