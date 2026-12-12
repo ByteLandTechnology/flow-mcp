@@ -255,7 +255,7 @@ async fn apply_generation_controls(
             ),
         }
     }
-    engine.click_point(&submit_res).await?;
+    engine.click_mutation(&submit_res).await?;
     if let Some(obj) = submit_res.as_object_mut() {
         obj.insert("setup".to_string(), res);
         if let Some(settings) = setup_res.get("settings") {

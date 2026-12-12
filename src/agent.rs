@@ -354,10 +354,15 @@ impl AgentChat {
                 value["project_id"] = Value::String(request.project_id);
                 Ok(value)
             }
-            Err(error) if request.writes() => anyhow::bail!(
-                "outcome_unknown (project {}, session {session_id}): {error:#}",
-                request.project_id
-            ),
+            Err(error) if request.writes() => {
+                engine.block_idle(
+                    "Agent operation ended without a confirmed result; reconcile before parking",
+                );
+                anyhow::bail!(
+                    "outcome_unknown (project {}, session {session_id}): {error:#}",
+                    request.project_id
+                )
+            }
             Err(error) => Err(error),
         }
     }
@@ -366,7 +371,7 @@ impl AgentChat {
     pub(crate) async fn park_idle_page(&self, idle: Duration) -> Result<()> {
         let mut state = self.state.lock().await;
         if let Some(agent) = state.as_ref()
-            && let Some(reason) = agent.page.safe_to_park(idle).await?
+            && let Some(reason) = agent.page.safe_to_park(idle, &agent.project_id).await?
         {
             anyhow::bail!("Cannot park the Agent page: {reason}");
         }

@@ -28,6 +28,7 @@ pub(crate) struct ProjectStoreSession<'a> {
 impl<'a> ProjectStoreSession<'a> {
     /// Binds the store in the open Flow project without changing the page.
     pub(crate) async fn open(engine: &'a ChromeEngine) -> Result<Self> {
+        engine.ensure_page().await?;
         let url = engine.current_url().await?;
         let project_id = url::Url::parse(&url)
             .ok()
