@@ -21,6 +21,7 @@ export const DECEMBER_10_AGENT: AgentChatFormat = {
     allocate: "sI",
     init: "Ttc",
     sessionList: "Stc",
+    // Build 20261210.17_p3 reads a session with the transport method in `wire.sessionMethod`.
     readSession: "GI",
     resume: "juc",
     rows: "tS",
@@ -85,5 +86,7 @@ export const DECEMBER_10_AGENT: AgentChatFormat = {
     planBlock: "qz",
     plan: { XDa: "jYa", FOa: "ULa" },
     errors: { IC: "BE" },
+    sessionMethod: "GI",
+    decodeTurnObject: true,
   },
 };
