@@ -3,20 +3,17 @@
 
 // Configure Google Flow generation mode, settings, model, aspect ratio, and count.
 
-import { resolveLView, withLViewMapCapture } from "./angular";
+import { withLViewMapCapture } from "./angular";
 import {
   closeModelMenu,
   closeSettingsAndMenus,
   ensureManualComposer,
-  findLiveBasePromptBox,
-  findProjectPageInstance,
-  findPromptBoxHost,
   settingsOpen,
 } from "./composer";
 import { delay, elText, hoverProbe, isVisibleEnabled } from "./dom";
 import { matchModelOption } from "./model_picker";
 import { runtimeState } from "./state";
-import type { GenerationConfig, NgLView } from "./types";
+import type { GenerationConfig } from "./types";
 
 /**
  * Result of one requested setting after `setupGeneration` reads the settings panel.
@@ -592,73 +589,6 @@ export async function setupGeneration(
       }
     } catch {
       // Optional resolution and length controls may be unavailable.
-    }
-
-    try {
-      const liveUx = findLiveBasePromptBox(
-        false,
-        findPromptBoxHost(findProjectPageInstance()),
-      );
-      const curMode = String(liveUx?.Qa?.config?.mode?.() || "");
-      if (wantImageMode && curMode && curMode !== "IMAGE") {
-        choose("mode", "Mode", /\bimage\b/i, settingsScope());
-        await delay(140);
-      } else if (!wantImageMode && curMode && !curMode.startsWith("VIDEO")) {
-        choose("mode", "Mode", /\bvideo\b/i, settingsScope());
-        await delay(140);
-        if (cfg.video_type) {
-          const vt = String(cfg.video_type).trim();
-          const vtRe = /ingredient/i.test(vt)
-            ? /\bingredients?\b/i
-            : /\bframes?\b/i;
-          if (choose("video_type", "Video type", vtRe, settingsScope())) {
-            await delay(120);
-          }
-        }
-      }
-      if (
-        cfg.count != null &&
-        typeof liveUx?.Qa?.config?.outputCount === "function" &&
-        Number(liveUx.Qa.config.outputCount()) !== Number(cfg.count)
-      ) {
-        const settingsEl = document.querySelector("flow-prompt-box-settings");
-        if (settingsEl) {
-          let lv: NgLView | null = resolveLView(settingsEl);
-          for (let d = 0; d < 4 && Array.isArray(lv); d += 1) {
-            const iw = lv.find(
-              (
-                c,
-              ): c is {
-                Osa?: (count: number) => void;
-                Ula?: (count: number) => void;
-              } =>
-                Boolean(
-                  c &&
-                    typeof c === "object" &&
-                    !(c instanceof Node) &&
-                    (typeof (c as { Osa?: unknown }).Osa === "function" ||
-                      typeof (c as { Ula?: unknown }).Ula === "function"),
-                ),
-            );
-            if (iw) {
-              if (typeof iw.Osa === "function") {
-                iw.Osa(Number(cfg.count));
-              } else if (typeof iw.Ula === "function") {
-                iw.Ula(Number(cfg.count));
-              }
-              await delay(100);
-              break;
-            }
-            lv = Array.isArray(lv[3])
-              ? lv[3]
-              : Array.isArray(lv[15])
-                ? lv[15]
-                : null;
-          }
-        }
-      }
-    } catch {
-      // Ignore non-fatal post-settings sync check.
     }
 
     // Read the panel before it closes. The caller decides which results stop the job.

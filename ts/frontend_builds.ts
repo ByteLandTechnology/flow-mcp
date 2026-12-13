@@ -347,8 +347,6 @@ export interface ProjectStoreFormat {
   tileQuery: string;
   /** Mutation runner on the project store. */
   mutator: string;
-  /** Error observable on the store mutation queue. */
-  errorStream: string;
   /** Component slots that hold the injected project store. */
   componentSlots: readonly string[];
   /** Angular LView slot on an upgraded LContext wrapper. */
@@ -491,7 +489,7 @@ export interface SnapshotFormat {
   credits: SnapshotCreditsFormat;
 }
 
-/** Native names that read the ingredients attached to the prompt box and pick a project asset. */
+/** Native names that read the ingredients attached to the prompt box, pick a project asset, and write the prompt text. */
 export interface PromptItemsFormat {
   /** Field on the project page with the prompt store. */
   store: string;
@@ -505,6 +503,8 @@ export interface PromptItemsFormat {
   pool: string;
   /** Method of `flow-add-menu-popover-content` that attaches a project asset. */
   pick: string;
+  /** Method of the ProseMirror editor view that applies a transaction to the prompt text. */
+  viewDispatch: string;
 }
 
 /** Verified operations and store format of one build. */

@@ -283,15 +283,12 @@ fn format_submit_progress(prefix: &str, submit_res: &serde_json::Value) -> Strin
     let hit_tag = str_or(Some(submit_res), "hit_tag", "none");
     let hit_inside_btn = bool_or(Some(submit_res), "hit_inside_btn");
     let composer = str_or(setup, "composer", "unknown");
-    let sk_agent = bool_or(setup, "sk_agent");
     let qa_mode = str_or(setup, "qa_mode", "unknown");
     let prompt_tier = str_or(setup, "prompt_tier", "unknown");
     let prompt_len = setup
         .and_then(|s| s.get("prompt_len"))
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
-    let prompt_empty = bool_or(setup, "prompt_empty");
-    let qf = bool_or(setup, "qf");
     let settings_open = bool_or(setup, "settings_open");
     // The status that the settings panel showed for each requested setting.
     let settings = submit_res
@@ -307,7 +304,7 @@ fn format_submit_progress(prefix: &str, submit_res: &serde_json::Value) -> Strin
         .unwrap_or_else(|| "none".to_string());
 
     format!(
-        "{prefix} (method={method}, composer={composer}, sk_agent={sk_agent}, qa_mode={qa_mode}, prompt_tier={prompt_tier}, prompt_len={prompt_len}, prompt_empty={prompt_empty}, qf={qf}, settings_open={settings_open}, settings={settings}, hit_tag={hit_tag}, hit_inside_btn={hit_inside_btn})"
+        "{prefix} (method={method}, composer={composer}, qa_mode={qa_mode}, prompt_tier={prompt_tier}, prompt_len={prompt_len}, settings_open={settings_open}, settings={settings}, hit_tag={hit_tag}, hit_inside_btn={hit_inside_btn})"
     )
 }
 

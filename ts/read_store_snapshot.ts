@@ -68,7 +68,7 @@ function findCreditsServiceInstance(
       for (const slot of view) {
         const hit = checkObject(slot, 1);
         if (hit) return hit;
-        const injector = readOwn(slot, "Ab") ?? slot;
+        const injector = slot;
         const getFn = readOwn(injector, "get");
         if (typeof getFn === "function") {
           try {

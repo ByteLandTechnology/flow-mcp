@@ -33,7 +33,6 @@ const STORE: ProjectStoreFormat = {
   rows: "nb",
   tileQuery: "Fb",
   mutator: "Zg",
-  errorStream: "na",
   componentSlots: ["ha", "la", "ka", "na", "Xa", "iS"],
   lContextView: "Xr",
   scene: { clips: "Rc", history: "fh" },
@@ -260,7 +259,7 @@ const PAGE: ProjectUploadFormat["page"] = {
 
 /** Prompt ingredient names of build 20261208.18_p0. */
 const PROMPT_ITEMS: PromptItemsFormat = {
-  store: "Oa", group: "kc", slot: "de", state: "Yp", pool: "ka", pick: "mqa",
+  store: "Oa", group: "kc", slot: "de", state: "Yp", pool: "ka", pick: "mqa", viewDispatch: "Wd",
 };
 
 /** Verified formats of build 20261208.18_p0. */

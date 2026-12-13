@@ -357,7 +357,6 @@ export async function videoOp(req: VideoOpRequest): Promise<unknown> {
     if (!prompt) return { ok: false, error: "extend_prompt_required" };
     const written = await writePromptBox(tb, prompt, {
       seeds: [composer.querySelector("flow-rich-text-editor"), composer],
-      strictSync: true,
       trySettingsClick: false,
       hoverScopeSelector: "flow-scene-builder",
     });
@@ -406,11 +405,7 @@ export async function videoOp(req: VideoOpRequest): Promise<unknown> {
         exactAfter.getClientRects().length > 0 &&
         !isVisibleEnabled(exactAfter)
       ) {
-        const validatorDetail =
-          runtimeState.promptState?.Ff?.N7a?.() ||
-          runtimeState.promptState?.lf?.jYa?.() ||
-          readAngularTooltip(exactAfter) ||
-          "";
+        const validatorDetail = readAngularTooltip(exactAfter) || "";
         return validatorDetail
           ? {
               ok: false,

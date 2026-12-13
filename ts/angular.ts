@@ -506,7 +506,6 @@ export function pickerAssetMatches(
   }
   const rawUrl =
     readMediaUrl(a) ||
-    readMediaUrl(readOwn(a, "Kb")) ||
     readMediaUrl(readOwn(a, "Fb")) ||
     characterLookMedia(a as FlowTile).url;
   const targetFife = target.fife ? fifeBase(normalizeFlowMediaUrl(target.fife)) : "";

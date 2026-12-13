@@ -8,10 +8,8 @@ import { delay, elText, isDisabledProp, isVisibleEnabled } from "./dom";
 import { frontendBuild, readBuildLabel } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type {
-  BasePromptBoxInstance,
   NgLView,
   ProjectPageInstance,
-  PromptBoxHost,
 } from "./types";
 
 /** Selector matching editable prompt textboxes in Flow composer UI. */
@@ -70,7 +68,6 @@ export async function ensureEditComposer(): Promise<HTMLElement | null> {
 /** Closes the active Agent panel and waits for the manual prompt to become editable. */
 export async function ensureManualComposer(): Promise<HTMLElement | null> {
   const clicked = new WeakSet<HTMLElement>();
-  const hosts = new WeakSet<PromptBoxHost>();
   for (let attempt = 0; attempt < 40; attempt++) {
     const prompt = document.querySelector("flow-prompt-box");
     const textbox = composerTextbox(prompt, false);
@@ -97,49 +94,27 @@ export async function ensureManualComposer(): Promise<HTMLElement | null> {
       });
       continue;
     }
-    if (prompt) {
-      const host = findPromptBoxHost(findProjectPageInstance());
-      if (host && !hosts.has(host)) {
-        hosts.add(host);
-        try {
-          const inAgent =
-            typeof host.Nl === "function"
-              ? host.Nl()
-              : typeof host.Sk === "function"
-                ? host.Sk()
-                : false;
-          if (inAgent) {
-            if (typeof host.Xu === "function") host.Xu();
-            else if (typeof host.Tx === "function") host.Tx();
-          }
-        } catch {
-          // Wait for the prompt box if its required inputs are still loading.
-        }
-      }
-    }
     await delay(100);
   }
   return null;
 }
 
-/** Finds the live `flow-project-page` Angular component instance. */
+/**
+ * Finds the live `flow-project-page` Angular component instance.
+ *
+ * The page class comes from the table of the active build. A build that is not verified has no page class, and the function returns null.
+ */
 export function findProjectPageInstance(): ProjectPageInstance | null {
   const pageName = frontendBuild(readBuildLabel())?.operations.project_upload?.page.page;
   const pageCtor = pageName
     ? readOwn(readOwn(window, "default_AiSandboxAngularFrontend"), pageName)
     : undefined;
-  const isProjPage = (cand: unknown): cand is ProjectPageInstance => {
-    if (!cand || typeof cand !== "object" || cand instanceof Node) return false;
-    if (typeof pageCtor === "function" && cand instanceof pageCtor) return true;
-    const obj = cand as Partial<ProjectPageInstance>;
-    return (
-      (Boolean(obj.Qa) &&
-        (typeof obj.he?.mutate === "function" || typeof obj.ub?.mutate === "function")) ||
-      typeof obj.NF === "function" || typeof obj.jQ === "function"
-    );
-  };
+  if (typeof pageCtor !== "function") return null;
   const scanLv = (lv: unknown): ProjectPageInstance | null =>
-    Array.isArray(lv) ? lv.find((c): c is ProjectPageInstance => isProjPage(c)) || null : null;
+    Array.isArray(lv)
+      ? lv.find((cand): cand is ProjectPageInstance =>
+        Boolean(cand) && typeof cand === "object" && !(cand instanceof Node) && cand instanceof pageCtor) || null
+      : null;
 
   const pgEl = document.querySelector("flow-project-page");
   if (pgEl) {
@@ -158,130 +133,6 @@ export function findProjectPageInstance(): ProjectPageInstance | null {
     }
   }
   return null;
-}
-
-/** Type guard for the Angular prompt box host managing manual/agent toggle state. */
-function isPromptBoxHost(cand: unknown): cand is PromptBoxHost {
-  if (!cand || typeof cand !== "object" || cand instanceof Node) return false;
-  const obj = cand as Partial<PromptBoxHost>;
-  return (
-    (typeof obj.Xu === "function" && typeof obj.Nl === "function") ||
-    (typeof obj.Tx === "function" && typeof obj.Sk === "function")
-  );
-}
-
-/**
- * Finds the live `flow-prompt-box` host component instance.
- *
- * The function only reads Angular views. It does not call methods of the project page, because the same minified name can be a method with side effects in a different build.
- */
-export function findPromptBoxHost(_projPage: ProjectPageInstance | null): PromptBoxHost | null {
-  const scanLvForHost = (lv: unknown): PromptBoxHost | null => {
-    if (!Array.isArray(lv)) return null;
-    for (const cand of lv) {
-      if (isPromptBoxHost(cand)) return cand;
-      if (Array.isArray(cand) && typeof cand[1] === "object") {
-        for (const sub of cand) {
-          if (isPromptBoxHost(sub)) return sub;
-        }
-      }
-    }
-    return null;
-  };
-  const pbEl = document.querySelector("flow-prompt-box");
-  if (pbEl) {
-    const pbNodes = [
-      pbEl,
-      pbEl.firstElementChild,
-      pbEl.querySelector("flow-prompt-box-drop-zone"),
-      pbEl.querySelector("flow-prompt-box-instruction-card-wrapper"),
-      pbEl.querySelector("flow-base-prompt-box"),
-      pbEl.querySelector("flow-creative-agent-prompt-box"),
-    ].filter((n): n is Element => Boolean(n));
-    for (const node of pbNodes) {
-      let p: NgLView | null = resolveLView(node);
-      for (let d = 0; d < 6 && Array.isArray(p); d += 1) {
-        const hit = scanLvForHost(p);
-        if (hit) return hit;
-        p = Array.isArray(p[3]) ? p[3] : Array.isArray(p[15]) ? p[15] : null;
-      }
-    }
-  }
-  if (runtimeState.ngLViewMap instanceof Map) {
-    for (const lv of runtimeState.ngLViewMap.values()) {
-      if (!isLiveLView(lv)) continue;
-      const hit = scanLvForHost(lv);
-      if (hit) return hit;
-    }
-  }
-  return null;
-}
-
-/** Type guard for `flow-base-prompt-box` controller instances. */
-function isBasePromptBoxInst(cand: unknown): cand is BasePromptBoxInstance {
-  if (!cand || typeof cand !== "object" || cand instanceof Node) return false;
-  const obj = cand as Partial<BasePromptBoxInstance>;
-  const hasSubmit = typeof obj.Gp === "function" || typeof obj.Wn === "function";
-  const hasCanSubmit = typeof obj.wf === "function" || typeof obj.qf === "function";
-  const hasEditor = typeof obj.IU === "function" || typeof obj.CQ === "function";
-  const hasOverlay =
-    typeof obj.rN?.set === "function" || typeof obj.VJ?.set === "function";
-  return Boolean(
-    obj.Qa &&
-      ((hasSubmit && hasCanSubmit) ||
-        (hasCanSubmit && (hasEditor || hasOverlay)) ||
-        (hasEditor && hasSubmit)),
-  );
-}
-
-/** Walks up parent elements and LViews from `startEl` to find a `BasePromptBoxInstance`. */
-function scanElementForBasePromptBox(startEl: Element | null): BasePromptBoxInstance | null {
-  if (!startEl) return null;
-  let cur: Element | null = startEl;
-  for (let depth = 0; depth < 6 && cur; depth += 1) {
-    let lv: NgLView | null = resolveLView(cur);
-    for (let pDepth = 0; pDepth < 6 && Array.isArray(lv); pDepth += 1) {
-      for (const cand of lv) {
-        if (isBasePromptBoxInst(cand)) return cand;
-      }
-      lv = Array.isArray(lv[3]) ? lv[3] : Array.isArray(lv[15]) ? lv[15] : null;
-    }
-    cur = cur.parentElement;
-  }
-  return null;
-}
-
-/** Resolves the active manual or edit `BasePromptBoxInstance`. */
-export function findLiveBasePromptBox(
-  editFlag: boolean,
-  promptBoxHost: PromptBoxHost | null,
-): BasePromptBoxInstance | null {
-  if (!editFlag) {
-    if (promptBoxHost) {
-      const getManualBox =
-        typeof promptBoxHost.zr === "function"
-          ? promptBoxHost.zr
-          : typeof promptBoxHost.mt === "function"
-            ? promptBoxHost.mt
-            : null;
-      if (getManualBox) {
-        try {
-          const direct = getManualBox.call(promptBoxHost);
-          if (isBasePromptBoxInst(direct)) return direct;
-        } catch {
-          // Fall through to DOM scan.
-        }
-      }
-    }
-    return scanElementForBasePromptBox(
-      document.querySelector("flow-prompt-box flow-base-prompt-box"),
-    );
-  }
-  return scanElementForBasePromptBox(
-    document.querySelector(
-      "flow-edit-video-prompt-box flow-base-prompt-box, flow-edit-video-prompt-box",
-    ),
-  );
 }
 
 /** Returns true when a custom warning element or one of its children is visible on screen. */
@@ -396,64 +247,6 @@ export async function closeModelMenu(): Promise<void> {
 /** Closes any open model picker menu and the prompt box settings overlay. */
 export async function closeSettingsAndMenus(): Promise<void> {
   await closeModelMenu();
-  if (!settingsOpen()) return;
-  const baseEl = document.querySelector(
-    "flow-prompt-box flow-base-prompt-box, flow-base-prompt-box",
-  );
-  const findBaseInst = (lv: NgLView): BasePromptBoxInstance | null => {
-    for (const cand of lv) {
-      if (
-        cand &&
-        typeof cand === "object" &&
-        !(cand instanceof Node) &&
-        (typeof (cand as BasePromptBoxInstance).rN?.set === "function" ||
-          typeof (cand as BasePromptBoxInstance).VJ?.set === "function")
-      ) {
-        return cand as BasePromptBoxInstance;
-      }
-    }
-    return null;
-  };
-  let baseInst: BasePromptBoxInstance | null = findLiveBasePromptBox(
-    false,
-    findPromptBoxHost(findProjectPageInstance()),
-  );
-  if (
-    baseInst &&
-    typeof baseInst.rN?.set !== "function" &&
-    typeof baseInst.VJ?.set !== "function"
-  ) {
-    baseInst = null;
-  }
-  if (!baseInst && baseEl) {
-    let p: NgLView | null = resolveLView(baseEl);
-    for (let d = 0; d < 6 && Array.isArray(p); d += 1) {
-      baseInst = findBaseInst(p);
-      if (baseInst) break;
-      p = Array.isArray(p[3]) ? p[3] : Array.isArray(p[15]) ? p[15] : null;
-    }
-  }
-  if (!baseInst && runtimeState.ngLViewMap instanceof Map) {
-    for (const lv of runtimeState.ngLViewMap.values()) {
-      if (!isLiveLView(lv)) continue;
-      baseInst = findBaseInst(lv);
-      if (baseInst) break;
-    }
-  }
-  const overlaySignal =
-    typeof baseInst?.rN?.set === "function"
-      ? baseInst.rN
-      : typeof baseInst?.VJ?.set === "function"
-        ? baseInst.VJ
-        : null;
-  if (overlaySignal?.set) {
-    try {
-      overlaySignal.set(false);
-    } catch {
-      // Ignore disposed signal writes and fall back to DOM toggle.
-    }
-    await delay(80);
-  }
   if (settingsOpen()) {
     const sBtn = document.querySelector(
       'flow-prompt-box button[aria-label="Settings trigger"], button[aria-label="Settings trigger"]',

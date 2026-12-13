@@ -290,132 +290,8 @@ export interface FifeEnv {
   isSignedCdnHost: (parsed: URL) => boolean;
 }
 
-/** Serialized prompt text segment sent to `PromptStateController`. */
-export interface PromptTextSegment {
-  /** Segment kind, such as `"text"`. */
-  type: string;
-  /** Segment text payload. */
-  content: string;
-}
-
-/** Serialized prompt document accepted by `PromptStateController`. */
-export interface PromptDocumentPayload {
-  /** Prompt segments in earlier builds. */
-  Oe?: PromptTextSegment[];
-  /** Prompt segments in build 20261120.00. */
-  Te?: PromptTextSegment[];
-}
-
-/** Flow prompt validation and submission state controller. */
-export interface PromptStateController {
-  /** Applies serialized prompt segments in earlier builds. */
-  Wn?: (doc: PromptDocumentPayload) => void;
-  /** Applies serialized prompt segments in build 20261120.00. */
-  Gp?: (doc: PromptDocumentPayload) => void;
-  /** Prompt text helper object. */
-  prompt?: {
-    /** Returns true when the prompt is empty in earlier builds. */
-    Le?: () => boolean;
-    /** Returns true when the prompt is empty in build 20261120.00. */
-    Ke?: () => boolean;
-  };
-  /** Validator status object in earlier builds. */
-  lf?: { isValid?: () => boolean; jYa?: () => string };
-  /** Validator status object in build 20261120.00. */
-  Ff?: { isValid?: () => boolean; N7a?: () => string };
-  /** Mode, output count, and model config signals. */
-  config?: {
-    mode?: () => string;
-    outputCount?: () => number;
-  };
-  /** Attached item signal container in legacy builds. */
-  kc?: { all?: () => Array<Record<string, unknown>> };
-  /** Attached item signal container in builds 20261120.00 to 20261202.00. */
-  oc?: { all?: () => Array<Record<string, unknown>> };
-  /** Attached item signal container in build 20261129.06. */
-  rc?: { all?: () => Array<Record<string, unknown>> };
-  /** Attached item signal container in build 20261203.00. */
-  qc?: { all?: () => Array<Record<string, unknown>> };
-}
-
-/** Rich text editor component wrapper that holds a ProseMirror view. */
-export interface RichTextEditorInstance {
-  /** ProseMirror editor view in earlier builds. */
-  th?: unknown;
-  /** ProseMirror editor view in build 20261120.00. */
-  Tb?: unknown;
-}
-
-/** Writable signal subset that controls an open state boolean. */
-export type BooleanOverlaySignal =
-  | ((() => unknown) & { set?: (open: boolean) => void })
-  | { set?: (open: boolean) => void };
-
-/** Angular component controller for a base prompt box. */
-export interface BasePromptBoxInstance {
-  /** Prompt state signal container. */
-  Qa?: PromptStateController;
-  /** Prompt state in build 20261129.06. */
-  Oa?: PromptStateController;
-  /** Returns the rich editor wrapper in earlier builds. */
-  CQ?: () => RichTextEditorInstance | null | undefined;
-  /** Returns the rich editor wrapper in build 20261120.00. */
-  IU?: () => RichTextEditorInstance | null | undefined;
-  /** Submits or prepares prompt state in earlier builds. */
-  Wn?: (...args: unknown[]) => unknown;
-  /** Submits or prepares prompt state in build 20261120.00. */
-  Gp?: (...args: unknown[]) => unknown;
-  /** Returns true when the prompt box can submit in earlier builds. */
-  qf?: () => boolean;
-  /** Returns true when the prompt box can submit in build 20261120.00. */
-  wf?: () => boolean;
-  /** Controls settings overlay visibility in earlier builds. */
-  VJ?: BooleanOverlaySignal;
-  /** Controls settings overlay visibility in build 20261120.00. */
-  rN?: BooleanOverlaySignal;
-  /** Returns the disabled submit reason in earlier builds. */
-  sL?: () => string;
-  /** Returns the disabled submit reason in build 20261120.00. */
-  vV?: () => string;
-}
-
-/** Host container managing manual and agent prompt boxes. */
-export interface PromptBoxHost {
-  /** Toggles between manual and agent composer modes in earlier builds. */
-  Tx?: () => void;
-  /** Toggles between manual and agent composer modes in build 20261120.00. */
-  Xu?: () => void;
-  /** Returns true while agent mode is active in earlier builds. */
-  Sk?: () => boolean;
-  /** Returns true while agent mode is active in build 20261120.00. */
-  Nl?: () => boolean;
-  /** Returns the active manual base prompt box instance in earlier builds. */
-  mt?: () => BasePromptBoxInstance | null | undefined;
-  /** Returns the active manual base prompt box instance in build 20261120.00. */
-  zr?: () => BasePromptBoxInstance | null | undefined;
-}
-
-/** Angular project page component instance. */
-export interface ProjectPageInstance {
-  /** Attaches a tile reference directly into composer state on legacy builds. */
-  Ph?: (tile: FlowTile) => void;
-  /** Prompt state and attached item signal container. */
-  Qa?: PromptStateController;
-  /** Prompt state in build 20261129.06. */
-  Oa?: PromptStateController;
-  /** Store or mode mutation signal container. */
-  ub?: { mutate?: (value: unknown) => unknown };
-  /** Store mutation dispatcher on the project page. */
-  he?: { mutate?: (value: unknown) => unknown };
-  /** Optional attached item signal container alias. */
-  oc?: { all?: () => Array<Record<string, unknown>> };
-  /** Secondary agent state signal container. */
-  Ta?: { mutate?: (value: unknown) => void };
-  /** Returns the prompt box host component in earlier builds. */
-  jQ?: () => PromptBoxHost | null | undefined;
-  /** Returns the prompt box host component in build 20261120.00. */
-  NF?: () => PromptBoxHost | null | undefined;
-}
+/** Angular project page component instance. Its fields come from the tables of the active build. */
+export type ProjectPageInstance = object;
 
 /** ProseMirror editor transaction builder subset. */
 export interface ProseMirrorTransaction {
@@ -438,10 +314,6 @@ export interface ProseMirrorState {
   doc: { content: { size: number } };
   /** Default transaction builder. */
   tr?: ProseMirrorTransaction;
-  /** Minified transaction builder alias in earlier builds. */
-  Fi?: ProseMirrorTransaction;
-  /** Minified transaction builder alias in build 20261120.00. */
-  uj?: ProseMirrorTransaction;
 }
 
 /** ProseMirror editor view subset. */
@@ -450,24 +322,14 @@ export interface ProseMirrorView {
   state: ProseMirrorState;
   /** Root DOM element of the editor view. */
   dom?: Element;
-  /** Standard transaction dispatch function. */
-  dispatch?: (tr: ProseMirrorTransaction) => void;
-  /** Minified transaction dispatch alias in earlier builds. */
-  Qd?: (tr: ProseMirrorTransaction) => void;
-  /** Minified transaction dispatch alias in build 20261120.00. */
-  Td?: (tr: ProseMirrorTransaction) => void;
 }
 
 /** Options accepted by `writePromptBox`. */
 export interface WritePromptOptions {
-  /** Resolved base prompt box controller. */
-  liveUx?: BasePromptBoxInstance | null;
   /** Candidate host DOM nodes searched first for Ivy controllers. */
   seeds?: Array<Element | null>;
   /** Selector excluding non-target prompt components. */
   excludeSelector?: string | null;
-  /** Whether to require `PromptState` non-empty confirmation. */
-  strictSync?: boolean;
   /** Whether clicking the Settings button is permitted to reveal Ivy maps. */
   trySettingsClick?: boolean;
   /** Selector restricting LView hover probing scope. */

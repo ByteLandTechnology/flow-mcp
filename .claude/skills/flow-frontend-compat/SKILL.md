@@ -42,7 +42,7 @@ Do the work in this order. Check each result on the live site (section 6). A wro
 
 1. Tokenize both bundles with `acorn`. Replace every short name (1 to 4 characters) with one placeholder. Keep long names and strings as they are.
 2. Export names (for example `_.PM`): align tokens around each old definition with a window of about 7 to 14 tokens. Take the new name with the most votes. Accept it only if the first choice has at least twice the votes of the second.
-3. Names inside a class (the project store properties such as `tilesService`, `tileQuery`, `errorStream`, `mutator`): the global alignment is unreliable. Align inside the body of the class only.
+3. Names inside a class (the project store properties such as `tilesService`, `tileQuery`, `mutator`): the global alignment is unreliable. Align inside the body of the class only.
 4. Function names that fail (for example `decode`): match the definition by n-grams of its body and take the best score. Check that the score is high (about 0.8 or more).
 5. Names that stay ambiguous: search the bundle with a structural regular expression, for example the constructor of a class with known field names. Then read the code around the match.
 6. Do not take the candidate of the other role as a fallback. The fallback was wrong for `questions` and `decode`.
@@ -57,9 +57,10 @@ Write the result into the file of the new build. Keep the same shape as the prev
 
 | Symptom | Field to check |
 | --- | --- |
-| `Failed to bind the Flow project store` | store `tilesService`, `tileQuery`, `errorStream`, `projectId`, `componentSlots` |
+| `Failed to bind the Flow project store` | store `tilesService`, `tileQuery`, `projectId`, `componentSlots` |
 | `Failed to confirm project title` (and the server is current) | `projectTitle.saveEmitter`, `projectTitle.stateSignal` |
 | `ingredient_attach_failed`, probe check `prompt_items` fails | `promptItems.store`, `group`, `slot`, `state`, `pool`, `pick` |
+| The prompt text is not written (`prompt_tier` is not `closure_pm`) | `promptItems.viewDispatch` |
 | `trim_not_confirmed`, `flow_edit` timeout | store `mutator` and `mutations.*` |
 | `outcome_unknown` with transport code 12 on `update_settings` | RPC descriptor keys in `agent_settings.updateMethod` (`values` and `exports`) |
 | `agent_submission_not_observed` on `send_message` | the `sessionId` key in the `send`, `resume`, and `planRequest` maps |

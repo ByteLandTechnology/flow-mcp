@@ -5,14 +5,13 @@
 
 import { readOwn, resolveLView, withLViewMapCapture } from "./angular";
 import { delay, hoverProbe, isVisibleEnabled, setNativeValue } from "./dom";
+import { promptItemsFormat } from "./frontend_builds";
 import { runtimeState } from "./state";
 import type {
   NgLView,
-  PromptStateController,
   ProseMirrorState,
   ProseMirrorTransaction,
   ProseMirrorView,
-  RichTextEditorInstance,
   WritePromptOptions,
   WritePromptResult,
 } from "./types";
@@ -31,41 +30,10 @@ function isPmTransaction(val: unknown): val is ProseMirrorTransaction {
   );
 }
 
-/** Extracts a ProseMirror transaction object from an editor state instance. */
+/** Extracts the transaction object of an editor state, or null. */
 function findPmTransaction(state: unknown): ProseMirrorTransaction | null {
-  if (!state || typeof state !== "object") return null;
-  const trProp = readOwn(state, "tr");
-  if (isPmTransaction(trProp)) return trProp;
-  const ujProp = readOwn(state, "uj");
-  if (isPmTransaction(ujProp)) return ujProp;
-  const fiProp = readOwn(state, "Fi");
-  if (isPmTransaction(fiProp)) return fiProp;
-  const seen = new Set<string>();
-  let cur: object | null = state;
-  for (let d = 0; cur && cur !== Object.prototype && d < 3; d++) {
-    let names: string[] = [];
-    try {
-      names = Object.getOwnPropertyNames(cur);
-    } catch {
-      break;
-    }
-    for (const k of names) {
-      if (
-        seen.has(k) ||
-        k === "constructor" ||
-        k === "doc" ||
-        k === "schema" ||
-        k === "selection"
-      ) {
-        continue;
-      }
-      seen.add(k);
-      const val = readOwn(state, k);
-      if (isPmTransaction(val)) return val;
-    }
-    cur = Object.getPrototypeOf(cur);
-  }
-  return null;
+  const tr = readOwn(state, "tr");
+  return isPmTransaction(tr) ? tr : null;
 }
 
 /** Type guard for ProseMirror `EditorView` structures. */
@@ -80,14 +48,10 @@ function isPmViewStruct(cand: unknown): cand is ProseMirrorView {
   );
 }
 
-/** Extracts a ProseMirror `EditorView` from a rich-text editor instance or wrapper object. */
-function findPmViewInRichEditor(cand: unknown): ProseMirrorView | null {
+/** Extracts a ProseMirror `EditorView` from an editor object by the shape of its fields. */
+function findPmViewInEditor(cand: unknown): ProseMirrorView | null {
   if (!cand || typeof cand !== "object" || cand instanceof Node) return null;
   if (isPmViewStruct(cand)) return cand;
-  const tbVal = readOwn(cand, "Tb");
-  if (isPmViewStruct(tbVal)) return tbVal;
-  const thVal = readOwn(cand, "th");
-  if (isPmViewStruct(thVal)) return thVal;
 
   let fallback: ProseMirrorView | null = null;
   for (const k of Object.keys(cand)) {
@@ -100,10 +64,10 @@ function findPmViewInRichEditor(cand: unknown): ProseMirrorView | null {
       typeof slotVal === "object" &&
       !(slotVal instanceof Node)
     ) {
-      const subTb = readOwn(slotVal, "Tb");
-      if (isPmViewStruct(subTb)) return subTb;
-      const subTh = readOwn(slotVal, "th");
-      if (isPmViewStruct(subTh)) return subTh;
+      for (const subKey of Object.keys(slotVal)) {
+        const sub = readOwn(slotVal, subKey);
+        if (isPmViewStruct(sub)) return sub;
+      }
     }
   }
   return fallback;
@@ -159,61 +123,15 @@ export async function writePromptBox(
           : schema.nodes?.paragraph?.create?.(null, inlineNodes);
       if (!para) return false;
       const nextTr = tr.replaceWith(0, pmView.state.doc.content.size, para);
-      const dispatchFns: Array<(t: ProseMirrorTransaction) => void> = [];
-      const dispatchTxFns: Array<(t: ProseMirrorTransaction) => void> = [];
-      const updateStateFns: Array<(t: ProseMirrorTransaction) => void> = [];
-      if (typeof pmView.dispatch === "function") {
-        const dispatch = pmView.dispatch;
-        dispatchFns.push((t) => dispatch(t));
-      }
-      if (typeof pmView.Qd === "function") {
-        const qd = pmView.Qd;
-        dispatchFns.push((t) => qd(t));
-      }
-      let cur: object | null = pmView;
-      for (let d = 0; cur && cur !== Object.prototype && d < 3; d++) {
-        let names: string[] = [];
-        try {
-          names = Object.getOwnPropertyNames(cur);
-        } catch {
-          break;
-        }
-        for (const k of names) {
-          if (k === "constructor" || k === "dispatch" || k === "Qd") {
-            continue;
-          }
-          const fn = readOwn(cur, k);
-          if (typeof fn === "function" && fn.length === 1) {
-            let src = "";
-            try {
-              src = fn.toString();
-            } catch {
-              src = "";
-            }
-            if (/dispatchTransaction/.test(src)) {
-              dispatchTxFns.push((t) => fn.call(pmView, t));
-            } else if (/\.apply\(|updateState/.test(src)) {
-              updateStateFns.push((t) => fn.call(pmView, t));
-            }
-          }
-        }
-        cur = Object.getPrototypeOf(cur);
-      }
-      dispatchFns.push(...dispatchTxFns, ...updateStateFns);
-      if (typeof pmView.Td === "function") {
-        const td = pmView.Td;
-        dispatchFns.push((t) => td.call(pmView, t));
-      }
+      const format = promptItemsFormat();
+      const dispatch = format ? readOwn(pmView, format.viewDispatch) : undefined;
+      if (typeof dispatch !== "function") return false;
       const prevState = pmView.state;
-      for (const callDispatch of dispatchFns) {
-        try {
-          callDispatch(nextTr);
-          if (pmView.state !== prevState || hasWritten()) {
-            return true;
-          }
-        } catch {
-          // Try next dispatch candidate.
-        }
+      try {
+        dispatch.call(pmView, nextTr);
+        return pmView.state !== prevState || hasWritten();
+      } catch {
+        return false;
       }
     } catch {
       return false;
@@ -221,40 +139,8 @@ export async function writePromptBox(
     return false;
   };
 
-  async function capturePromptControllers(rootEl: HTMLElement): Promise<{
-    richEditor: RichTextEditorInstance | null;
-    pmViewFound: ProseMirrorView | null;
-    promptState: PromptStateController | null;
-  }> {
-    let richEditor: RichTextEditorInstance | null = null;
+  async function capturePromptView(rootEl: HTMLElement): Promise<ProseMirrorView | null> {
     let pmViewFound: ProseMirrorView | null = null;
-    let promptState: PromptStateController | null = null;
-
-    if (opts.liveUx) {
-      if (
-        opts.liveUx.Qa &&
-        (typeof opts.liveUx.Qa.Gp === "function" ||
-          typeof opts.liveUx.Qa.Wn === "function")
-      ) {
-        promptState = opts.liveUx.Qa;
-      }
-      try {
-        const getEditor =
-          typeof opts.liveUx.IU === "function"
-            ? opts.liveUx.IU
-            : typeof opts.liveUx.CQ === "function"
-              ? opts.liveUx.CQ
-              : null;
-        const re = getEditor ? getEditor.call(opts.liveUx) : null;
-        const view = findPmViewInRichEditor(re);
-        if (re && view) {
-          richEditor = re;
-          pmViewFound = view;
-        }
-      } catch {
-        // Continue with LView discovery.
-      }
-    }
 
     const extractFromLView = (lv: NgLView): void => {
       if (!Array.isArray(lv)) return;
@@ -269,56 +155,16 @@ export async function writePromptBox(
           continue;
         }
         try {
-          const editorGetter = readOwn(cand, "IU") ?? readOwn(cand, "CQ");
-          if (!pmViewFound && typeof editorGetter === "function") {
-            const re = editorGetter.call(cand) as
-              | RichTextEditorInstance
-              | null
-              | undefined;
-            const view = findPmViewInRichEditor(re);
-            if (re && view) {
-              richEditor = re;
-              pmViewFound = view;
-            }
-          }
-          if (!pmViewFound) {
-            if (isPmViewStruct(cand)) {
-              pmViewFound = cand;
-            } else {
-              const view = findPmViewInRichEditor(cand);
-              if (view) {
-                richEditor = cand as RichTextEditorInstance;
-                pmViewFound = view;
-              }
-            }
+          if (isPmViewStruct(cand)) {
+            pmViewFound = cand;
+          } else {
+            const view = findPmViewInEditor(cand);
+            if (view) pmViewFound = view;
           }
         } catch {
           // Ignore opaque getters.
         }
-        try {
-          if (!promptState) {
-            const qaVal = readOwn(cand, "Qa") as PromptStateController | undefined;
-            const ownApply = readOwn(cand, "Gp") ?? readOwn(cand, "Wn");
-            const ownValidator = (readOwn(cand, "Ff") ?? readOwn(cand, "lf")) as
-              | { isValid?: unknown }
-              | undefined;
-            if (
-              qaVal &&
-              (typeof qaVal.Gp === "function" || typeof qaVal.Wn === "function")
-            ) {
-              promptState = qaVal;
-            } else if (
-              typeof ownApply === "function" &&
-              ownValidator &&
-              typeof ownValidator.isValid === "function"
-            ) {
-              promptState = cand as PromptStateController;
-            }
-          }
-        } catch {
-          // Ignore opaque getters.
-        }
-        if (pmViewFound && promptState) return;
+        if (pmViewFound) return;
       }
     };
 
@@ -347,7 +193,7 @@ export async function writePromptBox(
           let p: NgLView | null = resolveLView(cur);
           for (let pDepth = 0; pDepth < 6 && Array.isArray(p); pDepth++) {
             extractFromLView(p);
-            if (pmViewFound && promptState) return;
+            if (pmViewFound) return;
             p = Array.isArray(p[3])
               ? p[3]
               : Array.isArray(p[15])
@@ -362,7 +208,7 @@ export async function writePromptBox(
     scanResolvedTree();
 
     if (
-      (!pmViewFound || !promptState) &&
+      !pmViewFound &&
       !(runtimeState.ngLViewMap instanceof Map)
     ) {
       const sBtn =
@@ -414,7 +260,7 @@ export async function writePromptBox(
     }
 
     if (
-      (!pmViewFound || !promptState) &&
+      !pmViewFound &&
       runtimeState.ngLViewMap instanceof Map
     ) {
       for (const lv of runtimeState.ngLViewMap.values()) {
@@ -427,88 +273,17 @@ export async function writePromptBox(
           continue;
         }
         extractFromLView(lv);
-        if (pmViewFound && promptState) break;
+        if (pmViewFound) break;
       }
     }
-    return { richEditor, pmViewFound, promptState };
+    return pmViewFound;
   }
 
-  const { richEditor, pmViewFound, promptState } =
-    await capturePromptControllers(tb);
-  runtimeState.promptState = promptState || null;
-  const readPromptEmpty = (): boolean | null => {
-    if (typeof promptState?.prompt?.Ke === "function") {
-      return Boolean(promptState.prompt.Ke());
-    }
-    if (typeof promptState?.prompt?.Le === "function") {
-      return Boolean(promptState.prompt.Le());
-    }
-    return null;
-  };
-  const hasValidator = (): boolean =>
-    typeof promptState?.Ff?.isValid === "function" ||
-    typeof promptState?.lf?.isValid === "function";
-  const isPromptValid = (): boolean =>
-    typeof promptState?.Ff?.isValid === "function"
-      ? promptState.Ff.isValid() === true
-      : typeof promptState?.lf?.isValid === "function"
-        ? promptState.lf.isValid() === true
-        : false;
-  const applyPromptStateText = (content: string): boolean => {
-    const applyFn =
-      typeof promptState?.Gp === "function"
-        ? promptState.Gp
-        : typeof promptState?.Wn === "function"
-          ? promptState.Wn
-          : null;
-    if (!promptState || !applyFn) return false;
-    const segments = [{ type: "text", content }];
-    applyFn.call(promptState, { Oe: segments, Te: segments });
-    return true;
-  };
-  const isPromptPopulated = (): boolean => {
-    const empty = readPromptEmpty();
-    if (empty !== null) return empty === false;
-    return hasValidator() ? isPromptValid() : false;
-  };
-  const isSynced = (): boolean =>
-    opts.strictSync && (readPromptEmpty() !== null || hasValidator())
-      ? isPromptPopulated()
-      : true;
-  const activePmTarget: unknown =
-    pmViewFound || richEditor?.Tb || richEditor?.th;
-
-  if (opts.strictSync) {
-    if (activePmTarget) {
-      applyToPmView(activePmTarget, text);
-      await delay(120);
-      if (hasWritten() && isSynced()) {
-        return { ok: true, tier: "closure_pm" };
-      }
-    }
-  } else if (activePmTarget || promptState) {
+  const activePmTarget = await capturePromptView(tb);
+  if (activePmTarget) {
     applyToPmView(activePmTarget, text);
-    await delay(100);
-    if (
-      promptState &&
-      (typeof promptState.Gp === "function" ||
-        typeof promptState.Wn === "function") &&
-      !isPromptPopulated()
-    ) {
-      try {
-        applyPromptStateText(text);
-      } catch {
-        // Fall through to DOM checks.
-      }
-      await delay(80);
-    }
-    // A text box that shows other text holds an old prompt. Do not accept it.
-    if (
-      hasWritten() ||
-      (!shownText() && (isPromptPopulated() || isPromptValid()))
-    ) {
-      return { ok: true, tier: "closure_pm" };
-    }
+    await delay(120);
+    if (hasWritten()) return { ok: true, tier: "closure_pm" };
   }
 
   function findEditorView(): ProseMirrorView | null {
@@ -551,7 +326,7 @@ export async function writePromptBox(
   const view = findEditorView();
   if (view && applyToPmView(view, text)) {
     await delay(120);
-    if (hasWritten() && isSynced()) return { ok: true, tier: "editor_view" };
+    if (hasWritten()) return { ok: true, tier: "editor_view" };
   }
 
   try {
@@ -578,7 +353,7 @@ export async function writePromptBox(
     });
     tb.dispatchEvent(pasteEv);
     await delay(120);
-    if (hasWritten() && isSynced()) return { ok: true, tier: "paste" };
+    if (hasWritten()) return { ok: true, tier: "paste" };
   } catch {
     // Fall through to execCommand tier.
   }
@@ -596,30 +371,12 @@ export async function writePromptBox(
     }
     if (document.execCommand("insertText", false, text)) {
       await delay(100);
-      if (hasWritten() && isSynced()) {
+      if (hasWritten()) {
         return { ok: true, tier: "exec_command" };
       }
     }
   } catch {
-    // Fall through to strictSync promptState tier.
-  }
-
-  if (
-    opts.strictSync &&
-    promptState &&
-    (typeof promptState.Gp === "function" ||
-      typeof promptState.Wn === "function") &&
-    !isPromptPopulated()
-  ) {
-    try {
-      applyPromptStateText(text);
-      await delay(120);
-      if (isPromptPopulated()) {
-        return { ok: true, tier: "prompt_state" };
-      }
-    } catch {
-      // Fall through to beforeinput tier.
-    }
+    // Fall through to the beforeinput tier.
   }
 
   try {

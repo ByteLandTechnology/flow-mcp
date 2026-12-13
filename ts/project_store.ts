@@ -201,56 +201,6 @@ function resolveAsyncMutator(
   return null;
 }
 
-/** Dispatches a payload through the store queue while observing `format.errorStream`. */
-async function dispatchThroughQueue(
-  store: ProjectStore,
-  queue: object,
-  payload: Record<string, unknown>,
-): Promise<unknown> {
-  const mutate = readOwn(queue, "mutate");
-  if (typeof mutate !== "function") throw new Error("store_mutate_missing");
-  const readItems = readOwn(queue, "ka");
-  if (typeof readItems !== "function") {
-    return await Promise.resolve(mutate.call(queue, payload));
-  }
-  let streamError: unknown = null;
-  const stream = readOwn(queue, store.format.errorStream);
-  const subscribe = readOwn(stream, "subscribe");
-  const sub = typeof subscribe === "function"
-    ? subscribe.call(stream, (event: unknown) => {
-        const eventMutation = readOwn(event, "mutation");
-        const error = readOwn(event, "error");
-        if (error && (!eventMutation || eventMutation === payload)) {
-          streamError = error;
-        }
-      }) as { unsubscribe?: () => void } | undefined
-    : undefined;
-  try {
-    mutate.call(queue, payload);
-    for (let i = 0; i < 400; i += 1) {
-      if (streamError) {
-        throw streamError instanceof Error ? streamError : new Error(String(streamError));
-      }
-      const snapshot = readItems.call(queue);
-      const items = readOwn(snapshot, "items");
-      const queued = Array.isArray(items) &&
-        items.some((entry) => readOwn(entry, "mutation") === payload);
-      if (!queued) {
-        const readError = readOwn(queue, "error");
-        const queueErr = typeof readError === "function" ? readError.call(queue) : undefined;
-        if (queueErr) {
-          throw queueErr instanceof Error ? queueErr : new Error(String(queueErr));
-        }
-        return undefined;
-      }
-      await delay(25);
-    }
-    throw new Error("mutation_timeout");
-  } finally {
-    sub?.unsubscribe?.();
-  }
-}
-
 /** Dispatches one aliased mutation through the verified mutator or dispatcher of `store`. */
 async function dispatchStoreMutation(
   store: ProjectStore,
@@ -275,10 +225,6 @@ async function dispatchStoreMutation(
     const result: unknown = await dispatch.call(tilesService, store.projectId, payload);
     await refreshProjectStore(store).catch(() => null);
     return result;
-  }
-  const queue = readOwn(store.service, "ha");
-  if (queue && typeof queue === "object") {
-    return await dispatchThroughQueue(store, queue, payload);
   }
   throw new Error("store_mutate_missing");
 }

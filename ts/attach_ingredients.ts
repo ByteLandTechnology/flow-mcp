@@ -16,9 +16,7 @@ import {
   closeSettingsAndMenus,
   ensureEditComposer,
   ensureManualComposer,
-  findLiveBasePromptBox,
   findProjectPageInstance,
-  findPromptBoxHost,
   findTextbox,
   settingsOpen,
 } from "./composer";
@@ -532,9 +530,6 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
 
   const tb = findTextbox(onEditPage);
   if (!tb) return { ok: false, error: "prompt_textbox_not_found" };
-  const promptHost = !onEditPage
-    ? findPromptBoxHost(findProjectPageInstance())
-    : null;
   const composerSeeds = onEditPage
     ? [
         document.querySelector("flow-edit-video-prompt-box"),
@@ -550,22 +545,16 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
         document.querySelector("flow-prompt-box flow-rich-text-editor"),
       ];
   const writeInfo = await writePromptBox(tb, cfg.prompt, {
-    liveUx: findLiveBasePromptBox(onEditPage, promptHost),
     seeds: composerSeeds,
     excludeSelector:
       !onEditPage
         ? "flow-agent-panel, .agent-panel-wrapper, flow-creative-agent-prompt-box"
         : null,
-    strictSync: true,
     onCloseSettings: closeSettingsAndMenus,
   });
   if (tb instanceof HTMLTextAreaElement && !writeInfo.ok) {
     return { ok: false, error: "prompt_value_mismatch" };
   }
-  const finalHost = !onEditPage
-    ? findPromptBoxHost(findProjectPageInstance())
-    : null;
-  const finalUx = findLiveBasePromptBox(onEditPage, finalHost);
   const tbLen =
     (tb instanceof HTMLTextAreaElement || tb instanceof HTMLInputElement
       ? tb.value
@@ -581,24 +570,6 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     prompt_tier: writeInfo.tier,
     prompt_len: tbLen.length,
     settings_open: Boolean(!onEditPage && settingsOpen()),
-    sk_agent:
-      typeof finalHost?.Nl === "function"
-        ? Boolean(finalHost.Nl())
-        : typeof finalHost?.Sk === "function"
-          ? Boolean(finalHost.Sk())
-          : null,
     qa_mode: (!onEditPage && readPromptMode(findProjectPageInstance())) || null,
-    prompt_empty:
-      typeof finalUx?.Qa?.prompt?.Ke === "function"
-        ? Boolean(finalUx.Qa.prompt.Ke())
-        : typeof finalUx?.Qa?.prompt?.Le === "function"
-          ? Boolean(finalUx.Qa.prompt.Le())
-          : null,
-    qf:
-      typeof finalUx?.wf === "function"
-        ? Boolean(finalUx.wf())
-        : typeof finalUx?.qf === "function"
-          ? Boolean(finalUx.qf())
-          : null,
   };
 }
