@@ -34,7 +34,7 @@ pub(crate) struct GenerateParams {
     pub(crate) prompt: String,
     /// Generation mode: "video" (default) or "image".
     pub(crate) mode: Option<String>,
-    /// Model name override (defaults to "veo-3.1-fast" for video or "nano-banana-2" for image).
+    /// Model name as Flow shows it, for example "Nano Banana 3". Omit it to keep the model of the project.
     pub(crate) model: Option<String>,
     /// Output aspect ratio: "16:9" (default), "9:16", or "1:1".
     pub(crate) aspect: Option<String>,
@@ -100,11 +100,11 @@ async fn apply_generation_controls(
         _ => "video",
     };
     let aspect = scene.aspect.as_deref().unwrap_or("16:9");
-    let model = scene.model.as_deref().unwrap_or(if mode == "image" {
-        "nano-banana-2"
-    } else {
-        "veo-3.1-fast"
-    });
+    let model = scene
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
     let count = scene.count.unwrap_or(2).clamp(1, 4);
 
     let cfg = json!({

@@ -16,6 +16,7 @@ use crate::chrome::{LoginChrome, ManagedChrome, inspect_login_profile};
 use crate::cookies::{
     NormalizedCookie, cookie_header_from_normalized, normalize_cookies, write_cookies_file,
 };
+use crate::frontend_pin::FrontendPin;
 
 /// Browser engine identifier reported by status tools.
 pub(crate) const ENGINE_NAME: &str = "chrome-cdp";
@@ -158,6 +159,8 @@ pub(crate) struct ChromeEngine {
     network_tx: broadcast::Sender<NetworkResponseEvent>,
     /// Cached Chrome `User-Agent` string observed from `/json/version` or the active page.
     user_agent: Mutex<Option<String>>,
+    /// Front-end pin for all pages, or `None` when `--no-frontend-pin` is set.
+    pin: Option<Arc<FrontendPin>>,
 }
 
 impl ChromeEngine {
@@ -172,7 +175,16 @@ impl ChromeEngine {
             visible: AtomicBool::new(false),
             network_tx,
             user_agent: Mutex::new(None),
+            pin: crate::config::frontend_pin_enabled().then(FrontendPin::new),
         })
+    }
+
+    /// Returns the front-end pin state for `flow_status`.
+    pub(crate) fn frontend_pin_status(&self) -> Value {
+        match &self.pin {
+            Some(pin) => pin.status(),
+            None => json!({ "enabled": false }),
+        }
     }
 
     /// Gracefully stops active Chrome processes while keeping `<home>/chrome-profile` on disk.
@@ -268,8 +280,15 @@ impl ChromeEngine {
 
         lc.shutdown().await;
         self.visible.store(false, Ordering::Release);
-        let managed = ManagedChrome::launch(start_url).await?;
+        // Chrome starts on a blank page, so the front-end pin sees the first Flow page request.
+        let managed = ManagedChrome::launch("about:blank").await?;
         let active = self.connect_managed_chrome(managed).await?;
+        if !start_url.trim().is_empty() {
+            active
+                .cdp
+                .call("Page.navigate", json!({ "url": start_url }))
+                .await?;
+        }
 
         let mut inner = self.inner.lock().await;
         *inner = Some(active);
@@ -285,7 +304,9 @@ impl ChromeEngine {
                 return Err(err);
             }
         };
-        let cdp = match CdpConnection::connect_page(&ws_url, self.network_tx.clone()).await {
+        let connected =
+            CdpConnection::connect_page(&ws_url, self.network_tx.clone(), self.pin.clone()).await;
+        let cdp = match connected {
             Ok(conn) => Arc::new(conn),
             Err(err) => {
                 managed.shutdown().await;
@@ -386,7 +407,7 @@ impl ChromeEngine {
             let socket = page_target_socket(&endpoint, id).await?;
             let (network_tx, _) = broadcast::channel(16);
             Ok(BackgroundPage {
-                cdp: CdpConnection::connect_page(&socket, network_tx).await?,
+                cdp: CdpConnection::connect_page(&socket, network_tx, self.pin.clone()).await?,
             })
         }
         .await;

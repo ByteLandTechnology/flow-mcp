@@ -1,5 +1,71 @@
 # Changelog
 
+## [2.14.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.13.0...v2.14.0) (2026-12-12)
+
+
+### Features
+
+* **flow:** support Flow front end build 20261210.17_p3 ([f13d90f](https://github.com/ByteLandTechnology/flow-mcp/commit/f13d90fec1195e5ffb1558a13d6596d978e918be))
+
+
+### Bug Fixes
+
+* **flow:** read Agent sessions of build 20261210.17_p3 ([074f263](https://github.com/ByteLandTechnology/flow-mcp/commit/074f263d6b809cea589a1f1f83d653f134208baa))
+* **flow:** set the Agent busy field of build 20261210.17_p3 ([e8217cf](https://github.com/ByteLandTechnology/flow-mcp/commit/e8217cff42d0e5cf665db413ca72be457e281081))
+* **flow:** stop calling page methods to find the prompt box ([a854ac2](https://github.com/ByteLandTechnology/flow-mcp/commit/a854ac2e597b373db90bc4912d9d9900642a4ab1))
+
+## [2.13.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.12.0...v2.13.0) (2026-12-11)
+
+
+### Features
+
+* pin pages to a saved verified front-end build ([ac230ca](https://github.com/ByteLandTechnology/flow-mcp/commit/ac230ca509cbccf832dcb9b87a57766c9c38251c))
+* report front-end drift in the run summary and an issue ([#77](https://github.com/ByteLandTechnology/flow-mcp/issues/77)) ([e50c945](https://github.com/ByteLandTechnology/flow-mcp/commit/e50c945dea3ab54e8df654e7ef56c78f0100e4eb))
+
+
+### Bug Fixes
+
+* **flow:** keep the pin state for each page and replace addresses once ([5a3e9d9](https://github.com/ByteLandTechnology/flow-mcp/commit/5a3e9d999cf3cd851bff0d1636826b9406e0a5dd))
+
+## [2.12.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.11.1...v2.12.0) (2026-12-10)
+
+
+### Features
+
+* keep the project model unless flow_generate sets one ([70b9500](https://github.com/ByteLandTechnology/flow-mcp/commit/70b95009dbfff34ab31efaea5299686fa75351b5))
+* support Flow front end build 20261208.18_p0 ([e855607](https://github.com/ByteLandTechnology/flow-mcp/commit/e855607a252a2bd4febc40f391bf593cd8516671))
+
+## [2.11.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.11.0...v2.11.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **build:** update serde to replace the yanked 1.0.229 ([d359983](https://github.com/ByteLandTechnology/flow-mcp/commit/d3599833633aca20baa325d45463610cc9b933bd))
+
+## [2.11.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.10.0...v2.11.0) (2026-12-09)
+
+
+### Features
+
+* support Flow front end build 20261207.16_p1 ([9582f3e](https://github.com/ByteLandTechnology/flow-mcp/commit/9582f3ec0770aac55f95fc407868d8b9bd5a1ad3))
+
+
+### Bug Fixes
+
+* **flow:** open the edit prompt on the image editor page ([591e7da](https://github.com/ByteLandTechnology/flow-mcp/commit/591e7dae5f8fedfe13529a6f248f1449b8afb69b))
+
+## [2.10.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.9.1...v2.10.0) (2026-12-08)
+
+
+### Features
+
+* support Flow front end build 20261207.00 ([06150df](https://github.com/ByteLandTechnology/flow-mcp/commit/06150df676371b95a514c2d580e15caa1504556e))
+
+
+### Bug Fixes
+
+* **build:** update serde_json to fix RUSTSEC-2026-0649 ([fb54eb7](https://github.com/ByteLandTechnology/flow-mcp/commit/fb54eb7edd8e362e932e61e309289cfd02418eaf))
+
 ## [2.9.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.9.0...v2.9.1) (2026-12-06)
 
 
