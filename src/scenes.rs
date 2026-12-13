@@ -169,7 +169,7 @@ pub(crate) enum VideoAction {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct ScenesParams {
     /// Scene operation. The default is `list`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: ScenesAction,
     /// Target scene ID for "add_clips", "rename", or "trash".
     pub(crate) id: Option<String>,

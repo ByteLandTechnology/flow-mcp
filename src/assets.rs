@@ -121,7 +121,7 @@ pub(crate) enum AssetAction {
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub(crate) struct AssetsParams {
     /// Asset operation. The default is `list`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: AssetAction,
     /// Local image or video file paths for `upload`.
     pub(crate) files: Option<Vec<String>>,

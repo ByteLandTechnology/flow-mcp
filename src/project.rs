@@ -67,7 +67,7 @@ impl ProjectsAction {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct ProjectsParams {
     /// Project operation. The default is `list`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: ProjectsAction,
     /// Target project ID (optional for "open", "rename", or "delete").
     pub(crate) id: Option<String>,
