@@ -5,6 +5,7 @@
 
 import { buildProjectUrl, findRouter, navigateSpa } from "./angular";
 import { delay, elText, isVisibleEnabled } from "./dom";
+import { onVerifiedBuild } from "./frontend_builds";
 import { clearStore } from "./state";
 
 /** Performs a named project UI navigation or layout query inside Google Flow. */
@@ -46,6 +47,11 @@ export async function projectNav(action: string): Promise<unknown> {
   }
 
   if (action === "click_new_project") {
+    if (!onVerifiedBuild()) {
+      throw new Error(
+        "unsupported_front_end: The page runs a front-end build that is not verified. No project was created.",
+      );
+    }
     if (
       document.querySelector("flow-loading-page, .projects-loading-container") &&
       !document.querySelector(

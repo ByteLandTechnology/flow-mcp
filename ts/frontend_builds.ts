@@ -617,6 +617,16 @@ export function frontendBuild(label: string | null): FrontendBuild | undefined {
   return label === null ? undefined : VERIFIED_BUILDS.get(label);
 }
 
+/**
+ * Returns true when the active page runs a build in `VERIFIED_BUILDS`.
+ *
+ * An operation that changes data through page controls calls this in the page that it changes.
+ * A page load after the check of the host can give a different build.
+ */
+export function onVerifiedBuild(): boolean {
+  return frontendBuild(readBuildLabel()) !== undefined;
+}
+
 /** Returns the verified project store layout of the active build, or undefined. */
 export function activeProjectStoreFormat(): ProjectStoreFormat | undefined {
   return frontendBuild(readBuildLabel())?.projectStore;

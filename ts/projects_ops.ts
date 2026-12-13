@@ -11,7 +11,7 @@ import {
   type NgContextCarrier,
 } from "./angular";
 import { delay, elText, setNativeValue } from "./dom";
-import { projectTitleFormat } from "./frontend_builds";
+import { onVerifiedBuild, projectTitleFormat } from "./frontend_builds";
 import type { ProjectsOpRequest } from "./types";
 
 /** Internal card descriptor captured on the Flow projects grid. */
@@ -297,6 +297,7 @@ export async function projectsOp(req: ProjectsOpRequest): Promise<unknown> {
   }
 
   if (action === "set_title") {
+    if (!onVerifiedBuild()) return { ok: false, error: "unsupported_front_end" };
     const desired = String(req?.title || "").trim();
     if (!desired) return { ok: false, error: "empty_title" };
     let input: HTMLInputElement | null = null;
@@ -392,6 +393,7 @@ export async function projectsOp(req: ProjectsOpRequest): Promise<unknown> {
   }
 
   if (action === "delete") {
+    if (!onVerifiedBuild()) return { ok: false, error: "unsupported_front_end" };
     const targetId = req?.project_id ? String(req.project_id).trim() : "";
     const targetTitle = req?.title ? String(req.title).trim() : "";
     const matchesTarget = (p: ScannedProjectCard): boolean => {
