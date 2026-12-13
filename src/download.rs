@@ -81,7 +81,9 @@ fn download_client() -> &'static reqwest::Client {
         reqwest::Client::builder()
             .user_agent(DEFAULT_CHROME_UA)
             .connect_timeout(Duration::from_secs(30))
-            .timeout(Duration::from_secs(120))
+            // A limit on the full transfer stops a large file on a slow link. Thus the limit
+            // applies to each read: the download fails only when no data arrives.
+            .read_timeout(Duration::from_secs(60))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new())
     })
