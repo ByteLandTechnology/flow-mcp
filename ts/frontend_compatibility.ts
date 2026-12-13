@@ -364,25 +364,30 @@ function isUploadedMediaTile(raw: FlowTile, media: object, namespace: unknown): 
   return values.some((v) => typeof v === "symbol") || readOwn(media, fields.uploaded) === true;
 }
 
-/** Returns true when a media tile carries a valid in-progress status or a readable URL. */
-function isReadableMediaTile(raw: FlowTile, tile: FlowTile, namespace: unknown): boolean {
-  if (tile.isPending === true) return true;
+/** Result of the media tile check: readable, finished without a URL yet, or unreadable. */
+type MediaTileState = "readable" | "no_url" | "unreadable";
+
+/** Classifies a media tile. A tile with the status success and no URL is "no_url": the page adds the URL only when it loads the project again. */
+function mediaTileState(raw: FlowTile, tile: FlowTile, namespace: unknown): MediaTileState {
+  if (tile.isPending === true) return "readable";
   const media = tile.Fb;
-  if (!media || typeof media !== "object") return false;
+  if (!media || typeof media !== "object") return "unreadable";
   const hasUrl = Boolean(pickTileUrl(tile));
   if (typeof media.Zc === "string") {
     const status = media.Zc.toLowerCase();
-    if (INCOMPLETE_MEDIA_STATUSES.has(status)) return true;
-    return status === "success" && hasUrl;
+    if (INCOMPLETE_MEDIA_STATUSES.has(status)) return "readable";
+    if (status !== "success") return "unreadable";
+    return hasUrl ? "readable" : "no_url";
   }
-  if (media.Zc !== undefined) return false;
-  return isUploadedMediaTile(raw, media, namespace) && hasUrl;
+  if (media.Zc !== undefined) return "unreadable";
+  return isUploadedMediaTile(raw, media, namespace) && hasUrl ? "readable" : "unreadable";
 }
 
-/** Counts readable image and video tiles in the first 200 tiles. */
+/** Counts readable image and video tiles in the first 200 tiles. A few finished tiles without a URL pass when another tile has a URL, because a new job result gets its URL only after the project loads again; if no tile has a URL, the URL field is wrong and the check fails. */
 function tileLayout(tiles: Iterable<FlowTile>): StoreProbeCheck {
   const namespace = readOwn(window, "default_AiSandboxAngularFrontend");
   let readable = 0;
+  let noUrl = 0;
   let unreadable = 0;
   let seen = 0;
   for (const raw of tiles) {
@@ -390,14 +395,18 @@ function tileLayout(tiles: Iterable<FlowTile>): StoreProbeCheck {
     const kind = String(raw?.type ?? "").toUpperCase();
     if (kind !== "IMAGE" && kind !== "VIDEO") continue;
     const tile = legacyTile(raw);
-    if (isReadableMediaTile(raw, tile, namespace)) readable++;
+    const state = mediaTileState(raw, tile, namespace);
+    if (state === "readable") readable++;
+    else if (state === "no_url") noUrl++;
     else unreadable++;
   }
+  const urlMissing = noUrl > 0 && readable === 0;
   return {
     name: "tile_layout",
-    ok: unreadable === 0,
-    detail: readable + unreadable === 0 ? "no media tiles to inspect" :
-      `readable=${readable} unreadable=${unreadable}`,
+    ok: unreadable === 0 && !urlMissing,
+    detail: readable + noUrl + unreadable === 0 ? "no media tiles to inspect" :
+      `readable=${readable} unreadable=${unreadable + (urlMissing ? noUrl : 0)}` +
+      (noUrl > 0 && !urlMissing ? ` awaiting_url=${noUrl}` : ""),
   };
 }
 
