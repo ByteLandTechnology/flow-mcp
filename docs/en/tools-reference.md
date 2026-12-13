@@ -232,7 +232,7 @@ Before the submit, `flow-mcp` reads the settings panel. If the panel does not sh
 | `prompt` | `string` | Yes | Text prompt that `flow-mcp` sends to Google Flow. |
 | `mode` | `string` | No | `"video"` (default) or `"image"`. A different value gives an error. |
 | `model` | `string` | No | Model name as Flow shows it, for example `"Nano Banana 3"`. Case, spaces, and hyphens do not matter, so `"nano-banana-3"` works. Omit it to keep the model of the project. If the name matches no option, the job fails with `model_not_found:<names>`. If it matches more than one option, the job fails with `model_ambiguous:<names>`. Use the full name then, for example `"Nano Banana 2.1"`. `flow_agent` `get_settings` lists the available models. |
-| `aspect` | `string` | No | Aspect ratio: `"16:9"` (default), `"9:16"`, or `"1:1"`. |
+| `aspect` | `string` | No | Aspect ratio, for example `"16:9"` (default), `"9:16"`, or `"1:1"`. A video accepts `"16:9"` and `"9:16"`. An image accepts each ratio that the Flow aspect ratio menu shows. |
 | `count` | `integer` | No | Output batch count in `1..=4`. Default `2`. |
 | `frames` | `string[]` | No | Local reference or keyframe image paths to upload before submission. |
 | `asset_ids` | `string[]` | No | Existing project image asset IDs to attach as ingredients or frames. |

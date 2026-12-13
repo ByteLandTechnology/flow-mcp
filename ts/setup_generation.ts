@@ -207,6 +207,82 @@ function readSettingStatus(
   return group && otherSelected ? "mismatch" : "unverified";
 }
 
+/** Returns the button that shows the aspect ratio and opens the aspect ratio menu, if the panel has one. */
+function findAspectMenuButton(): HTMLElement | null {
+  const selector = 'button[aria-label^="Aspect ratio:" i]';
+  const button =
+    document.querySelector(SETTINGS_PANEL_SELECTOR)?.querySelector(selector) ||
+    document.querySelector(selector);
+  return button instanceof HTMLElement && button.getClientRects().length > 0 ? button : null;
+}
+
+/** Returns the visible items of an open radio menu. */
+function openRadioMenuItems(): HTMLElement[] {
+  return Array.from(document.querySelectorAll('[role="menuitemradio"]')).filter(
+    (el): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0,
+  );
+}
+
+/** Closes an open radio menu with its backdrop or with the Escape key. */
+async function closeRadioMenu(): Promise<void> {
+  for (let step = 0; step < 3 && openRadioMenuItems().length > 0; step += 1) {
+    const backdrops = document.querySelectorAll(".cdk-overlay-backdrop");
+    const backdrop = backdrops[backdrops.length - 1];
+    if (backdrop instanceof HTMLElement) {
+      backdrop.click();
+    } else {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          code: "Escape",
+          keyCode: 27,
+          which: 27,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+    await delay(120);
+  }
+}
+
+/**
+ * Selects `aspect` in the aspect ratio menu of the settings panel.
+ *
+ * Image mode shows one button with the label "Aspect ratio: 16:9" that opens a menu of
+ * ratios. Video mode shows a group of toggle buttons and no menu. Returns `null` when the
+ * panel has no menu button, so that the caller uses the group.
+ */
+async function chooseAspectFromMenu(aspect: string): Promise<SettingStatus | null> {
+  const trigger = findAspectMenuButton();
+  if (!trigger) return null;
+  // The ratio must not be a part of a different ratio, for example "1:1" in "21:1".
+  const ratioRe = new RegExp(`(?:^|[^\\d:])${escapeRegex(aspect)}(?![\\d:])`);
+  const shown = (): boolean =>
+    ratioRe.test(findAspectMenuButton()?.getAttribute("aria-label") || "");
+  if (shown()) return "set";
+  trigger.click();
+  let items: HTMLElement[] = [];
+  for (let i = 0; i < 15 && items.length === 0; i += 1) {
+    await delay(60);
+    items = openRadioMenuItems();
+  }
+  const item = items.find(
+    (el) => ratioRe.test(el.getAttribute("aria-label") || "") || ratioRe.test(elText(el)),
+  );
+  if (!item) {
+    await closeRadioMenu();
+    return "not_found";
+  }
+  item.click();
+  for (let i = 0; i < 15; i += 1) {
+    await delay(60);
+    if (shown()) break;
+  }
+  await closeRadioMenu();
+  return shown() ? "set" : "mismatch";
+}
+
 /** Finds the duration range input inside `roots` for `"Length"` or `"Extend Length"`. */
 function findDurationRangeInput(roots: ParentNode[]): HTMLInputElement | null {
   const selectors = [
@@ -338,6 +414,7 @@ export async function setupGeneration(
     return clicked;
   };
   let lengthSet = false;
+  let aspectMenuStatus: SettingStatus | null = null;
   const settings: Record<string, SettingStatus> = {};
 
   if (!onEditPage) {
@@ -389,6 +466,7 @@ export async function setupGeneration(
     try {
       if (cfg.aspect) {
         const a = String(cfg.aspect).trim();
+        aspectMenuStatus = await chooseAspectFromMenu(a);
         const aspectRe =
           a === "16:9"
             ? /\b16:9\b|\blandscape\b/i
@@ -397,7 +475,10 @@ export async function setupGeneration(
               : a === "1:1"
                 ? /\b1:1\b|\bsquare\b/i
                 : new RegExp(escapeRegex(a), "i");
-        if (choose("aspect", "Aspect ratio", aspectRe, settingsScope())) {
+        if (
+          aspectMenuStatus === null &&
+          choose("aspect", "Aspect ratio", aspectRe, settingsScope())
+        ) {
           await delay(120);
         }
       }
@@ -585,6 +666,13 @@ export async function setupGeneration(
       settings[key] = readSettingStatus(request.group, request.regex, request.clicked);
     }
     if (lengthSet) settings.duration = "set";
+    if (aspectMenuStatus && cfg.aspect) {
+      // A later model change can reset the ratio, so select it again if it changed.
+      settings.aspect =
+        aspectMenuStatus === "set"
+          ? ((await chooseAspectFromMenu(String(cfg.aspect).trim())) ?? "mismatch")
+          : aspectMenuStatus;
+    }
 
     if (settingsOpen()) {
       await closeSettingsAndMenus();

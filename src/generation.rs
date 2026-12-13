@@ -36,7 +36,7 @@ pub(crate) struct GenerateParams {
     pub(crate) mode: Option<String>,
     /// Model name as Flow shows it, for example "Nano Banana 3". Omit it to keep the model of the project.
     pub(crate) model: Option<String>,
-    /// Output aspect ratio: "16:9" (default), "9:16", or "1:1".
+    /// Output aspect ratio, for example "16:9" (default), "9:16", or "1:1".
     pub(crate) aspect: Option<String>,
     /// Output count from 1 to 4 (default 2).
     #[schemars(range(min = 1, max = 4))]

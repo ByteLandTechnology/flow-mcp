@@ -94,7 +94,7 @@ pub(crate) struct SceneParams {
     /// Model name in the Flow UI.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) model: Option<String>,
-    /// Output aspect ratio (`"16:9"`, `"9:16"`, or `"1:1"`).
+    /// Output aspect ratio, for example `"16:9"`, `"9:16"`, or `"1:1"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) aspect: Option<String>,
     /// Requested output count (`1..=4`).
