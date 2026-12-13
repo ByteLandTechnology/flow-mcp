@@ -138,11 +138,39 @@ fn clip_entered_error(asset: &FlowAsset, before: &HashMap<String, ClipBaseline>)
     }
 }
 
+/// Operation of `flow_scenes`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ScenesAction {
+    /// Lists the scenes of the active project.
+    #[default]
+    List,
+    /// Creates a scene.
+    Create,
+    /// Adds clips to a scene.
+    AddClips,
+    /// Changes the name of a scene.
+    Rename,
+    /// Moves a scene to trash.
+    Trash,
+}
+
+/// Operation of `flow_video`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum VideoAction {
+    /// Trims a video immediately.
+    Trim,
+    /// Queues a job that extends a video.
+    Extend,
+}
+
 /// Parameters for `flow_scenes`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct ScenesParams {
-    /// Action name: "list" (default), "create", "add_clips", "rename", or "trash".
-    pub(crate) action: Option<String>,
+    /// Scene operation. The default is `list`.
+    #[serde(default)]
+    pub(crate) action: ScenesAction,
     /// Target scene ID for "add_clips", "rename", or "trash".
     pub(crate) id: Option<String>,
     /// Scene display name for "create", "rename", or matching "trash".
@@ -156,8 +184,8 @@ pub(crate) struct ScenesParams {
 /// Parameters for `flow_video`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct VideoParams {
-    /// Action name: "trim" or "extend".
-    pub(crate) action: String,
+    /// Video operation.
+    pub(crate) action: VideoAction,
     /// Video asset ID, exact name, or case-insensitive substring to match.
     /// More than one match gives an error.
     #[serde(rename = "match")]
@@ -202,9 +230,8 @@ pub(crate) async fn handle_scenes(
     db: &FlowDb,
     req: ScenesParams,
 ) -> Result<Value> {
-    let action = req.action.as_deref().unwrap_or("list").trim();
-    match action {
-        "list" => {
+    match req.action {
+        ScenesAction::List => {
             let scenes = list_assets(
                 engine,
                 &AssetsParams {
@@ -215,7 +242,7 @@ pub(crate) async fn handle_scenes(
             .await?;
             Ok(json!({ "count": scenes.len(), "scenes": scenes }))
         }
-        "create" => {
+        ScenesAction::Create => {
             let asset_ids = req.asset_ids.unwrap_or_default();
             let _ = read_snapshot(engine).await?;
             let payload = json!({
@@ -230,7 +257,7 @@ pub(crate) async fn handle_scenes(
             }
             Ok(res)
         }
-        "add_clips" => {
+        ScenesAction::AddClips => {
             let scene_id = req.id.context("flow_scenes add_clips requires 'id'")?;
             let asset_ids = req
                 .asset_ids
@@ -273,19 +300,18 @@ pub(crate) async fn handle_scenes(
             }
             Ok(res)
         }
-        "rename" => {
+        ScenesAction::Rename => {
             let id = req.id.context("flow_scenes rename requires 'id'")?;
             let name = req.name.context("flow_scenes rename requires 'name'")?;
             rename_assets(engine, vec![RenameEntry { id, name }]).await
         }
-        "trash" => {
+        ScenesAction::Trash => {
             let target = req
                 .id
                 .or(req.name)
                 .context("flow_scenes trash requires 'id' or 'name'")?;
             trash_asset(engine, db, &target).await
         }
-        other => anyhow::bail!("Unknown scene action: {}", other),
     }
 }
 

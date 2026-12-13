@@ -39,11 +39,36 @@ pub(crate) struct NewProjectParams {
     pub(crate) title: Option<String>,
 }
 
+/// Operation of `flow_projects`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ProjectsAction {
+    /// Lists the projects of the account.
+    #[default]
+    List,
+    /// Creates a project.
+    Create,
+    /// Opens a project.
+    Open,
+    /// Changes the title of a project.
+    Rename,
+    /// Deletes a project.
+    Delete,
+}
+
+impl ProjectsAction {
+    /// Returns true when the action changes data in Google Flow.
+    pub(crate) fn writes(self) -> bool {
+        matches!(self, Self::Create | Self::Rename | Self::Delete)
+    }
+}
+
 /// Parameters for `flow_projects`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct ProjectsParams {
-    /// Action name: "list" (default), "create", "open", "rename", or "delete".
-    pub(crate) action: Option<String>,
+    /// Project operation. The default is `list`.
+    #[serde(default)]
+    pub(crate) action: ProjectsAction,
     /// Target project ID (optional for "open", "rename", or "delete").
     pub(crate) id: Option<String>,
     /// Project title for "create" or "rename", or case-insensitive title match for "open" or "delete".
@@ -848,27 +873,25 @@ async fn reopen_project(
 
 /// Dispatches `flow_projects` actions (`list`, `create`, `open`, `rename`, `delete`).
 pub(crate) async fn handle_projects(engine: &ChromeEngine, req: ProjectsParams) -> Result<Value> {
-    let action = req.action.as_deref().unwrap_or("list").trim();
-    match action {
-        "list" => {
+    match req.action {
+        ProjectsAction::List => {
             let prior = open_project_id(engine).await;
             let listed = list_projects(engine).await;
             reopen_project(engine, prior, listed).await
         }
-        "create" => create_project(engine, req.title.as_deref()).await,
-        "open" => open_project(engine, req.id.as_deref(), req.title.as_deref()).await,
-        "rename" => {
+        ProjectsAction::Create => create_project(engine, req.title.as_deref()).await,
+        ProjectsAction::Open => open_project(engine, req.id.as_deref(), req.title.as_deref()).await,
+        ProjectsAction::Rename => {
             let title = req
                 .title
                 .as_deref()
                 .ok_or_else(|| anyhow::anyhow!("`title` is required for action \"rename\""))?;
             rename_project(engine, req.id.as_deref(), title).await
         }
-        "delete" => {
+        ProjectsAction::Delete => {
             let prior = open_project_id(engine).await;
             let deleted = delete_project(engine, req.id.as_deref(), req.title.as_deref()).await;
             reopen_project(engine, prior, deleted).await
         }
-        other => anyhow::bail!("Unknown project action: {}", other),
     }
 }

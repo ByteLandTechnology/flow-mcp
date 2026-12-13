@@ -22,11 +22,29 @@ pub(crate) struct FlowCollection {
     count: usize,
 }
 
+/// Operation of `flow_collections`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CollectionsAction {
+    /// Lists the collections of the active project.
+    List,
+    /// Creates a collection.
+    Create,
+    /// Changes the name of a collection.
+    Rename,
+    /// Moves assets into a collection.
+    Add,
+    /// Moves assets out of their collection.
+    Remove,
+    /// Deletes a collection.
+    Delete,
+}
+
 /// Parameters for `flow_collections`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct CollectionsParams {
-    /// Action name: "list", "create", "rename", "add", "remove", or "delete".
-    pub(crate) action: String,
+    /// Collection operation.
+    pub(crate) action: CollectionsAction,
     /// Collection name for "create" or "delete".
     pub(crate) name: Option<String>,
     /// Existing collection ID or name for "rename" or "delete".
@@ -190,15 +208,15 @@ pub(crate) async fn handle_collections(
     req: CollectionsParams,
 ) -> Result<Value> {
     let session = ProjectStoreSession::open(engine).await?;
-    match req.action.as_str() {
-        "list" => Ok(json!({ "collections": session.list().await? })),
-        "create" => {
+    match req.action {
+        CollectionsAction::List => Ok(json!({ "collections": session.list().await? })),
+        CollectionsAction::Create => {
             let name = req
                 .name
                 .context("flow_collections create requires 'name'")?;
             session.create(&name).await
         }
-        "rename" => {
+        CollectionsAction::Rename => {
             let from = req
                 .from
                 .context("flow_collections rename requires 'from'")?;
@@ -212,7 +230,7 @@ pub(crate) async fn handle_collections(
             result["to"] = json!(to);
             Ok(result)
         }
-        "add" => {
+        CollectionsAction::Add => {
             let target = req
                 .collection
                 .context("flow_collections add requires 'collection'")?;
@@ -220,12 +238,12 @@ pub(crate) async fn handle_collections(
                 .move_assets(move_ids(req.ids, "add")?, Some(&target))
                 .await
         }
-        "remove" => {
+        CollectionsAction::Remove => {
             session
                 .move_assets(move_ids(req.ids, "remove")?, None)
                 .await
         }
-        "delete" => {
+        CollectionsAction::Delete => {
             let target = req
                 .collection
                 .or(req.name)
@@ -234,6 +252,5 @@ pub(crate) async fn handle_collections(
             let id = require_collection(&session, &target).await?;
             session.delete(&id).await
         }
-        other => anyhow::bail!("Unknown collections action: {other}"),
     }
 }

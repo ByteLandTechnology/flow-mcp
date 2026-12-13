@@ -13,7 +13,7 @@ use crate::agent::{AgentChat, AgentParams};
 use crate::assets::{self, AssetAction, AssetsParams, DownloadParams, RenameEntry};
 use crate::auth::{self, LoginParams};
 use crate::characters::{self, CharacterEditParams, CharacterParams, VoicesParams};
-use crate::collections::{self, CollectionsParams};
+use crate::collections::{self, CollectionsAction, CollectionsParams};
 use crate::config;
 use crate::db::{
     DOWNLOAD_ASSET_RESOURCE_PREFIX, DOWNLOAD_RESOURCE_PREFIX, DownloadRecord, DownloadsParams,
@@ -23,9 +23,9 @@ use crate::download;
 use crate::engine::{ChromeEngine, ENGINE_NAME};
 use crate::generation::{self, EditParams, GenerateParams};
 use crate::media_files;
-use crate::project::{self, ProjectsParams};
+use crate::project::{self, ProjectsAction, ProjectsParams};
 use crate::queue::{JobQueue, JobResult, JobRunner, JobView, SceneParams, WaitParams};
-use crate::scenes::{self, ScenesParams, VideoParams};
+use crate::scenes::{self, ScenesAction, ScenesParams, VideoAction, VideoParams};
 use crate::tile_menu::PageHold;
 use crate::upload::{local_upload_paths, upload_project_files};
 use crate::voices::{self, VoicePreviewParams};
@@ -57,11 +57,6 @@ pub(crate) fn record_to_mcp_resource(rec: &DownloadRecord) -> Resource {
         resource = resource.with_title(rec.name.clone());
     }
     resource
-}
-
-/// Returns true when `action` is the read-only `list` action, which is also the default action.
-fn is_list_action(action: Option<&str>) -> bool {
-    action.is_none_or(|action| action.trim() == "list")
 }
 
 /// Application service that coordinates Flow tools, background jobs, and SQLite storage.
@@ -217,7 +212,7 @@ impl FlowService {
 
     /// Lists, creates, adds clips to, renames, or trashes Google Flow scenes.
     pub(crate) async fn scenes(&self, req: ScenesParams) -> Result<Value> {
-        if !is_list_action(req.action.as_deref()) {
+        if req.action != ScenesAction::List {
             ensure_verified_build(&self.engine).await?;
         }
         scenes::handle_scenes(&self.engine, &self.db, req).await
@@ -279,8 +274,8 @@ impl FlowService {
 
     /// Trims a video immediately or queues a video extension job.
     pub(crate) async fn video(&self, req: VideoParams) -> Result<Value> {
-        match req.action.trim() {
-            "trim" => {
+        match req.action {
+            VideoAction::Trim => {
                 ensure_verified_build(&self.engine).await?;
                 scenes::trim_video(
                     &self.engine,
@@ -290,7 +285,7 @@ impl FlowService {
                 )
                 .await
             }
-            "extend" => {
+            VideoAction::Extend => {
                 let prompt = req
                     .prompt
                     .filter(|s| !s.trim().is_empty())
@@ -304,7 +299,6 @@ impl FlowService {
                 let job = self.queue.enqueue(scene).await;
                 Ok(serde_json::to_value(job)?)
             }
-            other => anyhow::bail!("Unknown video action: {}", other),
         }
     }
 
@@ -350,13 +344,9 @@ impl FlowService {
     /// page away from the project of that job.
     pub(crate) async fn projects(&self, req: ProjectsParams) -> Result<Value> {
         let _execution = self.queue.try_lock_execution()?;
-        let is_delete = req
-            .action
-            .as_deref()
-            .is_some_and(|a| a.trim().eq_ignore_ascii_case("delete"));
+        let is_delete = req.action == ProjectsAction::Delete;
         let req_id = req.id.clone();
-        let action = req.action.as_deref().map(str::trim);
-        if matches!(action, Some("create" | "rename" | "delete")) {
+        if req.action.writes() {
             ensure_verified_build(&self.engine).await?;
         }
         let res = project::handle_projects(&self.engine, req).await?;
@@ -426,7 +416,7 @@ impl FlowService {
 
     /// Lists, creates, renames, or populates collections in the active Flow project.
     pub(crate) async fn collections(&self, req: CollectionsParams) -> Result<Value> {
-        if !is_list_action(Some(&req.action)) {
+        if req.action != CollectionsAction::List {
             ensure_verified_build(&self.engine).await?;
         }
         collections::handle_collections(&self.engine, req).await
