@@ -15,6 +15,7 @@ import type {
   CollectionWriteFormat,
   FrontendBuildEntry,
   ProjectStoreFormat,
+  PromptItemsFormat,
   ProjectUploadFormat,
   SnapshotFormat,
   VoiceConfirmationFormat,
@@ -260,6 +261,11 @@ const PAGE: ProjectUploadFormat["page"] = {
   project: "projectId",
 };
 
+/** Prompt ingredient names of build 20261210.17_p3. */
+const PROMPT_ITEMS: PromptItemsFormat = {
+  store: "Na", group: "jc", slot: "ne", state: "Cq", pool: "ka", pick: "zta",
+};
+
 /** Verified formats of build 20261210.17_p3. */
 export const DECEMBER_10_BUILD: FrontendBuildEntry = ["boq_labs-ai-sandbox-frontend_20261210.17_p3", {
   projectStore: STORE,
@@ -268,6 +274,7 @@ export const DECEMBER_10_BUILD: FrontendBuildEntry = ["boq_labs-ai-sandbox-front
   characterPreview: PREVIEW,
   characterVoice: VOICE,
   characterCreate: CREATE,
+  promptItems: PROMPT_ITEMS,
   projectTitle: { saveEmitter: "Lbb", stateSignal: "state" },
   operations: {
     collection_write: COLLECTION,

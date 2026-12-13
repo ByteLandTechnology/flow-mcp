@@ -19,6 +19,7 @@ import type {
 import { resolveSettingsExports } from "./agent_settings_wire";
 import { findProjectPage } from "./project_upload";
 import { projectWriteChecks } from "./project_store";
+import { readPromptItems, readPromptMode } from "./prompt_items";
 import { legacyTile, pickTileUrl } from "./dom";
 import { clearStore, runtimeState } from "./state";
 import type { FlowTile, StoreProbeCheck, StoreProbeResult } from "./types";
@@ -422,6 +423,21 @@ function assetTrashChecks(tiles: Map<string, FlowTile> | null | undefined): Stor
   return checks;
 }
 
+/** Checks that the project page gives the attached prompt items and the generation mode. */
+function promptItemsChecks(build: string | null): StoreProbeCheck[] {
+  const projectId = /\/project\/([^/?#]+)/.exec(location.pathname)?.[1] ?? null;
+  const verified = frontendBuild(build);
+  if (!projectId || !verified || !document.querySelector("flow-project-page")) return [];
+  const page = findProjectPage(verified.operations.project_upload.page, projectId);
+  const items = readPromptItems(page);
+  const mode = readPromptMode(page);
+  return [{
+    name: "prompt_items",
+    ok: items !== null && mode !== "",
+    detail: items === null ? "attached items not readable" : `${items.length} items, mode ${mode || "unreadable"}`,
+  }];
+}
+
 /** Returns the compatibility result without the internal request format. */
 function operationStatus(result: FrontendCompatibility<unknown>): {
   ok: boolean;
@@ -445,6 +461,7 @@ export function probeStore(): StoreProbeResult {
       detail: views ? `${views.size} views` : "not captured",
     },
     ...trashChecks,
+    ...promptItemsChecks(build),
   ];
   const pageChecks = projectPageOperationChecks(build);
   const operations: Record<

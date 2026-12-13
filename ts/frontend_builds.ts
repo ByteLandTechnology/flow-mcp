@@ -491,6 +491,22 @@ export interface SnapshotFormat {
   credits: SnapshotCreditsFormat;
 }
 
+/** Native names that read the ingredients attached to the prompt box and pick a project asset. */
+export interface PromptItemsFormat {
+  /** Field on the project page with the prompt store. */
+  store: string;
+  /** Field on the prompt store with the signals of the attached items. */
+  group: string;
+  /** Field on an attached item with its frame slot, `FIRST_FRAME` or `LAST_FRAME`. */
+  slot: string;
+  /** Field on an attached item with its validation state. */
+  state: string;
+  /** Signal of `flow-add-menu-popover-content` with the project assets that the menu lists. */
+  pool: string;
+  /** Method of `flow-add-menu-popover-content` that attaches a project asset. */
+  pick: string;
+}
+
 /** Verified operations and store format of one build. */
 export interface FrontendBuild {
   /** Layout for the project store. */
@@ -507,6 +523,8 @@ export interface FrontendBuild {
   characterCreate: CharacterCreateFormat;
   /** Native fields of editable project titles. */
   projectTitle: ProjectTitleFormat;
+  /** Native names of the ingredients in the prompt box. */
+  promptItems: PromptItemsFormat;
   /** Request formats of the managed operations. */
   operations: FrontendFormats;
 }
@@ -693,6 +711,11 @@ export function characterCreateFormat(): CharacterCreateFormat {
 /** Returns the editable project title mapping for the active build. Throws on a build that is not verified. */
 export function projectTitleFormat(): ProjectTitleFormat {
   return requireBuild().projectTitle;
+}
+
+/** Returns the prompt ingredient names of the active build, or undefined on a build that is not verified. */
+export function promptItemsFormat(): PromptItemsFormat | undefined {
+  return frontendBuild(readBuildLabel())?.promptItems;
 }
 
 /** Returns the uploaded-media flag and source symbol names of the active build, or null on a build that is not verified. */

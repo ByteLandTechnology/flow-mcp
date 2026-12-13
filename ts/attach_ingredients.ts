@@ -33,6 +33,8 @@ import {
   pickTileUrl,
   setNativeValue,
 } from "./dom";
+import { promptItemsFormat } from "./frontend_builds";
+import { itemNotReady, itemSlot, readPromptItems, readPromptMode } from "./prompt_items";
 import { writePromptBox } from "./prompt_writer";
 import { runtimeState } from "./state";
 import type { FlowTile, GenerationConfig, NgLView } from "./types";
@@ -57,7 +59,7 @@ interface IngredientTarget {
 
 /** Checks whether a prompt item refers to the exact requested asset or character. */
 function itemMatchesTarget(item: unknown, target: IngredientTarget): boolean {
-  const ids = ["id", "workflowId", "entityId", "mediaId", "primaryMediaId", "Oc", "vc"]
+  const ids = ["id", "workflowId", "entityId", "mediaId", "primaryMediaId"]
     .map((field) => readOwn(item, field))
     .map((value) => cleanMediaId(typeof value === "number" ? String(value) : value))
     .filter(Boolean);
@@ -69,26 +71,13 @@ function itemMatchesTarget(item: unknown, target: IngredientTarget): boolean {
     name.trim().toLowerCase() === target.name.toLowerCase());
 }
 
-/** Returns true while a prompt item is loading or when it cannot be submitted. */
-function itemNotReady(item: unknown): boolean {
-  const invalid = /^(?:INVALID|ERROR|FAILED|PENDING|LOADING)(?:_|$)|_NOT_SUPPORTED$/i;
-  return readOwn(item, "isLoading") === true ||
-    ["Rp", "tl", "Gq"].some((field) => {
-      const state = readOwn(item, field);
-      return typeof state === "string" && invalid.test(state);
-    });
-}
-
 /** Verifies the requested frame in each slot before the prompt can be submitted. */
 function framesReady(items: unknown[] | null, targets: IngredientTarget[]): boolean {
   if (!items || items.length !== targets.length) return false;
-  const hasSlots = items.some((item) => readOwn(item, "Ud") != null || readOwn(item, "Xd") === "FIRST_FRAME");
   return targets.every((target, index) => {
     const slot = index === 0 ? "FIRST_FRAME" : "LAST_FRAME";
-    const item = hasSlots
-      ? items.find((entry) => readOwn(entry, "Ud") === slot || readOwn(entry, "Xd") === slot)
-      : items[index];
-    return !itemNotReady(item) && itemMatchesTarget(item, target);
+    const item = items.find((entry) => itemSlot(entry) === slot);
+    return item !== undefined && !itemNotReady(item) && itemMatchesTarget(item, target);
   });
 }
 
@@ -227,25 +216,6 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     return document;
   })();
 
-  const readPageItems = (
-    page: ReturnType<typeof findProjectPageInstance>,
-    ux?: ReturnType<typeof findLiveBasePromptBox>,
-  ): Array<Record<string, unknown>> | null => {
-    const raw =
-      page?.Oa?.qc?.all?.() ??
-      ux?.Oa?.qc?.all?.() ??
-      page?.Oa?.oc?.all?.() ??
-      ux?.Oa?.oc?.all?.() ??
-      page?.Oa?.rc?.all?.() ??
-      ux?.Oa?.rc?.all?.() ??
-      page?.Qa?.oc?.all?.() ??
-      page?.Qa?.kc?.all?.() ??
-      page?.oc?.all?.() ??
-      ux?.Qa?.oc?.all?.() ??
-      ux?.Qa?.kc?.all?.();
-    return Array.isArray(raw) ? raw : null;
-  };
-
   if (
     ingredientTargets.length > 0 &&
     !onEditPage &&
@@ -268,13 +238,7 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     document,
   ];
   const initialPage = !onEditPage ? findProjectPageInstance() : null;
-  const initialUx = !onEditPage
-    ? findLiveBasePromptBox(false, findPromptBoxHost(initialPage))
-    : null;
-  const initialQaMode = String(
-    initialPage?.Oa?.config?.mode?.() || initialPage?.Qa?.config?.mode?.() ||
-      initialUx?.Qa?.config?.mode?.() || "",
-  );
+  const initialQaMode = readPromptMode(initialPage);
   const hasAddIngredientsBtn = ingSearchRoots.some((root) =>
     Array.from(root.querySelectorAll('button, [role="button"]')).some(
       (el) =>
@@ -310,31 +274,14 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     return { ok: false, error: "ingredient_attach_failed" };
   }
 
+  if (ingredientTargets.length > 0 && !promptItemsFormat()) {
+    return { ok: false, error: "unsupported_front_end" };
+  }
+
   let attachedSteps = 0;
 
   for (let idx = 0; idx < ingredientTargets.length; idx += 1) {
     const target = ingredientTargets[idx];
-    if (!onEditPage && target.tile && (!isVideoFrames || !hasFrameSlotBtn)) {
-      const projPage = findProjectPageInstance();
-      if (projPage && typeof projPage.Ph === "function") {
-        const beforeItems = readPageItems(projPage) || [];
-        const prevCount = beforeItems.length;
-        try {
-          projPage.Ph(target.tile);
-          await delay(180);
-        } catch {
-          // Fall back to DOM picker below.
-        }
-        const afterItems = readPageItems(projPage) || [];
-        const added = afterItems.some((item) => itemMatchesTarget(item, target)) ||
-          (!isVideoFrames && afterItems.length > prevCount);
-        if (added) {
-          attachedSteps += 1;
-          continue;
-        }
-      }
-    }
-
     const slotPattern = isVideoFrames
       ? idx === 0
         ? /^start$/i
@@ -422,14 +369,11 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     const popEl =
       overlay.querySelector("flow-add-menu-popover-content") ||
       document.querySelector("flow-add-menu-popover-content");
+    const popFormat = promptItemsFormat();
     interface PopoverComponent {
       isPending?: () => boolean;
-      ka?: () => unknown[];
-      Hi?: ((item?: unknown) => unknown) | undefined;
-      r9?: (item: unknown) => void;
-      Qda?: (item: unknown) => void;
     }
-    if (popEl) {
+    if (popEl && popFormat) {
       const findPopInst = (lv: NgLView | null): PopoverComponent | null => {
         if (!Array.isArray(lv)) return null;
         for (const cand of lv) {
@@ -437,9 +381,7 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
             cand &&
             typeof cand === "object" &&
             !(cand instanceof Node) &&
-            (typeof (cand as PopoverComponent).Qda === "function" ||
-              typeof (cand as PopoverComponent).r9 === "function" ||
-              typeof (cand as PopoverComponent).Hi === "function")
+            typeof readOwn(cand, popFormat.pick) === "function"
           ) {
             return cand as PopoverComponent;
           }
@@ -468,10 +410,8 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
             break;
           }
         }
-        const pool =
-          (typeof popInst.ka === "function" ? popInst.ka() : null) ||
-          (typeof popInst.Hi === "function" ? popInst.Hi() : null) ||
-          [];
+        const poolSignal = readOwn(popInst, popFormat.pool);
+        const pool = typeof poolSignal === "function" ? (poolSignal as () => unknown)() : [];
         const m = Array.isArray(pool)
           ? pool.find((a) => pickerAssetMatches(a, matchTarget)) ||
             (lowName
@@ -485,17 +425,12 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
               : null)
           : null;
         if (m) {
-          if (typeof popInst.Qda === "function") {
-            popInst.Qda(m);
+          const pick = readOwn(popInst, popFormat.pick);
+          if (typeof pick === "function") {
+            (pick as (asset: unknown) => void).call(popInst, m);
             attached = true;
-          } else if (typeof popInst.r9 === "function") {
-            popInst.r9(m);
-            attached = true;
-          } else if (typeof popInst.Hi === "function") {
-            popInst.Hi(m);
-            attached = true;
+            await delay(180);
           }
-          if (attached) await delay(180);
         }
       }
     }
@@ -581,17 +516,14 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
 
   if (ingredientTargets.length > 0) {
     const projPage = !onEditPage ? findProjectPageInstance() : null;
-    const liveUx = !onEditPage
-      ? findLiveBasePromptBox(false, findPromptBoxHost(projPage))
-      : null;
-    let finalItems = !onEditPage ? readPageItems(projPage, liveUx) : null;
+    let finalItems = !onEditPage ? readPromptItems(projPage) : null;
     const ready = (): boolean => isVideoFrames
       ? framesReady(finalItems, ingredientTargets)
       : finalItems === null ||
         (finalItems.length >= ingredientTargets.length && !finalItems.some(itemNotReady));
     for (let attempt = 0; attachedSteps === ingredientTargets.length && !ready() && attempt < 25; attempt++) {
       await delay(100);
-      finalItems = readPageItems(projPage, liveUx);
+      finalItems = readPromptItems(projPage);
     }
     if (attachedSteps < ingredientTargets.length || !ready()) {
       return { ok: false, error: "ingredient_attach_failed" };
@@ -655,7 +587,7 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
         : typeof finalHost?.Sk === "function"
           ? Boolean(finalHost.Sk())
           : null,
-    qa_mode: finalUx?.Qa?.config?.mode?.() || null,
+    qa_mode: (!onEditPage && readPromptMode(findProjectPageInstance())) || null,
     prompt_empty:
       typeof finalUx?.Qa?.prompt?.Ke === "function"
         ? Boolean(finalUx.Qa.prompt.Ke())

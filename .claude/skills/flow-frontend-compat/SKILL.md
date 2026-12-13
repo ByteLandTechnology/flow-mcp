@@ -59,6 +59,7 @@ Write the result into the file of the new build. Keep the same shape as the prev
 | --- | --- |
 | `Failed to bind the Flow project store` | store `tilesService`, `tileQuery`, `errorStream`, `projectId`, `componentSlots` |
 | `Failed to confirm project title` (and the server is current) | `projectTitle.saveEmitter`, `projectTitle.stateSignal` |
+| `ingredient_attach_failed`, probe check `prompt_items` fails | `promptItems.store`, `group`, `slot`, `state`, `pool`, `pick` |
 | `trim_not_confirmed`, `flow_edit` timeout | store `mutator` and `mutations.*` |
 | `outcome_unknown` with transport code 12 on `update_settings` | RPC descriptor keys in `agent_settings.updateMethod` (`values` and `exports`) |
 | `agent_submission_not_observed` on `send_message` | the `sessionId` key in the `send`, `resume`, and `planRequest` maps |
