@@ -147,7 +147,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 | :--- | :--- | :--- | :--- |
 | `action` | `string` | 否 | `"list"`（默认）、`"create"`、`"open"`、`"rename"` 或 `"delete"`。 |
 | `id` | `string` | 否 | 用于 `"open"`、`"rename"` 或 `"delete"` 的目标项目 ID。 |
-| `title` | `string` | 否 | 用于 `"create"` 或 `"rename"` 的新标题，或用于 `"open"` 与 `"delete"` 的忽略大小写标题匹配词。 |
+| `title` | `string` | 否 | 用于 `"create"` 或 `"rename"` 的新标题，或用于 `"open"` 与 `"delete"` 的忽略大小写标题匹配词。多个项目同名时，`"delete"` 返回 `ambiguous_project` 错误，此时请使用 `id`。 |
 
 ---
 
@@ -186,7 +186,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `name` | `string` | 是 | 要匹配的既有角色 ID 或名称子串。 |
+| `name` | `string` | 是 | 要匹配的既有角色 ID 或名称子串。匹配到多个时返回 `ambiguous_asset` 错误。 |
 | `new_name` | `string` | 否 | 更新后的显示名称。 |
 | `bio` | `string` | 否 | 更新后的简介或备注。 |
 | `voice` | `string` | 否 | 更新后的音色名称。 |
@@ -290,7 +290,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `match` | `string` | 是 | 匹配源资产的忽略大小写 ID、名称或提示词子串。 |
+| `match` | `string` | 是 | 匹配源资产的忽略大小写 ID、名称或提示词子串。匹配到多个时返回 `ambiguous_asset` 错误。 |
 | `prompt` | `string` | 是 | 应用于匹配资产的编辑指令。 |
 
 ---
@@ -304,7 +304,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `action` | `string` | 是 | `"trim"`（即时 RPC 更新）或 `"extend"`（在 `JobQueue` 入队任务并返回 `JobView`）。 |
-| `match` | `string` | 是 | 视频资产 ID、精确名称或忽略大小写子串。 |
+| `match` | `string` | 是 | 视频资产 ID、精确名称或忽略大小写子串。匹配到多个时返回 `ambiguous_asset` 错误。 |
 | `start_seconds` | `number` | 否 | `"trim"` 的起始时间戳（秒；`null` 清除起点边界）。 |
 | `end_seconds` | `number` | 否 | `"trim"` 的结束时间戳（秒；`null` 清除终点边界）。 |
 | `prompt` | `string` | 否 | `"extend"` 的续写提示词。 |
@@ -444,6 +444,6 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `match` | `string` | 是 | 匹配资产或集合 ID、名称或提示词的忽略大小写子串。 |
+| `match` | `string` | 是 | 匹配资产或集合 ID、名称或提示词的忽略大小写子串。匹配到多个时返回 `ambiguous_asset` 或 `ambiguous_collection` 错误。 |
 
 `flow-mcp` 先尝试使用素材菜单的 **Move to trash**。无法通过菜单确认结果时，工具使用项目存储。直接写入需要已验证的请求格式，并通过重新读取项目确认结果。成功结果包含 `method` 和 `confirmed`。收藏夹使用与 `flow_collections` 相同的删除流程。

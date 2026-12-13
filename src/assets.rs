@@ -10,7 +10,7 @@ use futures_util::{StreamExt, stream};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tokio::time::{Duration, Instant};
 
 use crate::collections::{FlowCollection, find_collection};
@@ -26,6 +26,9 @@ const MEDIA_URL_LOOKUPS: usize = 4;
 
 /// Time to resolve missing URLs in one asset list response.
 const ASSET_LIST_URL_BUDGET: Duration = Duration::from_secs(10);
+
+/// Maximum number of candidates that an `ambiguous_asset` error lists.
+const AMBIGUOUS_ASSET_LIST_LIMIT: usize = 8;
 
 /// Media asset or scene item inside a Google Flow project.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,6 +157,7 @@ pub(crate) struct DownloadParams {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct TrashParams {
     /// Case-insensitive asset or collection ID, name, or prompt substring to trash.
+    /// More than one match gives an error.
     #[serde(rename = "match")]
     pub(crate) r#match: String,
 }
@@ -268,42 +272,83 @@ async fn read_project_assets(engine: &ChromeEngine) -> Result<ProjectAssetsSnaps
     })
 }
 
+/// Returns the assets of the first match rule that selects one asset or more.
+///
+/// The rules, in order, are: exact ID, exact name, name substring, ID substring, and,
+/// when `include_prompt` is true, prompt substring. All rules but the exact ID ignore case.
+fn matching_assets<'a>(
+    assets: &'a [FlowAsset],
+    match_str: &str,
+    include_prompt: bool,
+) -> Vec<&'a FlowAsset> {
+    let raw = match_str.trim();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    let lower = raw.to_lowercase();
+    let rules: [&dyn Fn(&FlowAsset) -> bool; 5] = [
+        &|a| a.id == raw,
+        &|a| a.name.eq_ignore_ascii_case(raw),
+        &|a| a.name.to_lowercase().contains(&lower),
+        &|a| a.id.to_lowercase().contains(&lower),
+        &|a| {
+            include_prompt
+                && a.prompt
+                    .as_deref()
+                    .is_some_and(|p| p.to_lowercase().contains(&lower))
+        },
+    ];
+    for rule in rules {
+        let found: Vec<&FlowAsset> = assets.iter().filter(|a| rule(a)).collect();
+        if !found.is_empty() {
+            return found;
+        }
+    }
+    Vec::new()
+}
+
 /// Selects the best-matching asset by exact ID, exact name, name substring, ID substring,
 /// or optional prompt substring.
+///
+/// When more than one asset matches, the first one wins. Use this function only for
+/// operations that do not change or spend anything. For the others, use [`match_one_asset`].
 pub(crate) fn match_asset<'a>(
     assets: &'a [FlowAsset],
     match_str: &str,
     include_prompt: bool,
 ) -> Option<&'a FlowAsset> {
-    let raw = match_str.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    let lower = raw.to_lowercase();
+    matching_assets(assets, match_str, include_prompt)
+        .first()
+        .copied()
+}
 
-    assets
-        .iter()
-        .find(|a| a.id == raw)
-        .or_else(|| assets.iter().find(|a| a.name.eq_ignore_ascii_case(raw)))
-        .or_else(|| {
-            assets
-                .iter()
-                .find(|a| a.name.to_lowercase().contains(&lower))
-        })
-        .or_else(|| assets.iter().find(|a| a.id.to_lowercase().contains(&lower)))
-        .or_else(|| {
-            if include_prompt {
-                assets.iter().find(|a| {
-                    a.prompt
-                        .as_deref()
-                        .unwrap_or("")
-                        .to_lowercase()
-                        .contains(&lower)
-                })
-            } else {
-                None
-            }
-        })
+/// Selects the only asset that `match_str` identifies, with the rules of [`match_asset`].
+///
+/// Returns an `ambiguous_asset` error that lists the candidates when the first rule that
+/// matches selects more than one asset. Thus an operation that deletes, changes, or spends
+/// credits does not act on an asset that the caller did not intend.
+pub(crate) fn match_one_asset<'a>(
+    assets: &'a [FlowAsset],
+    match_str: &str,
+    include_prompt: bool,
+) -> Result<Option<&'a FlowAsset>> {
+    let mut found = matching_assets(assets, match_str, include_prompt);
+    let mut seen = HashSet::new();
+    found.retain(|a| seen.insert(a.id.as_str()));
+    if found.len() > 1 {
+        let listed: Vec<String> = found
+            .iter()
+            .take(AMBIGUOUS_ASSET_LIST_LIMIT)
+            .map(|a| format!("{} ({})", a.id, a.name))
+            .collect();
+        anyhow::bail!(
+            "ambiguous_asset: {} assets match '{}': {}. Use an asset ID.",
+            found.len(),
+            match_str.trim(),
+            listed.join(", ")
+        );
+    }
+    Ok(found.first().copied())
 }
 
 /// Resolves the single best-matching asset and active project metadata across all project assets.
@@ -323,6 +368,25 @@ pub(crate) async fn resolve_asset(
             )
         })?;
     Ok((target, snap.project_id, snap.project_title))
+}
+
+/// Resolves the only asset that `match_str` identifies by ID, name, or prompt.
+///
+/// Fails when no asset or more than one asset matches. See [`match_one_asset`].
+pub(crate) async fn resolve_one_asset(
+    engine: &ChromeEngine,
+    match_str: &str,
+    context_label: &str,
+) -> Result<FlowAsset> {
+    let snap = read_project_assets(engine).await?;
+    match_one_asset(&snap.assets, match_str, true)?
+        .cloned()
+        .with_context(|| {
+            format!(
+                "No asset matches '{}' in the active project for {}",
+                match_str, context_label
+            )
+        })
 }
 
 /// Lists assets in the active Flow project matching optional query, kind, collection, and limit filters.
@@ -571,7 +635,7 @@ pub(crate) async fn trash_asset(
         .run_collections(json!({ "action": "assets" }))
         .await?;
     let assets: Vec<FlowAsset> = serde_json::from_value(tiles["assets"].take())?;
-    let Some(asset) = match_asset(&assets, query, true) else {
+    let Some(asset) = match_one_asset(&assets, query, true)? else {
         let summaries: Vec<FlowCollection> = serde_json::from_value(tiles["collections"].take())?;
         let collection = find_collection(&summaries, query, true)?
             .with_context(|| format!("No asset or collection matches '{query}' for flow_trash"))?;

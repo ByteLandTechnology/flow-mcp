@@ -55,7 +55,7 @@ pub(crate) struct CharacterParams {
 /// Parameters for `flow_character_edit`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct CharacterEditParams {
-    /// Existing character ID or name substring to edit.
+    /// Existing character ID or name substring to edit. More than one match gives an error.
     pub(crate) name: String,
     /// Updated character display name.
     pub(crate) new_name: Option<String>,
@@ -536,7 +536,7 @@ pub(crate) async fn create_or_update_character_job(
             .into_iter()
             .filter(|a| a.kind == "character")
             .collect();
-        let target = match_asset(&char_assets, target_query, false)
+        let target = crate::assets::match_one_asset(&char_assets, target_query, false)?
             .cloned()
             .with_context(|| {
                 format!("No character matches '{}' in active project", target_query)

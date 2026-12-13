@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use tokio::time::{Duration, Instant};
 
 use crate::assets::{
-    AssetsParams, FlowAsset, RenameEntry, list_assets, list_assets_with_project, match_asset,
-    rename_assets, resolve_asset, trash_asset,
+    AssetsParams, FlowAsset, RenameEntry, list_assets, list_assets_with_project, match_one_asset,
+    rename_assets, resolve_one_asset, trash_asset,
 };
 use crate::db::FlowDb;
 use crate::engine::{ChromeEngine, checked_runtime_result};
@@ -158,6 +158,7 @@ pub(crate) struct VideoParams {
     /// Action name: "trim" or "extend".
     pub(crate) action: String,
     /// Video asset ID, exact name, or case-insensitive substring to match.
+    /// More than one match gives an error.
     #[serde(rename = "match")]
     pub(crate) r#match: String,
     /// Trim start time in seconds for "trim" (null clears start trim).
@@ -296,7 +297,7 @@ pub(crate) async fn trim_video(
     start_seconds: Option<f64>,
     end_seconds: Option<f64>,
 ) -> Result<Value> {
-    let (target, _, _) = resolve_asset(engine, match_str, true, "flow_video trim").await?;
+    let target = resolve_one_asset(engine, match_str, "flow_video trim").await?;
     let payload = json!({
         "action": "trim",
         "asset_id": target.id,
@@ -333,7 +334,7 @@ pub(crate) async fn run_video_extend(
 ) -> Result<(Vec<String>, Vec<String>, Vec<String>)> {
     ensure_project_workspace_root(engine).await?;
     let snap = list_assets_with_project(engine).await?;
-    let target = match_asset(&snap.assets, match_str, true)
+    let target = match_one_asset(&snap.assets, match_str, true)?
         .cloned()
         .with_context(|| format!("No asset matches '{}' for video extend", match_str))?;
     anyhow::ensure!(

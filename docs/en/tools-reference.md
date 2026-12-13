@@ -147,7 +147,7 @@ List, create, open, rename, or delete Google Flow projects.
 | :--- | :--- | :--- | :--- |
 | `action` | `string` | No | `"list"` (default), `"create"`, `"open"`, `"rename"`, or `"delete"`. |
 | `id` | `string` | No | Target project ID for `"open"`, `"rename"`, or `"delete"`. |
-| `title` | `string` | No | New title for `"create"` or `"rename"`, or case-insensitive title match for `"open"` or `"delete"`. |
+| `title` | `string` | No | New title for `"create"` or `"rename"`, or case-insensitive title match for `"open"` or `"delete"`. If more than one project has the title, `"delete"` gives an `ambiguous_project` error. Use `id` then. |
 
 ---
 
@@ -186,7 +186,7 @@ Queue an update job for `/character/<id>` and update SQLite character metadata. 
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `name` | `string` | Yes | Existing character ID or name substring to match. |
+| `name` | `string` | Yes | Existing character ID or name substring to match. More than one match gives an `ambiguous_asset` error. |
 | `new_name` | `string` | No | Updated display name. |
 | `bio` | `string` | No | Updated biography or notes. |
 | `voice` | `string` | No | Updated voice name. |
@@ -290,7 +290,7 @@ Queue an edit job for an existing image or video asset through the UI edit trigg
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `match` | `string` | Yes | Case-insensitive asset ID, name, or prompt substring matching the source asset. |
+| `match` | `string` | Yes | Case-insensitive asset ID, name, or prompt substring matching the source asset. More than one match gives an `ambiguous_asset` error. |
 | `prompt` | `string` | Yes | Edit instruction for the matched asset. |
 
 ---
@@ -304,7 +304,7 @@ Apply non-destructive trims or queue a video extension job.
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `action` | `string` | Yes | `"trim"` (immediate RPC update) or `"extend"` (queues a `JobQueue` job returning `JobView`). |
-| `match` | `string` | Yes | Video asset ID, exact name, or case-insensitive substring. |
+| `match` | `string` | Yes | Video asset ID, exact name, or case-insensitive substring. More than one match gives an `ambiguous_asset` error. |
 | `start_seconds` | `number` | No | Trim start timestamp in seconds for `"trim"` (`null` clears start bound). |
 | `end_seconds` | `number` | No | Trim end timestamp in seconds for `"trim"` (`null` clears end bound). |
 | `prompt` | `string` | No | Continuation prompt for `"extend"`. |
@@ -444,6 +444,6 @@ Move a matching asset, character, scene, or collection to trash in Google Flow.
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `match` | `string` | Yes | Case-insensitive asset or collection ID, name, or prompt substring. |
+| `match` | `string` | Yes | Case-insensitive asset or collection ID, name, or prompt substring. More than one match gives an `ambiguous_asset` or `ambiguous_collection` error. |
 
 `flow-mcp` first uses **Move to trash** in the tile menu. It uses the project store if it cannot confirm the result from the menu. The store path requires a verified request format and confirms the result with a fresh read. On success, the result includes `method` and `confirmed`. For a collection, the tool uses the same deletion procedure as `flow_collections`.

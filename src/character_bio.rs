@@ -6,7 +6,7 @@
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use crate::assets::{FlowAsset, match_asset};
+use crate::assets::{FlowAsset, match_one_asset};
 use crate::db::FlowDb;
 use crate::engine::ChromeEngine;
 use crate::project_store::ProjectStoreSession;
@@ -39,7 +39,7 @@ pub(crate) async fn edit_character_bio(
         .call("characterBioOp", json!({ "action": "list" }), None)
         .await?;
     let assets: Vec<FlowAsset> = serde_json::from_value(result["characters"].take())?;
-    let target = match_asset(&assets, selector, false)
+    let target = match_one_asset(&assets, selector, false)?
         .with_context(|| format!("No character matches '{selector}' in active project"))?;
     set_character_bio(&store, &target.id, bio).await?;
     db.upsert_character(

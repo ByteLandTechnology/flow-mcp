@@ -46,6 +46,7 @@ pub(crate) struct ProjectsParams {
     /// Target project ID (optional for "open", "rename", or "delete").
     pub(crate) id: Option<String>,
     /// Project title for "create" or "rename", or case-insensitive title match for "open" or "delete".
+    /// "delete" gives an error when more than one project has the title.
     pub(crate) title: Option<String>,
 }
 
@@ -814,6 +815,9 @@ async fn delete_project(
     {
         anyhow::bail!("Provide `id` or `title` to delete a project");
     }
+    // An ID identifies one project. Ignore the title then, because the page matches each of them.
+    let id = id.map(str::trim).filter(|s| !s.is_empty());
+    let title = if id.is_some() { None } else { title };
     open_signed_in_home_page(engine).await?;
 
     let before_list = run_projects_op(engine, json!({ "action": "list" })).await?;
@@ -823,6 +827,12 @@ async fn delete_project(
         .map_or(1, |projects| {
             count_matching_project_entries(projects, id, title)
         });
+    anyhow::ensure!(
+        id.is_some() || before_matches <= 1,
+        "ambiguous_project: {} projects have the title '{}'. Use a project ID from the project list.",
+        before_matches,
+        title.unwrap_or_default().trim()
+    );
 
     let res = run_projects_op(
         engine,

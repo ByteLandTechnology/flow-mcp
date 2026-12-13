@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use tokio::sync::broadcast;
 use tokio::time::{Duration, Instant};
 
-use crate::assets::{FlowAsset, list_assets_with_project, match_asset};
+use crate::assets::{FlowAsset, list_assets_with_project, match_one_asset};
 use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
 use crate::engine::{ChromeEngine, NetworkResponseEvent, validate_local_files};
@@ -67,6 +67,7 @@ pub(crate) struct GenerateParams {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct EditParams {
     /// Case-insensitive asset ID, name, or prompt substring that selects the source asset.
+    /// More than one match gives an error.
     #[serde(rename = "match")]
     pub(crate) r#match: String,
     /// Edit prompt for the matched asset.
@@ -605,7 +606,7 @@ pub(crate) async fn run_edit(
 ) -> Result<(Vec<String>, Vec<String>, Vec<String>)> {
     ensure_project_workspace_root(engine).await?;
     let snap = list_assets_with_project(engine).await?;
-    let target = match_asset(&snap.assets, match_str, true)
+    let target = match_one_asset(&snap.assets, match_str, true)?
         .cloned()
         .with_context(|| format!("No asset matches '{}' for edit", match_str))?;
     let before: HashSet<String> = snap.assets.into_iter().map(|a| a.id).collect();
