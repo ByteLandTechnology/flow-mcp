@@ -762,7 +762,7 @@ export async function characterMediaOp(
     const prevLookMediaId = beforeLook.slotMediaId;
     const prevLookSrc = beforeLook.imgSrc || beforeLook.compSrc;
 
-    await writePromptBox(tb, req.look_prompt, {
+    const written = await writePromptBox(tb, req.look_prompt, {
       seeds: [
         document.querySelector("flow-character-prompt-box"),
         document.querySelector("flow-edit-character-footer"),
@@ -771,6 +771,14 @@ export async function characterMediaOp(
       hoverScopeSelector: "flow-character-prompt-box",
       trySettingsClick: false,
     });
+    if (!written.ok) {
+      return {
+        ok: false,
+        error: "character_look_prompt_not_written",
+        applied,
+        completed_assets: completedAssets,
+      };
+    }
     const btnRoot: ParentNode = footerRoot || document;
     let startBtn: HTMLElement | null = null;
     for (let i = 0; i < 40; i++) {
