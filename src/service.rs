@@ -306,7 +306,8 @@ impl FlowService {
             ensure_verified_build(&self.engine).await?;
         }
         let result = scenes::handle_scenes(&self.engine, &self.db, req).await?;
-        if writes {
+        let unresolved = result.get("failed").and_then(Value::as_u64).unwrap_or(0) > 0;
+        if writes && !unresolved {
             pending.complete();
         }
         Ok(result)
@@ -360,7 +361,12 @@ impl FlowService {
     /// Lists available Google Flow character voices.
     pub(crate) async fn voices(&self, req: VoicesParams) -> Result<Value> {
         let _activity = self.engine.activity().await;
-        characters::list_voices(&self.engine, &self.db, req.character.as_deref()).await
+        let _execution = self.queue.try_lock_execution()?;
+        let mut pending = PendingOperation::new(&self.engine);
+        let result =
+            characters::list_voices(&self.engine, &self.db, req.character.as_deref()).await?;
+        pending.complete();
+        Ok(result)
     }
 
     /// Plays a character voice preview and downloads the audio.
@@ -523,7 +529,9 @@ impl FlowService {
         let mut pending = PendingOperation::new(&self.engine);
         ensure_verified_build(&self.engine).await?;
         let res = assets::rename_assets(&self.engine, items).await?;
-        pending.complete();
+        if res.get("failed").and_then(Value::as_u64).unwrap_or(0) == 0 {
+            pending.complete();
+        }
         if let Some(renamed) = res.get("items").and_then(|v| v.as_array()) {
             for item in renamed {
                 if let (Some(id), Some(name)) = (

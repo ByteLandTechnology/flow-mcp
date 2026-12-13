@@ -818,7 +818,7 @@ pub(crate) async fn set_local_files(
 
         // CDP file assignment can emit a trusted change event. Exclude that event from the
         // manual-file guard while this exact automation dispatch is active.
-        cdp.call("Runtime.evaluate", json!({"expression":"if(window.__flowMcpInput)window.__flowMcpInput.automatingFiles++"})).await?;
+        cdp.call("Runtime.evaluate", json!({"expression":"if(window.__flowMcpInput){const s=window.__flowMcpInput;s.automatingFiles=(s.automatingFiles||0)+1;clearTimeout(s.automatingTimer);s.automatingTimer=setTimeout(()=>{s.automatingFiles=0},15000)}"})).await?;
         if let Some(engine) = mutation_engine {
             engine.mark_mutation();
         }
