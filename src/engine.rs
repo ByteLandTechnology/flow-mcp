@@ -818,7 +818,7 @@ pub(crate) async fn set_local_files(
 
         // CDP file assignment can emit a trusted change event. Exclude that event from the
         // manual-file guard while this exact automation dispatch is active.
-        cdp.call("Runtime.evaluate", json!({"expression":"if(window.__flowMcpInput){const s=window.__flowMcpInput;s.automatingFiles=(s.automatingFiles||0)+1;clearTimeout(s.automatingTimer);s.automatingTimer=setTimeout(()=>{s.automatingFiles=0},15000)}"})).await?;
+        cdp.call("Runtime.callFunctionOn", json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s){s.automatingInputs.add(this);clearTimeout(s.automationTimer);s.automationTimer=setTimeout(()=>{s.automatingInputs=new WeakSet()},15000)}}", "returnByValue":true})).await?;
         if let Some(engine) = mutation_engine {
             engine.mark_mutation();
         }
@@ -829,7 +829,7 @@ pub(crate) async fn set_local_files(
                 "files": files,
             }),
         ).await;
-        let _ = cdp.call("Runtime.evaluate", json!({"expression":"if(window.__flowMcpInput)window.__flowMcpInput.automatingFiles=Math.max(0,window.__flowMcpInput.automatingFiles-1)"})).await;
+        let _ = cdp.call("Runtime.callFunctionOn", json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s)s.automatingInputs.delete(this)}", "returnByValue":true})).await;
         assigned?;
         Ok(())
     }
