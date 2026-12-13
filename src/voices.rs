@@ -90,6 +90,7 @@ pub(crate) async fn apply_voice(engine: &ChromeEngine, req: VoiceRequest<'_>) ->
             );
         }
     }
+    engine.mark_mutation();
     let res = engine
         .call_flow_async(
             "characterExtraOp",
@@ -141,6 +142,7 @@ pub(crate) async fn apply_voice_with_fallback(
     {
         return Err(err);
     }
+    engine.mark_mutation();
     let res = engine
         .call_flow_async(
             "characterVoiceOp",
@@ -155,6 +157,7 @@ pub(crate) async fn apply_voice_with_fallback(
 
 /// Deletes the portrait image of the open character so that a new portrait can be attached.
 pub(crate) async fn delete_portrait(engine: &ChromeEngine) -> Result<()> {
+    engine.mark_mutation();
     let res = engine
         .call_flow_async("characterExtraOp", json!([{ "action": "delete_portrait" }]))
         .await?;

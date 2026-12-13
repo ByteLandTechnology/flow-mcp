@@ -612,6 +612,12 @@ pub(crate) async fn create_project(engine: &ChromeEngine, title: Option<&str>) -
 
 /// Invokes `projectsOp(req)` on the active Chrome page.
 async fn run_projects_op(engine: &ChromeEngine, req: Value) -> Result<Value> {
+    if matches!(
+        req.get("action").and_then(Value::as_str),
+        Some("create" | "set_title" | "delete")
+    ) {
+        engine.mark_mutation();
+    }
     engine.call_flow_async("projectsOp", json!([req])).await
 }
 

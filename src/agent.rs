@@ -328,6 +328,9 @@ impl AgentChat {
             agent.page.stage_agent_files(&files).await?;
             args["file_count"] = json!(files.len());
         }
+        if request.writes() {
+            engine.mark_mutation();
+        }
         let result = if !files.is_empty()
             || request
                 .asset_ids
@@ -350,6 +353,11 @@ impl AgentChat {
         }
         match result {
             Ok(value) => {
+                if request.writes() && value["error"].as_str() == Some("outcome_unknown") {
+                    engine.block_idle(
+                        "Agent operation ended without a confirmed result; reconcile before parking",
+                    );
+                }
                 let mut value = checked_runtime_result(value)?;
                 value["project_id"] = Value::String(request.project_id);
                 Ok(value)

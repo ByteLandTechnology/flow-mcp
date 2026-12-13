@@ -13,7 +13,7 @@ use tokio::time::{Duration, Instant};
 use crate::agent::AgentChat;
 use crate::cdp::{CdpConnection, page_target_socket};
 use crate::config;
-use crate::engine::{ChromeEngine, bind_browser_instances, set_local_files};
+use crate::engine::{ChromeEngine, NetworkResponseEvent, bind_browser_instances, set_local_files};
 use crate::frontend_pin::FrontendPin;
 use crate::queue::JobQueue;
 
@@ -28,18 +28,30 @@ const INPUT_PROBE: &str = r#"(() => {
  const automated = new WeakMap();
  const state = window.__flowMcpInput = {
    last:0, manualEvents:0, dirty:editors().some(node => Boolean(content(node).trim())),
+   manualFileSelected:false, automatingFiles:0,
    recordAutomation:node => {
      const value = content(node);
      if (value.length <= 131072) automated.set(node, value);
      else automated.delete(node);
    },
+   clearManualFile:() => { state.manualFileSelected = false; },
    hasUntrackedDraft:() => editors().some(node => {
      const value = content(node);
      return Boolean(value.trim()) && automated.get(node) !== value;
    }),
  };
- for (const name of ['pointerdown','keydown','input']) document.addEventListener(name, event => {
+ const fileState = event => {
+   const input = event.target;
+   if (!(input instanceof HTMLInputElement) || input.type !== 'file') return false;
+   if (!input.files?.length) state.manualFileSelected = false;
+   else if (event.isTrusted && !state.automatingFiles) state.manualFileSelected = true;
+   return true;
+ };
+ for (const name of ['pointerdown','keydown','input','change']) document.addEventListener(name, event => {
    if (!event.isTrusted) return;
+   if ((name === 'input' || name === 'change') && fileState(event)) {
+     state.manualEvents += 1; state.last = Date.now(); return;
+   }
    const editor = event.target?.closest?.('textarea,input,[contenteditable=true]') || event.target;
    if (name === 'input' && state.automatingInput) {
      state.recordAutomation(editor); return;
@@ -253,6 +265,56 @@ impl BrowserActivity {
 }
 
 impl ChromeEngine {
+    /// Returns the front-end pin state for `flow_status`.
+    pub(crate) fn frontend_pin_status(&self) -> Value {
+        match &self.pin {
+            Some(pin) => pin.status(),
+            None => json!({ "enabled": false }),
+        }
+    }
+
+    /// Returns the front-end pin shared by all page connections.
+    pub(crate) fn frontend_pin(&self) -> Option<Arc<FrontendPin>> {
+        self.pin.clone()
+    }
+
+    /// Marks a provider mutation and dispatches the click that starts it.
+    pub(crate) async fn click_mutation(&self, point: &Value) -> Result<bool> {
+        self.mark_mutation();
+        self.click_point(point).await
+    }
+
+    /// Assigns local `files` to the `<input>` element matching `selector` through CDP `DOM.setFileInputFiles`.
+    pub(crate) async fn upload_files(&self, selector: &str, files: &[String]) -> Result<()> {
+        let sel_json = serde_json::to_string(selector)?;
+        let query_expr = format!("document.querySelector({})", sel_json);
+        self.upload_mutating_files_to(&query_expr, files).await
+    }
+
+    /// Assigns local `files` to the `<input>` element that the JavaScript expression `query_expr` returns.
+    pub(crate) async fn upload_files_to(&self, query_expr: &str, files: &[String]) -> Result<()> {
+        let cdp = self.active_cdp().await?;
+        set_local_files(&cdp, query_expr, files, None).await
+    }
+
+    /// Assigns files to a real upload input and records the provider dispatch boundary.
+    pub(crate) async fn upload_mutating_files_to(
+        &self,
+        query_expr: &str,
+        files: &[String],
+    ) -> Result<()> {
+        let cdp = self.active_cdp().await?;
+        set_local_files(&cdp, query_expr, files, Some(self)).await
+    }
+
+    /// Subscribes to CDP network response events captured from the active page.
+    pub(crate) async fn subscribe_network(
+        &self,
+    ) -> Result<tokio::sync::broadcast::Receiver<NetworkResponseEvent>> {
+        self.ensure_page().await?;
+        Ok(self.network_tx.subscribe())
+    }
+
     /// Inserts exact automation text without marking it as an unsaved manual edit.
     pub(crate) async fn insert_automation_text(&self, text: &str) -> Result<()> {
         let value = serde_json::to_string(text)?;
@@ -508,6 +570,7 @@ pub(crate) async fn page_safe_to_park(
       const input = window.__flowMcpInput;
       if (!input) return 'Manual activity observer is unavailable';
       if (input.dirty) return 'Manual input needs review before parking';
+      if (input.manualFileSelected) return 'A manually selected file needs review before parking';
       if (typeof input.hasUntrackedDraft !== 'function' || input.hasUntrackedDraft()) return 'An editable draft needs review before parking';
       if (Date.now() - input.last < {}) return 'Recent manual page activity';
       if (document.querySelector('[aria-busy="true"],[role="progressbar"]')) return 'The page reports active work';

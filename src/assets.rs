@@ -541,6 +541,7 @@ pub(crate) async fn rename_assets(engine: &ChromeEngine, items: Vec<RenameEntry>
         rebind_current_store(engine, collections.project_id()).await;
         let mut ok = false;
         for attempt in 0..2 {
+            engine.mark_mutation();
             let res = engine
                 .call_flow_async(
                     "assetOps",

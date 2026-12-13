@@ -82,6 +82,9 @@ impl<'a> ProjectStoreSession<'a> {
         request: Value,
         mutation: Option<&str>,
     ) -> Result<Value> {
+        if mutation.is_some() {
+            self.engine.mark_mutation();
+        }
         let response = self
             .engine
             .call_flow_async(method, json!([self.project_id, self.session, request]))

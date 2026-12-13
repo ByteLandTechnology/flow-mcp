@@ -160,6 +160,10 @@ export function stageMediaFiles(): HTMLInputElement {
 export function takeMediaFiles(): File[] {
   const files = Array.from(stagedInput?.files ?? []);
   stagedInput = undefined;
+  const inputState = (window as Window & {
+    __flowMcpInput?: { clearManualFile?: () => void };
+  }).__flowMcpInput;
+  inputState?.clearManualFile?.();
   return files;
 }
 
