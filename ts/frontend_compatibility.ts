@@ -354,6 +354,7 @@ const INCOMPLETE_MEDIA_STATUSES = new Set(["pending", "scheduled", "failed", "ca
 /** Returns true when `raw` or `media` carries an uploaded user media marker (the upload source symbol). */
 function isUploadedMediaTile(raw: FlowTile, media: object, namespace: unknown): boolean {
   const fields = uploadMediaFields();
+  if (!fields) return false;
   const qe = readOwn(namespace, fields.uploadSource);
   const values = [...Object.values(media), ...Object.values(raw)];
   if (typeof qe === "symbol") {

@@ -29,6 +29,7 @@ use crate::scenes::{self, ScenesParams, VideoParams};
 use crate::tile_menu::PageHold;
 use crate::upload::{local_upload_paths, upload_project_files};
 use crate::voices::{self, VoicePreviewParams};
+use crate::write_gate::ensure_verified_build;
 
 /// Maximum downloaded file size served directly through MCP `resources/read` (`64 MiB`).
 const MAX_RESOURCE_READ_BYTES: u64 = 64 * 1024 * 1024;
@@ -58,6 +59,11 @@ pub(crate) fn record_to_mcp_resource(rec: &DownloadRecord) -> Resource {
     resource
 }
 
+/// Returns true when `action` is the read-only `list` action, which is also the default action.
+fn is_list_action(action: Option<&str>) -> bool {
+    action.is_none_or(|action| action.trim() == "list")
+}
+
 /// Application service that coordinates Flow tools, background jobs, and SQLite storage.
 pub(crate) struct FlowService {
     /// Managed Chrome CDP browser engine.
@@ -82,6 +88,8 @@ impl FlowService {
             Box::pin(async move {
                 // A menu operation must not click the page or change its route while this job runs.
                 let _page = PageHold::new();
+                // Each job changes data, so it runs only on a verified front-end build.
+                ensure_verified_build(&engine).await?;
                 let (files, created, resources) =
                     if let Some(ref extend_from) = scene.video_extend_from {
                         scenes::run_video_extend(
@@ -209,6 +217,9 @@ impl FlowService {
 
     /// Lists, creates, adds clips to, renames, or trashes Google Flow scenes.
     pub(crate) async fn scenes(&self, req: ScenesParams) -> Result<Value> {
+        if !is_list_action(req.action.as_deref()) {
+            ensure_verified_build(&self.engine).await?;
+        }
         scenes::handle_scenes(&self.engine, &self.db, req).await
     }
 
@@ -270,6 +281,7 @@ impl FlowService {
     pub(crate) async fn video(&self, req: VideoParams) -> Result<Value> {
         match req.action.trim() {
             "trim" => {
+                ensure_verified_build(&self.engine).await?;
                 scenes::trim_video(
                     &self.engine,
                     &req.r#match,
@@ -328,6 +340,7 @@ impl FlowService {
     /// page away from the project of that job.
     pub(crate) async fn new_project(&self, title: Option<&str>) -> Result<Value> {
         let _execution = self.queue.try_lock_execution()?;
+        ensure_verified_build(&self.engine).await?;
         project::create_project(&self.engine, title).await
     }
 
@@ -342,6 +355,10 @@ impl FlowService {
             .as_deref()
             .is_some_and(|a| a.trim().eq_ignore_ascii_case("delete"));
         let req_id = req.id.clone();
+        let action = req.action.as_deref().map(str::trim);
+        if matches!(action, Some("create" | "rename" | "delete")) {
+            ensure_verified_build(&self.engine).await?;
+        }
         let res = project::handle_projects(&self.engine, req).await?;
         if is_delete
             && let Some(pid) = res
@@ -379,6 +396,7 @@ impl FlowService {
             return tokio::spawn(async move {
                 let _execution = queue.try_lock_execution()?;
                 let _page = PageHold::new();
+                ensure_verified_build(&engine).await?;
                 upload_project_files(&engine, &paths).await
             })
             .await?;
@@ -391,6 +409,7 @@ impl FlowService {
     /// Renames one or more assets or collections in the active Google Flow project.
     pub(crate) async fn rename(&self, items: Vec<RenameEntry>) -> Result<Value> {
         anyhow::ensure!(!items.is_empty(), "flow_rename requires at least one item");
+        ensure_verified_build(&self.engine).await?;
         let res = assets::rename_assets(&self.engine, items).await?;
         if let Some(renamed) = res.get("items").and_then(|v| v.as_array()) {
             for item in renamed {
@@ -407,11 +426,15 @@ impl FlowService {
 
     /// Lists, creates, renames, or populates collections in the active Flow project.
     pub(crate) async fn collections(&self, req: CollectionsParams) -> Result<Value> {
+        if !is_list_action(Some(&req.action)) {
+            ensure_verified_build(&self.engine).await?;
+        }
         collections::handle_collections(&self.engine, req).await
     }
 
     /// Moves the asset or collection matching `match_str` to trash in the active Google Flow project.
     pub(crate) async fn trash(&self, match_str: &str) -> Result<Value> {
+        ensure_verified_build(&self.engine).await?;
         assets::trash_asset(&self.engine, &self.db, match_str).await
     }
 

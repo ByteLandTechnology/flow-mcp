@@ -124,8 +124,10 @@ export async function ensureManualComposer(): Promise<HTMLElement | null> {
 
 /** Finds the live `flow-project-page` Angular component instance. */
 export function findProjectPageInstance(): ProjectPageInstance | null {
-  const pageName = frontendBuild(readBuildLabel())?.operations.project_upload?.page.page ?? "uu";
-  const pageCtor = readOwn(readOwn(window, "default_AiSandboxAngularFrontend"), pageName);
+  const pageName = frontendBuild(readBuildLabel())?.operations.project_upload?.page.page;
+  const pageCtor = pageName
+    ? readOwn(readOwn(window, "default_AiSandboxAngularFrontend"), pageName)
+    : undefined;
   const isProjPage = (cand: unknown): cand is ProjectPageInstance => {
     if (!cand || typeof cand !== "object" || cand instanceof Node) return false;
     if (typeof pageCtor === "function" && cand instanceof pageCtor) return true;

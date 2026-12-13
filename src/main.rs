@@ -37,6 +37,7 @@ mod service;
 mod tile_menu;
 mod upload;
 mod voices;
+mod write_gate;
 
 use clap::Parser;
 use std::process::ExitCode;

@@ -163,8 +163,8 @@ export interface AgentSettingsFormat {
   requestClient: string;
   /** Browser exports for native settings requests. */
   exports: Readonly<Record<AgentSettingsExport, string>>;
-  /** New names for project settings methods and catalogue fields. */
-  wire?: AgentSettingsWireFormat;
+  /** Names of this build for project settings methods and catalogue fields. */
+  wire: AgentSettingsWireFormat;
   /** Values that the build keeps inside its modules and does not export. */
   local?: AgentSettingsLocalFormat;
 }
@@ -222,8 +222,8 @@ export interface AgentChatFormat {
   injector: string;
   /** Exported Agent composer controller. */
   composer: string;
-  /** Method on the composer that reports whether the page can send. Default `wb`. */
-  canSend?: string;
+  /** Method on the composer that reports whether the page can send. */
+  canSend: string;
   /** Exported permission response service. */
   permissions: string;
   /** Exported question response service. */
@@ -236,8 +236,8 @@ export interface AgentChatFormat {
   destroyed: string;
   /** Browser exports for the native Agent protocol. */
   exports: Readonly<Record<AgentExport, string>>;
-  /** Changes to the native Agent fields and methods. */
-  wire?: AgentWireFormat;
+  /** Names of this build for the native Agent fields and methods. */
+  wire: AgentWireFormat;
 }
 
 /** Native services and request fields for local media uploads. */
@@ -600,27 +600,6 @@ export interface VoiceConfirmationFormat {
   pickerSelection: string;
 }
 
-/** Character preview format for a build that is not in `VERIFIED_BUILDS`. */
-const LEGACY_CHARACTER_PREVIEW: CharacterPreviewFormat = {
-  lifecycle: "Ca", destroyed: "Va", upload: "JR", marker: "Si", portrait: "ka", body: "ma",
-  source: "psa", busy: "zy", footerBusy: "Th", pickerAssets: "Hi", pickerSelect: "Sla",
-};
-
-/** Character voice form format for a build that is not in `VERIFIED_BUILDS`. */
-const LEGACY_CHARACTER_VOICE: CharacterVoiceFormat = {
-  lifecycle: "Ca", destroyed: "Va", voiceMap: "bW", selectedVoice: "zZ",
-  selectedRecord: "Kna", changeEmitter: "p$", busy: "yb", emptyMap: false,
-};
-
-/** Character creation format for a build that is not in `VERIFIED_BUILDS`. */
-const LEGACY_CHARACTER_CREATE: CharacterCreateFormat = {
-  lifecycle: "Ca", destroyed: "Va", entityKinds: ["A3", "AW"],
-  collections: ["tb", "ub"], completions: ["De", "ve"], created: ["MF", "II"],
-};
-
-/** Editable project title format for a build that is not in `VERIFIED_BUILDS`. */
-const LEGACY_PROJECT_TITLE: ProjectTitleFormat = { saveEmitter: "tJa", stateSignal: "state" };
-
 /** Request formats by exact build label, in release order. Each build has one file with one entry. */
 const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, FrontendBuild>([
   DECEMBER_08_BUILD,
@@ -674,30 +653,42 @@ export function withMutationAliases(payload: Record<string, unknown>): Record<st
   return payload;
 }
 
-/** Returns the character preview field mapping for the active build. */
+/**
+ * Returns the formats of the active build.
+ *
+ * Throws `unsupported_front_end` when the build is not in `VERIFIED_BUILDS`. The names of a
+ * different build are not known, so an operation must stop and must not use other names.
+ */
+function requireBuild(): FrontendBuild {
+  const build = frontendBuild(readBuildLabel());
+  if (!build) throw new Error("unsupported_front_end");
+  return build;
+}
+
+/** Returns the character preview field mapping for the active build. Throws on a build that is not verified. */
 export function characterPreviewFormat(): CharacterPreviewFormat {
-  return frontendBuild(readBuildLabel())?.characterPreview ?? LEGACY_CHARACTER_PREVIEW;
+  return requireBuild().characterPreview;
 }
 
-/** Returns the character voice form mapping for the active build. */
+/** Returns the character voice form mapping for the active build. Throws on a build that is not verified. */
 export function characterVoiceFormat(): CharacterVoiceFormat {
-  return frontendBuild(readBuildLabel())?.characterVoice ?? LEGACY_CHARACTER_VOICE;
+  return requireBuild().characterVoice;
 }
 
-/** Returns the character creation and store lifecycle mapping for the active build. */
+/** Returns the character creation and store lifecycle mapping for the active build. Throws on a build that is not verified. */
 export function characterCreateFormat(): CharacterCreateFormat {
-  return frontendBuild(readBuildLabel())?.characterCreate ?? LEGACY_CHARACTER_CREATE;
+  return requireBuild().characterCreate;
 }
 
-/** Returns the editable project title mapping for the active build. */
+/** Returns the editable project title mapping for the active build. Throws on a build that is not verified. */
 export function projectTitleFormat(): ProjectTitleFormat {
-  return frontendBuild(readBuildLabel())?.projectTitle ?? LEGACY_PROJECT_TITLE;
+  return requireBuild().projectTitle;
 }
 
-/** Returns the uploaded-media flag and source symbol names of the active build. */
-export function uploadMediaFields(): { uploaded: string; uploadSource: string } {
+/** Returns the uploaded-media flag and source symbol names of the active build, or null on a build that is not verified. */
+export function uploadMediaFields(): { uploaded: string; uploadSource: string } | null {
   const media = snapshotFormat()?.media;
-  return { uploaded: media?.uploaded ?? "vp", uploadSource: media?.uploadSource ?? "QE" };
+  return media ? { uploaded: media.uploaded, uploadSource: media.uploadSource } : null;
 }
 
 /** Returns the verified snapshot field descriptors for the active build. */

@@ -92,7 +92,8 @@ function isMediaTile(tile: AttachmentTile): boolean {
 function isReadyVariant(variant: FlowMediaPayload | undefined): boolean {
   if (!variant || typeof variant !== "object") return true;
   const source = readOwn(variant, "source");
-  const uploaded = readOwn(variant, uploadMediaFields().uploaded);
+  const uploadedField = uploadMediaFields()?.uploaded;
+  const uploaded = uploadedField ? readOwn(variant, uploadedField) : undefined;
   if (uploaded === false) return false;
   const status = legacyMedia(variant).Zc?.toLowerCase();
   if (source === "GENERATED") return status === "success";

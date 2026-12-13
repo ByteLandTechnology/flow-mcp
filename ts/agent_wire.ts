@@ -140,9 +140,8 @@ function method<T>(service: object | undefined, name: string): T | undefined {
 /** Converts this build's service without modifying a native object. */
 export function adaptAgentWire(
   native: AgentWire,
-  format: AgentWireFormat | undefined,
+  format: AgentWireFormat,
 ): AgentWire | undefined {
-  if (!format) return native;
   const { flow, transport, questions } = native;
   const trackTurn = new WeakMap<LiveTurn, LiveTurn>();
   const wireTurn = (turn: LiveTurn) => trackTurn.get(turn) ?? turn;
@@ -163,8 +162,7 @@ export function adaptAgentWire(
   const clear = method<Transport["ka"]["yL"]>(nativeStore, format.methods.clearSession);
   const requests = method<() => Map<string, object>>(nativeStore, format.methods.permissions);
   const answer = method<(value: object) => void>(questions, format.methods.answer);
-  // A build that renames the busy check lists the new name as `busy`. Other builds use `la`.
-  const busy = method<Transport["la"]>(transport, format.methods.busy ?? "la");
+  const busy = method<Transport["la"]>(transport, format.methods.busy);
   const readSession = format.sessionMethod
     ? method<(id: string) => ReturnType<FlowAgentExports["readSession"]>>(transport, format.sessionMethod)
     : (id: string) => flow.readSession(transport, id);

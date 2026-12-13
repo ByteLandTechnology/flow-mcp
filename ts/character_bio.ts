@@ -34,7 +34,8 @@ function entityField(message: unknown, field: number): unknown {
 /** Extracts the serialized `character_info` protobuf array from a character tile. */
 function characterInfoMessage(tile: FlowTile): unknown[] | null {
   const format = snapshotFormat()?.character;
-  const entity = readOwn(tile, format?.entity ?? "Rc");
+  if (!format) return null;
+  const entity = readOwn(tile, format.entity);
   const serialize = readOwn(entity, "toJSON");
   if (typeof serialize !== "function") return null;
   try {

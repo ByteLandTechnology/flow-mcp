@@ -140,7 +140,7 @@ pub(crate) async fn ensure_project_workspace_root(engine: &ChromeEngine) -> Resu
 }
 
 /// Opens a Flow page and verifies access with the active Chrome profile.
-async fn ensure_signed_in_flow_page(engine: &ChromeEngine) -> Result<String> {
+pub(crate) async fn ensure_signed_in_flow_page(engine: &ChromeEngine) -> Result<String> {
     engine.ensure_page().await?;
     let mut url = engine.current_url().await?;
     if !is_flow_host_url(&url) {

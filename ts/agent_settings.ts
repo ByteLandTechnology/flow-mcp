@@ -461,7 +461,7 @@ function encodeUpdate(
   flow: AgentSettingsExports,
   projectId: string,
   update: PreparedUpdate,
-  wire?: AgentSettingsWireFormat,
+  wire: AgentSettingsWireFormat,
 ): object {
   const request = new flow.request();
   const mask = flow.maskPaths(new flow.mask(), update.paths);

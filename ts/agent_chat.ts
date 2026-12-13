@@ -167,7 +167,7 @@ export function bindAgent(
       const composer = injector?.get?.(ns[format.composer]) as
         | Record<string, unknown>
         | undefined;
-      const canSendField = format.canSend ?? "wb";
+      const canSendField = format.canSend;
       const permissions = injector?.get?.(ns[format.permissions]) as
         | object
         | undefined;

@@ -438,7 +438,8 @@ export async function createScene(
   workflowIds: string[],
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
   const before = new Set(sceneIds(getMap()));
-  const resultField = frontendBuild(readBuildLabel())?.projectStore.mutations?.sceneCreated ?? "VWa";
+  const resultField = frontendBuild(readBuildLabel())?.projectStore.mutations?.sceneCreated;
+  if (!resultField) return { ok: false, error: "unsupported_front_end" };
   let confirmedId: string | undefined;
   let failure: string | undefined;
   const completion = {

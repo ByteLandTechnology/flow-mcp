@@ -264,7 +264,8 @@ function videoTranscodeState(
 ): { state: "ready"; tile: UploadedTile } | { state: "pending" } | { state: "failed"; message: string } {
   const media = tileMediaPayload(tile);
   const status = media?.Zc?.toLowerCase();
-  const uploadedFlag = readOwn(media, uploadMediaFields().uploaded);
+  const uploadedField = uploadMediaFields()?.uploaded;
+  const uploadedFlag = uploadedField ? readOwn(media, uploadedField) : undefined;
   if (
     tile.type === "FAILED_ASSET" ||
     status === "failed" ||

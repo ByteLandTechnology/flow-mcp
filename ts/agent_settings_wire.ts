@@ -11,15 +11,14 @@ import type { AgentSettingsFormat, AgentSettingsWireFormat } from "./frontend_bu
 const MESSAGE_METHODS = new Set(["PH", "QH", "rR", "sR", "clone"]);
 
 /** Gets the native settings message from the project response. */
-export function metadataSettings(response: object, wire?: AgentSettingsWireFormat): NativeSettings {
-  const read = readOwn(response, wire?.metadata ?? "vn");
+export function metadataSettings(response: object, wire: AgentSettingsWireFormat): NativeSettings {
+  const read = readOwn(response, wire.metadata);
   if (typeof read !== "function") throw new Error("Project settings are unavailable");
   return read.call(response) as NativeSettings;
 }
 
 /** Adapts settings for the runtime and passes only native messages to Flow. */
-export function agentSettingsWire(flow: AgentSettingsExports, wire?: AgentSettingsWireFormat) {
-  if (!wire) return { flow, settings: (value: NativeSettings) => value };
+export function agentSettingsWire(flow: AgentSettingsExports, wire: AgentSettingsWireFormat) {
   const format = wire;
   const originals = new WeakMap<object, object>();
   const raw = <T extends object>(data: T): T => (originals.get(data) ?? data) as T;
@@ -92,9 +91,9 @@ export function agentSettingsWire(flow: AgentSettingsExports, wire?: AgentSettin
 }
 
 /** Encodes a native update request through the verified descriptor. */
-export function settingsRequest(flow: AgentSettingsExports, message: object, wire?: AgentSettingsWireFormat): object {
+export function settingsRequest(flow: AgentSettingsExports, message: object, wire: AgentSettingsWireFormat): object {
   const descriptor = new flow.rpc(flow.updateMethod);
-  const encode = readOwn(descriptor, wire?.encode ?? "Db");
+  const encode = readOwn(descriptor, wire.encode);
   if (typeof encode !== "function") throw new Error("Project settings request is unavailable");
   return encode.call(descriptor, message) as object;
 }
