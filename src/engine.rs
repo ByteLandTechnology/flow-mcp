@@ -235,8 +235,8 @@ impl ChromeEngine {
             old.shutdown().await;
         }
 
-        self.visible.store(true, Ordering::Release);
         let login = LoginChrome::launch(start_url, clean).await?;
+        self.visible.store(true, Ordering::Release);
         let mut guard = self.login_chrome.lock().await;
         *guard = Some(login);
         Ok(())
@@ -667,10 +667,8 @@ impl ChromeEngine {
             .iter()
             .filter_map(NormalizedCookie::to_cdp_cookie_param)
             .collect();
-        let count = cdp_cookies.len();
-
         let cdp = self.active_cdp().await?;
-        apply_cdp_cookies(&cdp, &cdp_cookies).await;
+        let count = apply_cdp_cookies(&cdp, &cdp_cookies).await;
         write_cookies_file(&normalized)?;
         Ok(count)
     }
@@ -730,8 +728,7 @@ impl ChromeEngine {
             old.managed.shutdown().await;
         }
         self.visible.store(false, Ordering::Release);
-        let _ = tokio::fs::remove_dir_all(crate::config::chrome_profile_dir()).await;
-        Ok(())
+        crate::chrome::remove_profile_dir(&crate::config::chrome_profile_dir()).await
     }
 
     /// Reads normalized cookies directly from the active Chrome CDP connection.
@@ -756,20 +753,26 @@ async fn fetch_cdp_cookies(cdp: &CdpConnection) -> Result<Vec<NormalizedCookie>>
 }
 
 /// Applies normalized CDP `CookieParam` objects via `Network.setCookies` or `Network.setCookie`.
-async fn apply_cdp_cookies(cdp: &CdpConnection, cookies: &[Value]) {
+///
+/// Returns the number of cookies that Chrome accepted.
+async fn apply_cdp_cookies(cdp: &CdpConnection, cookies: &[Value]) -> usize {
     if cookies.is_empty() {
-        return;
+        return 0;
     }
     if cdp
         .call("Network.setCookies", json!({ "cookies": cookies }))
         .await
         .is_ok()
     {
-        return;
+        return cookies.len();
     }
+    let mut accepted = 0;
     for cookie in cookies {
-        let _ = cdp.call("Network.setCookie", cookie.clone()).await;
+        if cdp.call("Network.setCookie", cookie.clone()).await.is_ok() {
+            accepted += 1;
+        }
     }
+    accepted
 }
 
 /// Closes the CDP connection and stops the active Chrome child process.
