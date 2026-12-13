@@ -15,7 +15,7 @@ use crate::assets::{
     rename_assets, resolve_one_asset, trash_asset,
 };
 use crate::db::FlowDb;
-use crate::engine::{ChromeEngine, checked_runtime_result};
+use crate::engine::{ChromeEngine, checked_runtime_result, ensure_runtime_ok};
 use crate::errors::CdpError;
 use crate::generation::{collect_created_assets, inspect_generation_network};
 use crate::project::{
@@ -304,15 +304,7 @@ pub(crate) async fn trim_video(
         "end_seconds": end_seconds,
     });
     let mut res = engine.call_flow_async("videoOp", json!([payload])).await?;
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to trim video '{}': {}",
-            target.id,
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_runtime_ok(&res, &format!("Failed to trim video '{}'", target.id))?;
     let (confirmed_start, confirmed_end) =
         confirm_trimmed_video(engine, &target, start_seconds, end_seconds).await?;
     if let Some(obj) = res.as_object_mut() {
@@ -373,14 +365,7 @@ pub(crate) async fn run_video_extend(
             .await?;
     }
 
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to submit video extend: {}",
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_runtime_ok(&res, "Failed to submit video extend")?;
     let point = res
         .get("submit_point")
         .context("Video extend did not return a submit point")?;

@@ -15,7 +15,7 @@ use tokio::time::{Duration, Instant};
 
 use crate::auth::{check_page_auth, check_page_signed_in, is_flow_host_url, redirect_sso_if_about};
 use crate::config::{FLOW_URL, has_persisted_session};
-use crate::engine::{ChromeEngine, ENGINE_NAME};
+use crate::engine::{ChromeEngine, ENGINE_NAME, ensure_runtime_ok};
 use crate::errors::{CdpError, NotSignedIn};
 pub(crate) use crate::project_route::{
     project_id_from_url, project_subroute_url, project_workspace_url,
@@ -377,12 +377,7 @@ pub(crate) async fn ensure_flow_store(engine: &ChromeEngine) -> Result<()> {
         );
         let status = store_loading_result(bind_current_store(engine, &project_id).await)?;
         let status_err = status.get("error").and_then(Value::as_str);
-        if status_err == Some("unsupported_front_end") {
-            anyhow::bail!(
-                "Google Flow front end build is not supported (unsupported_front_end).{}",
-                build_suffix(engine).await
-            );
-        }
+        ensure_supported_front_end(engine, status_err).await?;
         if status["ok"].as_bool() == Some(true) {
             return Ok(());
         }
@@ -395,12 +390,7 @@ pub(crate) async fn ensure_flow_store(engine: &ChromeEngine) -> Result<()> {
         let discovery =
             store_loading_result(engine.call_flow_async("discoverStore", json!([])).await)?;
         let discovery_err = discovery.get("error").and_then(Value::as_str);
-        if discovery_err == Some("unsupported_front_end") {
-            anyhow::bail!(
-                "Google Flow front end build is not supported (unsupported_front_end).{}",
-                build_suffix(engine).await
-            );
-        }
+        ensure_supported_front_end(engine, discovery_err).await?;
         input_pending |= discovery_err == Some(ANGULAR_REQUIRED_INPUT_ERROR);
         if discovery["bound"].as_bool() == Some(true) {
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -458,6 +448,17 @@ async fn build_suffix(engine: &ChromeEngine) -> String {
     }
 }
 
+/// Fails with the message for a build that is not supported when `error` is `unsupported_front_end`.
+async fn ensure_supported_front_end(engine: &ChromeEngine, error: Option<&str>) -> Result<()> {
+    if error == Some("unsupported_front_end") {
+        anyhow::bail!(
+            "Google Flow front end build is not supported (unsupported_front_end).{}",
+            build_suffix(engine).await
+        );
+    }
+    Ok(())
+}
+
 /// Binds the Flow store if needed and returns a JSON snapshot of assets, collections, title, and credits.
 pub(crate) async fn read_snapshot(engine: &ChromeEngine) -> Result<Value> {
     if engine.has_page().await
@@ -466,12 +467,7 @@ pub(crate) async fn read_snapshot(engine: &ChromeEngine) -> Result<Value> {
         if snap.get("ok").and_then(|v| v.as_bool()) == Some(true) {
             return Ok(snap);
         }
-        if snap.get("error").and_then(Value::as_str) == Some("unsupported_front_end") {
-            anyhow::bail!(
-                "Google Flow front end build is not supported (unsupported_front_end).{}",
-                build_suffix(engine).await
-            );
-        }
+        ensure_supported_front_end(engine, snap.get("error").and_then(Value::as_str)).await?;
     }
     let mut last_err = "store_not_bound".to_string();
     for _ in 0..25 {
@@ -485,12 +481,7 @@ pub(crate) async fn read_snapshot(engine: &ChromeEngine) -> Result<Value> {
             .and_then(|v| v.as_str())
             .unwrap_or("unknown")
             .to_string();
-        if last_err == "unsupported_front_end" {
-            anyhow::bail!(
-                "Google Flow front end build is not supported (unsupported_front_end).{}",
-                build_suffix(engine).await
-            );
-        }
+        ensure_supported_front_end(engine, Some(&last_err)).await?;
         let delay_ms = if matches!(
             last_err.as_str(),
             "store_loading" | ANGULAR_REQUIRED_INPUT_ERROR
@@ -579,14 +570,7 @@ pub(crate) async fn create_project(engine: &ChromeEngine, title: Option<&str>) -
                 }),
             )
             .await?;
-            if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-                anyhow::bail!(
-                    "Failed to set project title: {}",
-                    res.get("error")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("unknown")
-                );
-            }
+            ensure_runtime_ok(&res, "Failed to set project title")?;
             final_title = Some(confirm_project_title(engine, desired_title).await?);
         }
     }
@@ -604,18 +588,6 @@ async fn run_projects_op(engine: &ChromeEngine, req: Value) -> Result<Value> {
     engine.call_flow_async("projectsOp", json!([req])).await
 }
 
-/// Fails with `what` and the error code of `res` when a `projectsOp` result is not ok.
-fn ensure_op_ok(res: &Value, what: &str) -> Result<()> {
-    anyhow::ensure!(
-        res.get("ok").and_then(Value::as_bool) == Some(true),
-        "{what}: {}",
-        res.get("error")
-            .and_then(Value::as_str)
-            .unwrap_or("unknown")
-    );
-    Ok(())
-}
-
 /// Navigates to the signed-in Google Flow home page.
 async fn open_signed_in_home_page(engine: &ChromeEngine) -> Result<()> {
     engine.ensure_page().await?;
@@ -630,7 +602,7 @@ async fn open_signed_in_home_page(engine: &ChromeEngine) -> Result<()> {
 async fn list_projects(engine: &ChromeEngine) -> Result<Value> {
     open_signed_in_home_page(engine).await?;
     let res = run_projects_op(engine, json!({ "action": "list" })).await?;
-    ensure_op_ok(&res, "Failed to list Flow projects")?;
+    ensure_runtime_ok(&res, "Failed to list Flow projects")?;
     Ok(res)
 }
 
@@ -791,7 +763,7 @@ async fn rename_project(engine: &ChromeEngine, id: Option<&str>, title: &str) ->
         ensure_flow_store(engine).await?;
     }
     let res = run_projects_op(engine, json!({ "action": "set_title", "title": trimmed })).await?;
-    ensure_op_ok(&res, "Failed to rename project")?;
+    ensure_runtime_ok(&res, "Failed to rename project")?;
     let confirmed_title = confirm_project_title(engine, trimmed).await?;
     let cur = engine.current_url().await.unwrap_or_default();
     Ok(json!({
@@ -836,7 +808,7 @@ async fn delete_project(
         json!({ "action": "delete", "project_id": id, "title": title }),
     )
     .await?;
-    ensure_op_ok(&res, "Failed to delete project")?;
+    ensure_runtime_ok(&res, "Failed to delete project")?;
     let deleted_id = res.get("deleted_id").and_then(Value::as_str).or(id);
     confirm_project_deleted(engine, deleted_id, title, before_matches).await?;
     Ok(res)

@@ -901,6 +901,22 @@ pub(crate) fn checked_runtime_result(mut result: Value) -> Result<Value> {
     anyhow::bail!("{error} {result}");
 }
 
+/// Fails with `what` and the error code of `result` when the page did not report success.
+///
+/// Use it when the caller reads more fields of the result. `checked_runtime_result` is for
+/// a result that the caller returns.
+pub(crate) fn ensure_runtime_ok(result: &Value, what: &str) -> Result<()> {
+    anyhow::ensure!(
+        result.get("ok").and_then(Value::as_bool) == Some(true),
+        "{what}: {}",
+        result
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+    );
+    Ok(())
+}
+
 /// Queries live browser instances and passes them to the specified runtime binder.
 async fn bind_browser_instances(
     cdp: &CdpConnection,

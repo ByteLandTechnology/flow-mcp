@@ -17,7 +17,7 @@ use tokio::time::{Duration, Instant};
 use crate::assets::{FlowAsset, list_assets_with_project, match_one_asset};
 use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
-use crate::engine::{ChromeEngine, NetworkResponseEvent, validate_local_files};
+use crate::engine::{ChromeEngine, NetworkResponseEvent, ensure_runtime_ok, validate_local_files};
 use crate::errors::NotSignedIn;
 use crate::project::{ensure_flow_store, ensure_project_workspace_root};
 use crate::queue::{ProgressCallback, SceneParams};
@@ -172,15 +172,7 @@ async fn apply_generation_controls(
     let setup_res = engine
         .call_flow_async("setupGeneration", json!([cfg.clone()]))
         .await?;
-    if setup_res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to configure Flow generation UI: {}",
-            setup_res
-                .get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_runtime_ok(&setup_res, "Failed to configure Flow generation UI")?;
     if enforce_settings {
         ensure_given_settings(scene, &setup_res)?;
     }
@@ -188,14 +180,7 @@ async fn apply_generation_controls(
     let res = engine
         .call_flow_async("attachIngredients", json!([cfg]))
         .await?;
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to configure Flow generation UI: {}",
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_runtime_ok(&res, "Failed to configure Flow generation UI")?;
 
     if let Some(frames) = &scene.frames
         && !frames.is_empty()

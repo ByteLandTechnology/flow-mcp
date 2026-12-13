@@ -14,7 +14,9 @@ use crate::assets::{FlowAsset, list_assets_with_project, match_asset, trash_asse
 use crate::character_bio::{edit_character_bio, set_character_bio};
 use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
-use crate::engine::{ChromeEngine, checked_runtime_result, validate_local_files};
+use crate::engine::{
+    ChromeEngine, checked_runtime_result, ensure_runtime_ok, validate_local_files,
+};
 use crate::generation::inspect_generation_network;
 use crate::project::{
     ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_subroute_url,
@@ -211,15 +213,10 @@ pub(crate) async fn list_voices(
                     }]),
                 )
                 .await?;
-            if created.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-                anyhow::bail!(
-                    "Failed to create temporary character for voice lookup: {}",
-                    created
-                        .get("error")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("unknown")
-                );
-            }
+            ensure_runtime_ok(
+                &created,
+                "Failed to create temporary character for voice lookup",
+            )?;
             let tmp_cid = created
                 .get("id")
                 .and_then(|v| v.as_str())
@@ -250,14 +247,7 @@ pub(crate) async fn list_voices(
     }
 
     let res = voices_res?;
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to list Flow character voices: {}",
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_runtime_ok(&res, "Failed to list Flow character voices")?;
     let count = res
         .get("voices")
         .and_then(|v| v.as_array())
@@ -459,15 +449,7 @@ pub(crate) async fn create_or_update_character_job(
                 }]),
             )
             .await?;
-        if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-            anyhow::bail!(
-                "Failed to create character '{}': {}",
-                char_name,
-                res.get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("unknown")
-            );
-        }
+        ensure_runtime_ok(&res, &format!("Failed to create character '{}'", char_name))?;
         let cid = res
             .get("id")
             .and_then(|v| v.as_str())

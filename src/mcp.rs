@@ -234,7 +234,9 @@ impl FlowMcpServer {
     }
 
     /// Moves a matching asset or collection to trash in the active Google Flow project.
-    #[tool(description = "Move a matching asset to trash in the active Google Flow project.")]
+    #[tool(
+        description = "Move a matching asset or collection to trash in the active Google Flow project. If more than one asset matches, the tool fails; then use the asset ID."
+    )]
     async fn flow_trash(&self, Parameters(req): Parameters<TrashParams>) -> CallToolResult {
         Self::format_result(self.service.trash(&req.r#match).await)
     }
