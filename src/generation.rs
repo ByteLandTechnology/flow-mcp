@@ -272,6 +272,9 @@ async fn apply_generation_controls(
     engine.click_point(&submit_res).await?;
     if let Some(obj) = submit_res.as_object_mut() {
         obj.insert("setup".to_string(), res);
+        if let Some(settings) = setup_res.get("settings") {
+            obj.insert("settings".to_string(), settings.clone());
+        }
     }
     Ok(submit_res)
 }
@@ -304,9 +307,21 @@ fn format_submit_progress(prefix: &str, submit_res: &serde_json::Value) -> Strin
     let prompt_empty = bool_or(setup, "prompt_empty");
     let qf = bool_or(setup, "qf");
     let settings_open = bool_or(setup, "settings_open");
+    // The status that the settings panel showed for each requested setting.
+    let settings = submit_res
+        .get("settings")
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.iter()
+                .map(|(key, status)| format!("{key}:{}", status.as_str().unwrap_or("unknown")))
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .filter(|list| !list.is_empty())
+        .unwrap_or_else(|| "none".to_string());
 
     format!(
-        "{prefix} (method={method}, composer={composer}, sk_agent={sk_agent}, qa_mode={qa_mode}, prompt_tier={prompt_tier}, prompt_len={prompt_len}, prompt_empty={prompt_empty}, qf={qf}, settings_open={settings_open}, hit_tag={hit_tag}, hit_inside_btn={hit_inside_btn})"
+        "{prefix} (method={method}, composer={composer}, sk_agent={sk_agent}, qa_mode={qa_mode}, prompt_tier={prompt_tier}, prompt_len={prompt_len}, prompt_empty={prompt_empty}, qf={qf}, settings_open={settings_open}, settings={settings}, hit_tag={hit_tag}, hit_inside_btn={hit_inside_btn})"
     )
 }
 
