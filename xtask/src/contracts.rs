@@ -634,18 +634,7 @@ fn check_build_entry(
     };
     let ops_entries = top_level_object_entries(ops_body);
     let ops_keys: BTreeSet<&str> = ops_entries.iter().map(|(k, _)| k.as_str()).collect();
-    let legacy = fields
-        .iter()
-        .any(|(key, value)| key == "legacy" && value == "true");
     for op in REQUIRED_OPERATIONS {
-        if legacy
-            && !matches!(
-                *op,
-                "collection_write" | "asset_trash_store" | "character_bio"
-            )
-        {
-            continue;
-        }
         if !ops_keys.contains(op) {
             errors.push(format!(
                 "{label}: build `{build_id}` omits operation `{op}`"

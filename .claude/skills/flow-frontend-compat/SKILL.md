@@ -24,6 +24,7 @@ The seven operations are `agent_settings`, `agent_chat`, `agent_attachments`, `p
 - `ts/frontend_builds.ts`: the `FrontendBuild` types and `VERIFIED_BUILDS`. `VERIFIED_BUILDS` is a `Map` that lists one entry constant for each build.
 - `ts/frontend_<mon><dd>.ts`: one file for each build. The file holds all format constants of the build and exports one `FrontendBuildEntry`, for example `DECEMBER_10_BUILD`. The format constants have the same names in each file (`STORE`, `SNAPSHOT`, `AGENT`, `AGENT_SETTINGS`, `ATTACHMENTS`, and others). Thus a `diff` of two build files shows only the names that changed.
 - To add a build, copy the file of the previous build. Change the build label and the name of the entry constant, write the new names, and add the entry constant to `VERIFIED_BUILDS`.
+- Delete the file of an old build only when the user agrees. `FrontendPin` can use a saved snapshot of a build only while `VERIFIED_BUILDS` lists that build, and `flow-mcp` keeps the three newest snapshots.
 - `build.rs` and `cargo xtask contracts` find the build files by the `ts/frontend_*.ts` file name. There is no other list of these files. The contract check fails if `VERIFIED_BUILDS` does not list an entry constant.
 - `ts/agent_chat.ts` and `ts/agent_settings.ts`: some wire keys are hard-coded (for example the `sessionId` payload key). Check them (section 5).
 

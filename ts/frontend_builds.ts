@@ -8,17 +8,6 @@ import type { AgentExport } from "./agent_protocol";
 import type { AgentWireFormat } from "./agent_wire";
 import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
-import { NOVEMBER_17_BUILD } from "./frontend_nov17";
-import { NOVEMBER_18_BUILD } from "./frontend_nov18";
-import { NOVEMBER_20_BUILD } from "./frontend_nov20";
-import { NOVEMBER_29_BUILD } from "./frontend_nov29";
-import { DECEMBER_01_BUILD } from "./frontend_dec01";
-import { DECEMBER_02_BUILD } from "./frontend_dec02";
-import { DECEMBER_03_BUILD } from "./frontend_dec03";
-import { DECEMBER_04_BUILD } from "./frontend_dec04";
-import { DECEMBER_04B_BUILD } from "./frontend_dec04b";
-import { DECEMBER_07_BUILD } from "./frontend_dec07";
-import { DECEMBER_07B_BUILD } from "./frontend_dec07b";
 import { DECEMBER_08_BUILD } from "./frontend_dec08";
 import { DECEMBER_10_BUILD } from "./frontend_dec10";
 
@@ -503,28 +492,24 @@ export interface SnapshotFormat {
 }
 
 /** Verified operations and store format of one build. */
-interface FrontendBuildFields {
+export interface FrontendBuild {
   /** Layout for the project store. */
   projectStore: ProjectStoreFormat;
   /** Snapshot field descriptors for verified store reads. */
-  snapshot?: SnapshotFormat;
+  snapshot: SnapshotFormat;
   /** Native fields used to confirm a character voice assignment. */
-  voiceConfirmation?: VoiceConfirmationFormat;
+  voiceConfirmation: VoiceConfirmationFormat;
   /** Native fields of the character preview panel and controls. */
-  characterPreview?: CharacterPreviewFormat;
+  characterPreview: CharacterPreviewFormat;
   /** Native fields of the character voice form. */
-  characterVoice?: CharacterVoiceFormat;
+  characterVoice: CharacterVoiceFormat;
   /** Native fields for character creation and store lifecycle checks. */
-  characterCreate?: CharacterCreateFormat;
+  characterCreate: CharacterCreateFormat;
   /** Native fields of editable project titles. */
-  projectTitle?: ProjectTitleFormat;
+  projectTitle: ProjectTitleFormat;
+  /** Request formats of the managed operations. */
+  operations: FrontendFormats;
 }
-
-/** A verified build with full or pre-Agent operation coverage. */
-export type FrontendBuild = FrontendBuildFields & (
-  | { legacy?: false; operations: FrontendFormats }
-  | { legacy: true; operations: Pick<FrontendFormats, "collection_write" | "asset_trash_store" | "character_bio"> & Partial<FrontendFormats> }
-);
 
 /** Build label and verified formats of one build. Each `ts/frontend_<month><day>.ts` file exports one entry. */
 export type FrontendBuildEntry = readonly [label: string, build: FrontendBuild];
@@ -615,40 +600,29 @@ export interface VoiceConfirmationFormat {
   pickerSelection: string;
 }
 
-/** Character preview format of earlier builds. */
+/** Character preview format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_CHARACTER_PREVIEW: CharacterPreviewFormat = {
   lifecycle: "Ca", destroyed: "Va", upload: "JR", marker: "Si", portrait: "ka", body: "ma",
   source: "psa", busy: "zy", footerBusy: "Th", pickerAssets: "Hi", pickerSelect: "Sla",
 };
 
-/** Character voice form format of earlier builds. */
+/** Character voice form format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_CHARACTER_VOICE: CharacterVoiceFormat = {
   lifecycle: "Ca", destroyed: "Va", voiceMap: "bW", selectedVoice: "zZ",
   selectedRecord: "Kna", changeEmitter: "p$", busy: "yb", emptyMap: false,
 };
 
-/** Character creation format of earlier builds. */
+/** Character creation format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_CHARACTER_CREATE: CharacterCreateFormat = {
   lifecycle: "Ca", destroyed: "Va", entityKinds: ["A3", "AW"],
   collections: ["tb", "ub"], completions: ["De", "ve"], created: ["MF", "II"],
 };
 
-/** Editable project title format of earlier builds. */
+/** Editable project title format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_PROJECT_TITLE: ProjectTitleFormat = { saveEmitter: "tJa", stateSignal: "state" };
 
 /** Request formats by exact build label, in release order. Each build has one file with one entry. */
 const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, FrontendBuild>([
-  NOVEMBER_17_BUILD,
-  NOVEMBER_18_BUILD,
-  NOVEMBER_20_BUILD,
-  NOVEMBER_29_BUILD,
-  DECEMBER_01_BUILD,
-  DECEMBER_02_BUILD,
-  DECEMBER_03_BUILD,
-  DECEMBER_04_BUILD,
-  DECEMBER_04B_BUILD,
-  DECEMBER_07_BUILD,
-  DECEMBER_07B_BUILD,
   DECEMBER_08_BUILD,
   DECEMBER_10_BUILD,
 ]);
