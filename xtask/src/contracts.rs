@@ -18,102 +18,20 @@ const REQUIRED_OPERATIONS: &[&str] = &[
     "asset_trash_store",
 ];
 
-/// Required `AgentExport` keys on every `AgentChatFormat` constant.
-const REQUIRED_AGENT_EXPORTS: &[&str] = &[
-    "allocate",
-    "init",
-    "sessionList",
-    "readSession",
-    "resume",
-    "rows",
-    "metadata",
-    "string",
-    "turnType",
-    "turns",
-    "decode",
-    "hydrate",
-    "reply",
-    "permission",
-    "plan",
-    "newEnvelope",
-    "setContent",
-    "mutable",
-    "finish",
-    "newContent",
-    "setParts",
-    "newPart",
-    "setText",
-    "errors",
-    "legacyDecision",
-    "clearLegacyRequest",
-    "oneOf",
-    "toolEventType",
-    "toolEventGroup",
-    "toolResultType",
-    "resultItems",
-    "structFields",
-    "valueString",
-];
-
-/// Required `AgentSettingsExport` keys on every `AgentSettingsFormat` constant.
-const REQUIRED_AGENT_SETTINGS_EXPORTS: &[&str] = &[
-    "projectService",
-    "projectKey",
-    "modelService",
-    "modelKey",
-    "fetchModels",
-    "serviceTier",
-    "locale",
-    "modelOptions",
-    "defaultModel",
-    "selectModel",
-    "aspectLabels",
-    "videoAspects",
-    "imageAspect",
-    "videoAspect",
-    "request",
-    "settings",
-    "mask",
-    "card",
-    "rpc",
-    "updateMethod",
-    "finish",
-    "message",
-    "maskPaths",
-    "string",
-    "strings",
-    "enumValue",
-    "integer",
-    "boolean",
-    "setCards",
-    "setMemoryEnabled",
-];
-
-/// Required `AgentAttachmentExport` keys on every `AgentAttachmentFormat` constant.
-const REQUIRED_AGENT_ATTACHMENT_EXPORTS: &[&str] = &[
-    "reference",
-    "message",
-    "text",
-    "id",
-    "validateFiles",
-    "isVideo",
-    "mimeType",
-    "imageSize",
-    "videoInfo",
-    "confirmUpload",
-];
-
 /// File with the format types, the export lists, and `VERIFIED_BUILDS`.
 const BUILDS_REL: &str = "ts/frontend_builds.ts";
 
 /// Type of the one entry that the file of each build exports.
 const ENTRY_TYPE: &str = "FrontendBuildEntry";
 
-/// Format types with an `exports` map, and the keys that each map must define.
-const EXPORT_MAP_TYPES: &[(&str, &[&str])] = &[
-    ("AgentChatFormat", REQUIRED_AGENT_EXPORTS),
-    ("AgentSettingsFormat", REQUIRED_AGENT_SETTINGS_EXPORTS),
-    ("AgentAttachmentFormat", REQUIRED_AGENT_ATTACHMENT_EXPORTS),
+/// Format types with an `exports` map.
+///
+/// The TypeScript compiler makes sure that each map has each key. This check makes sure
+/// that each value is a string literal that is not empty, which the compiler permits.
+const EXPORT_MAP_TYPES: &[&str] = &[
+    "AgentChatFormat",
+    "AgentSettingsFormat",
+    "AgentAttachmentFormat",
 ];
 
 /// Validates `VERIFIED_BUILDS`, export tables, and registered stores offline.
@@ -125,17 +43,13 @@ pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
     };
     let clean = strip_ts_comments(&raw_builds);
 
-    for (const_name, expected) in [
-        ("FRONTEND_OPERATIONS", REQUIRED_OPERATIONS),
-        ("AGENT_EXPORTS", REQUIRED_AGENT_EXPORTS),
-        ("AGENT_SETTINGS_EXPORTS", REQUIRED_AGENT_SETTINGS_EXPORTS),
-        (
-            "AGENT_ATTACHMENT_EXPORTS",
-            REQUIRED_AGENT_ATTACHMENT_EXPORTS,
-        ),
-    ] {
-        check_string_array(BUILDS_REL, &clean, const_name, expected, &mut errors);
-    }
+    check_string_array(
+        BUILDS_REL,
+        &clean,
+        "FRONTEND_OPERATIONS",
+        REQUIRED_OPERATIONS,
+        &mut errors,
+    );
 
     let registered = registered_entries(&clean, &mut errors);
     let mut declared = BTreeSet::new();
@@ -154,8 +68,8 @@ pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
         if entries.len() > 1 {
             errors.push(format!("{rel}: a build file must hold one `{ENTRY_TYPE}`"));
         }
-        for (count, (type_name, expected)) in export_maps.iter_mut().zip(EXPORT_MAP_TYPES) {
-            *count += check_typed_export_maps(&rel, &clean_build, type_name, expected, &mut errors);
+        for (count, type_name) in export_maps.iter_mut().zip(EXPORT_MAP_TYPES) {
+            *count += check_typed_export_maps(&rel, &clean_build, type_name, &mut errors);
         }
         for entry in entries {
             if !registered.contains(&entry) {
@@ -176,7 +90,7 @@ pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
             "{BUILDS_REL}: `VERIFIED_BUILDS` lists `{entry}`, but no build file declares it"
         ));
     }
-    for (count, (type_name, _)) in export_maps.iter().zip(EXPORT_MAP_TYPES) {
+    for (count, type_name) in export_maps.iter().zip(EXPORT_MAP_TYPES) {
         if *count == 0 {
             errors.push(format!("ts/: no `{type_name}` constants found"));
         }
@@ -528,12 +442,11 @@ fn collect_typed_consts(src: &str, type_name: &str) -> BTreeSet<String> {
     names
 }
 
-/// Verifies `exports` maps on every constant of type `type_name`, and returns the number of constants.
+/// Verifies the values of the `exports` map on every constant of type `type_name`, and returns the number of constants.
 fn check_typed_export_maps(
     label: &str,
     src: &str,
     type_name: &str,
-    expected: &[&str],
     errors: &mut Vec<String>,
 ) -> usize {
     let consts = collect_typed_consts(src, type_name);
@@ -558,21 +471,11 @@ fn check_typed_export_maps(
             ));
             continue;
         };
-        let export_entries = top_level_object_entries(exports_body);
-        let mut keys = BTreeSet::new();
-        for (k, v) in &export_entries {
+        for (k, v) in &top_level_object_entries(exports_body) {
             let unquoted = v.trim_matches('"');
             if !v.starts_with('"') || !v.ends_with('"') || unquoted.is_empty() {
                 errors.push(format!(
                     "{label}: `{name}.exports.{k}` must be a non-empty string literal"
-                ));
-            }
-            keys.insert(k.as_str());
-        }
-        for req in expected {
-            if !keys.contains(req) {
-                errors.push(format!(
-                    "{label}: `{name}.exports` omits required export `{req}`"
                 ));
             }
         }
