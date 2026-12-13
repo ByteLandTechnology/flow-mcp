@@ -20,7 +20,7 @@ use crate::download::download_resolved_asset;
 use crate::engine::{ChromeEngine, NetworkResponseEvent, ensure_runtime_ok, validate_local_files};
 use crate::errors::NotSignedIn;
 use crate::project::{ensure_flow_store, ensure_project_workspace_root};
-use crate::queue::{ProgressCallback, SceneParams};
+use crate::queue::{JobResult, ProgressCallback, SceneParams};
 
 /// Batchexecute RPC IDs associated with Google Flow generation requests.
 const BATCH_GENERATION_RPC_IDS: &[&str] = &[
@@ -546,7 +546,7 @@ pub(crate) async fn collect_created_assets(
     project_title: Option<String>,
     should_download: bool,
     on_progress: &ProgressCallback,
-) -> (Vec<String>, Vec<String>, Vec<String>) {
+) -> JobResult {
     let mut files = Vec::new();
     let mut created_ids = Vec::new();
     let mut resources = Vec::new();
@@ -577,7 +577,11 @@ pub(crate) async fn collect_created_assets(
             dl_errors.join("; ")
         ));
     }
-    (files, created_ids, resources)
+    JobResult {
+        files,
+        created: created_ids,
+        resources,
+    }
 }
 
 /// Submits a video or image generation job, waits for new assets, and downloads/indexes them if enabled.
@@ -586,7 +590,7 @@ pub(crate) async fn run_generation(
     db: &FlowDb,
     scene: &SceneParams,
     on_progress: ProgressCallback,
-) -> Result<(Vec<String>, Vec<String>, Vec<String>)> {
+) -> Result<JobResult> {
     ensure_project_workspace_root(engine).await?;
     ensure_flow_store(engine).await?;
     if scene.video_type.as_deref() == Some("frames") {
@@ -666,7 +670,7 @@ pub(crate) async fn run_edit(
     match_str: &str,
     prompt: &str,
     on_progress: ProgressCallback,
-) -> Result<(Vec<String>, Vec<String>, Vec<String>)> {
+) -> Result<JobResult> {
     ensure_project_workspace_root(engine).await?;
     let snap = list_assets_with_project(engine).await?;
     let target = match_one_asset(&snap.assets, match_str, true)?

@@ -3,7 +3,7 @@
 
 //! Application service routing Google Flow tools, job queuing, and SQLite persistence.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use rmcp::model::{Resource, ResourceContents};
 use serde_json::{Value, json};
@@ -24,7 +24,7 @@ use crate::engine::{ChromeEngine, ENGINE_NAME};
 use crate::generation::{self, EditParams, GenerateParams};
 use crate::media_files;
 use crate::project::{self, ProjectsAction, ProjectsParams};
-use crate::queue::{JobQueue, JobResult, JobRunner, JobView, SceneParams, WaitParams};
+use crate::queue::{JobKind, JobQueue, JobRunner, JobView, SceneParams, WaitParams};
 use crate::scenes::{self, ScenesAction, ScenesParams, VideoAction, VideoParams};
 use crate::tile_menu::PageHold;
 use crate::upload::{local_upload_paths, upload_project_files};
@@ -85,22 +85,35 @@ impl FlowService {
                 let _page = PageHold::new();
                 // Each job changes data, so it runs only on a verified front-end build.
                 ensure_verified_build(&engine).await?;
-                let (files, created, resources) =
-                    if let Some(ref extend_from) = scene.video_extend_from {
+                match scene.kind {
+                    JobKind::Generation => {
+                        generation::run_generation(&engine, &db, &scene, on_progress).await
+                    }
+                    JobKind::Edit => {
+                        let source = scene
+                            .edit_from
+                            .as_deref()
+                            .context("The edit job has no source asset")?;
+                        generation::run_edit(&engine, &db, source, &scene.prompt, on_progress).await
+                    }
+                    JobKind::VideoExtend => {
+                        let source = scene
+                            .video_extend_from
+                            .as_deref()
+                            .context("The video extend job has no source video")?;
+                        let target = scene.scene_id.as_deref();
                         scenes::run_video_extend(
                             &engine,
                             &db,
-                            extend_from,
+                            source,
                             &scene.prompt,
-                            scene.scene_id.as_deref(),
+                            target,
                             on_progress,
                         )
-                        .await?
-                    } else if let Some(ref edit_from) = scene.edit_from {
-                        generation::run_edit(&engine, &db, edit_from, &scene.prompt, on_progress)
-                            .await?
-                    } else if scene.character.is_some() {
-                        let is_edit = scene.character_edit.unwrap_or(false);
+                        .await
+                    }
+                    JobKind::CharacterCreate | JobKind::CharacterEdit => {
+                        let is_edit = scene.kind == JobKind::CharacterEdit;
                         characters::create_or_update_character_job(
                             &engine,
                             &db,
@@ -108,15 +121,9 @@ impl FlowService {
                             is_edit,
                             on_progress,
                         )
-                        .await?
-                    } else {
-                        generation::run_generation(&engine, &db, &scene, on_progress).await?
-                    };
-                Ok(JobResult {
-                    files,
-                    created,
-                    resources,
-                })
+                        .await
+                    }
+                }
             })
         });
 
@@ -203,6 +210,7 @@ impl FlowService {
     /// Queues an asset edit job that matches `req.match`.
     pub(crate) async fn edit(&self, req: EditParams) -> Result<JobView> {
         let scene = SceneParams {
+            kind: JobKind::Edit,
             prompt: req.prompt,
             edit_from: Some(req.r#match),
             ..Default::default()
@@ -231,7 +239,7 @@ impl FlowService {
             voice_name: req.voice_name,
             asset_ids: req.asset_ids,
             refs: req.refs,
-            character_edit: Some(false),
+            kind: JobKind::CharacterCreate,
             ..Default::default()
         };
         Ok(self.queue.enqueue(scene).await)
@@ -251,7 +259,7 @@ impl FlowService {
             replace_portrait: req.replace_portrait,
             asset_ids: req.asset_ids,
             refs: req.refs,
-            character_edit: Some(true),
+            kind: JobKind::CharacterEdit,
             ..Default::default()
         };
         Ok(self.queue.enqueue(scene).await)
@@ -291,6 +299,7 @@ impl FlowService {
                     .filter(|s| !s.trim().is_empty())
                     .ok_or_else(|| anyhow::anyhow!("flow_video extend requires 'prompt'"))?;
                 let scene = SceneParams {
+                    kind: JobKind::VideoExtend,
                     prompt,
                     video_extend_from: Some(req.r#match),
                     scene_id: req.scene_id,

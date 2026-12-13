@@ -24,7 +24,7 @@ use crate::project::{
 };
 use crate::project_route::character_id_from_url;
 use crate::project_store::ProjectStoreSession;
-use crate::queue::{ProgressCallback, SceneParams};
+use crate::queue::{JobResult, ProgressCallback, SceneParams};
 use crate::voices::{
     VoiceRequest, apply_voice_with_fallback, delete_portrait, list_all_voices, scene_voice,
 };
@@ -384,7 +384,7 @@ pub(crate) async fn create_or_update_character_job(
     scene: &SceneParams,
     is_edit: bool,
     on_progress: ProgressCallback,
-) -> Result<(Vec<String>, Vec<String>, Vec<String>)> {
+) -> Result<JobResult> {
     let effective_bio = scene.bio.clone().or_else(|| scene.description.clone());
     let look_prompt = (!scene.prompt.trim().is_empty()).then(|| scene.prompt.clone());
     let has_refs = scene.refs.as_ref().is_some_and(|r| !r.is_empty());
@@ -402,7 +402,11 @@ pub(crate) async fn create_or_update_character_job(
             .context("Missing character selector for character edit")?;
         on_progress(format!("saving personality notes for '{selector}'"));
         let id = edit_character_bio(engine, db, selector, bio).await?;
-        return Ok((Vec::new(), vec![id], Vec::new()));
+        let created = vec![id];
+        return Ok(JobResult {
+            created,
+            ..JobResult::default()
+        });
     }
 
     validate_local_files(scene.refs.as_deref(), "Character reference image").await?;
@@ -813,7 +817,11 @@ pub(crate) async fn create_or_update_character_job(
     )
     .await?;
 
-    Ok((files, created, resources))
+    Ok(JobResult {
+        files,
+        created,
+        resources,
+    })
 }
 
 /// Lists live character entities in the active project merged with SQLite character metadata.

@@ -85,9 +85,29 @@ impl JobStatus {
     }
 }
 
+/// Type of a queued Google Flow automation job. It selects the function that runs the job.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum JobKind {
+    /// Image or video generation from a prompt.
+    #[default]
+    Generation,
+    /// Edit of one asset.
+    Edit,
+    /// Extension of one video.
+    VideoExtend,
+    /// Creation of a character.
+    CharacterCreate,
+    /// Change of a character.
+    CharacterEdit,
+}
+
 /// Parameters for a queued Google Flow automation job.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub(crate) struct SceneParams {
+    /// Type of the job. The tool that queues the job sets it.
+    #[serde(default)]
+    pub(crate) kind: JobKind,
     /// Prompt text for Google Flow.
     pub(crate) prompt: String,
     /// Generation mode (`"video"` or `"image"`).
@@ -150,9 +170,6 @@ pub(crate) struct SceneParams {
     /// Local reference image paths for character creation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) refs: Option<Vec<String>>,
-    /// True when the character job edits an existing character rather than creating one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) character_edit: Option<bool>,
     /// Updated character display name for character edits.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) new_name: Option<String>,

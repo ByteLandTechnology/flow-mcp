@@ -22,7 +22,7 @@ use crate::project::{
     ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_workspace_url,
     read_snapshot,
 };
-use crate::queue::ProgressCallback;
+use crate::queue::{JobResult, ProgressCallback};
 
 /// Pre-submit state of a video tile or scene clip used to detect extension updates and failures.
 struct ClipBaseline {
@@ -348,7 +348,7 @@ pub(crate) async fn run_video_extend(
     prompt: &str,
     scene_id: Option<&str>,
     on_progress: ProgressCallback,
-) -> Result<(Vec<String>, Vec<String>, Vec<String>)> {
+) -> Result<JobResult> {
     ensure_project_workspace_root(engine).await?;
     let snap = list_assets_with_project(engine).await?;
     let target = match_one_asset(&snap.assets, match_str, true)?
@@ -506,7 +506,7 @@ pub(crate) async fn run_video_extend(
         return Err(err);
     }
 
-    let (files, mut created, resources) = collect_created_assets(
+    let mut result = collect_created_assets(
         engine,
         db,
         new_assets,
@@ -516,12 +516,12 @@ pub(crate) async fn run_video_extend(
         &on_progress,
     )
     .await;
-    if created.is_empty() {
+    if result.created.is_empty() {
         if let Some(sid) = opened_scene_id {
-            created.push(sid);
+            result.created.push(sid);
         } else {
             anyhow::bail!("Video extend finished without producing a new video or scene tile");
         }
     }
-    Ok((files, created, resources))
+    Ok(result)
 }
