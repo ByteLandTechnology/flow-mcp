@@ -364,29 +364,30 @@ function isUploadedMediaTile(raw: FlowTile, media: object, namespace: unknown): 
   return values.some((v) => typeof v === "symbol") || readOwn(media, fields.uploaded) === true;
 }
 
-/** Result of the media tile check: readable, finished without a URL yet, or unreadable. */
-type MediaTileState = "readable" | "no_url" | "unreadable";
+/** Result of the media tile check: has a URL, still in progress or failed (no URL expected), finished without a URL yet, or unreadable. */
+type MediaTileState = "with_url" | "incomplete" | "no_url" | "unreadable";
 
 /** Classifies a media tile. A tile with the status success and no URL is "no_url": the page adds the URL only when it loads the project again. */
 function mediaTileState(raw: FlowTile, tile: FlowTile, namespace: unknown): MediaTileState {
-  if (tile.isPending === true) return "readable";
+  if (tile.isPending === true) return "incomplete";
   const media = tile.Fb;
   if (!media || typeof media !== "object") return "unreadable";
   const hasUrl = Boolean(pickTileUrl(tile));
   if (typeof media.Zc === "string") {
     const status = media.Zc.toLowerCase();
-    if (INCOMPLETE_MEDIA_STATUSES.has(status)) return "readable";
+    if (INCOMPLETE_MEDIA_STATUSES.has(status)) return "incomplete";
     if (status !== "success") return "unreadable";
-    return hasUrl ? "readable" : "no_url";
+    return hasUrl ? "with_url" : "no_url";
   }
   if (media.Zc !== undefined) return "unreadable";
-  return isUploadedMediaTile(raw, media, namespace) && hasUrl ? "readable" : "unreadable";
+  return isUploadedMediaTile(raw, media, namespace) && hasUrl ? "with_url" : "unreadable";
 }
 
-/** Counts readable image and video tiles in the first 200 tiles. A few finished tiles without a URL pass when another tile has a URL, because a new job result gets its URL only after the project loads again; if no tile has a URL, the URL field is wrong and the check fails. */
+/** Counts readable image and video tiles in the first 200 tiles. A few finished tiles without a URL pass when another tile has a URL (tiles in progress or failed do not count), because a new job result gets its URL only after the project loads again; if no tile has a URL, the URL field is wrong and the check fails. */
 function tileLayout(tiles: Iterable<FlowTile>): StoreProbeCheck {
   const namespace = readOwn(window, "default_AiSandboxAngularFrontend");
-  let readable = 0;
+  let withUrl = 0;
+  let incomplete = 0;
   let noUrl = 0;
   let unreadable = 0;
   let seen = 0;
@@ -396,11 +397,13 @@ function tileLayout(tiles: Iterable<FlowTile>): StoreProbeCheck {
     if (kind !== "IMAGE" && kind !== "VIDEO") continue;
     const tile = legacyTile(raw);
     const state = mediaTileState(raw, tile, namespace);
-    if (state === "readable") readable++;
+    if (state === "with_url") withUrl++;
+    else if (state === "incomplete") incomplete++;
     else if (state === "no_url") noUrl++;
     else unreadable++;
   }
-  const urlMissing = noUrl > 0 && readable === 0;
+  const readable = withUrl + incomplete;
+  const urlMissing = noUrl > 0 && withUrl === 0;
   return {
     name: "tile_layout",
     ok: unreadable === 0 && !urlMissing,
