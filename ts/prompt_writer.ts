@@ -109,6 +109,16 @@ function findPmViewInRichEditor(cand: unknown): ProseMirrorView | null {
   return fallback;
 }
 
+/**
+ * Removes white space and zero-width characters from `value`.
+ *
+ * The editor shows a line break as an element, and `textContent` does not keep it. Thus
+ * the check of the written prompt compares the full text without these characters.
+ */
+function compactText(value: string): string {
+  return value.replace(/[\s\u200b-\u200d\ufeff]/g, "");
+}
+
 /** Writes `rawText` into a ProseMirror or plain input textbox using multi-tier dispatch. */
 export async function writePromptBox(
   tb: HTMLElement,
@@ -121,9 +131,9 @@ export async function writePromptBox(
     return { ok: tb.value === text, tier: "textarea" };
   }
 
-  const expectedPrefix = text.trim().slice(0, 24);
-  const hasWritten = (): boolean =>
-    !expectedPrefix || (tb.textContent || "").includes(expectedPrefix);
+  const expected = compactText(text);
+  const shownText = (): string => compactText(tb.textContent || "");
+  const hasWritten = (): boolean => !expected || shownText().includes(expected);
 
   const applyToPmView = (pmView: unknown, raw: string): boolean => {
     if (!isPmViewStruct(pmView)) return false;
@@ -492,7 +502,11 @@ export async function writePromptBox(
       }
       await delay(80);
     }
-    if (hasWritten() || isPromptPopulated() || isPromptValid()) {
+    // A text box that shows other text holds an old prompt. Do not accept it.
+    if (
+      hasWritten() ||
+      (!shownText() && (isPromptPopulated() || isPromptValid()))
+    ) {
       return { ok: true, tier: "closure_pm" };
     }
   }
