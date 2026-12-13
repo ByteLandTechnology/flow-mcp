@@ -28,13 +28,13 @@ const INPUT_PROBE: &str = r#"(() => {
  const automated = new WeakMap();
  const state = window.__flowMcpInput = {
    last:0, manualEvents:0, dirty:editors().some(node => Boolean(content(node).trim())),
-   manualFileSelected:false, automatingFiles:0,
+   manualFiles:new Set(), automatingFiles:0,
    recordAutomation:node => {
      const value = content(node);
      if (value.length <= 131072) automated.set(node, value);
      else automated.delete(node);
    },
-   clearManualFile:() => { state.manualFileSelected = false; },
+   clearManualFile:node => { if (node) state.manualFiles.delete(node); else state.manualFiles.clear(); },
    hasUntrackedDraft:() => editors().some(node => {
      const value = content(node);
      return Boolean(value.trim()) && automated.get(node) !== value;
@@ -43,8 +43,8 @@ const INPUT_PROBE: &str = r#"(() => {
  const fileState = event => {
    const input = event.target;
    if (!(input instanceof HTMLInputElement) || input.type !== 'file') return false;
-   if (!input.files?.length) state.manualFileSelected = false;
-   else if (event.isTrusted && !state.automatingFiles) state.manualFileSelected = true;
+   if (!input.files?.length) state.manualFiles.delete(input);
+   else if (event.isTrusted && !state.automatingFiles) state.manualFiles.add(input);
    return true;
  };
  for (const name of ['pointerdown','keydown','input','change']) document.addEventListener(name, event => {
@@ -570,7 +570,7 @@ pub(crate) async fn page_safe_to_park(
       const input = window.__flowMcpInput;
       if (!input) return 'Manual activity observer is unavailable';
       if (input.dirty) return 'Manual input needs review before parking';
-      if (input.manualFileSelected) return 'A manually selected file needs review before parking';
+      if (input.manualFiles && input.manualFiles.size) return 'A manually selected file needs review before parking';
       if (typeof input.hasUntrackedDraft !== 'function' || input.hasUntrackedDraft()) return 'An editable draft needs review before parking';
       if (Date.now() - input.last < {}) return 'Recent manual page activity';
       if (document.querySelector('[aria-busy="true"],[role="progressbar"]')) return 'The page reports active work';

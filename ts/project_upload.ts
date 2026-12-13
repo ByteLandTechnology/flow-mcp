@@ -158,12 +158,13 @@ export function stageMediaFiles(): HTMLInputElement {
 
 /** Takes the files and removes the temporary input reference. */
 export function takeMediaFiles(): File[] {
-  const files = Array.from(stagedInput?.files ?? []);
+  const input = stagedInput;
+  const files = Array.from(input?.files ?? []);
   stagedInput = undefined;
   const inputState = (window as Window & {
-    __flowMcpInput?: { clearManualFile?: () => void };
+    __flowMcpInput?: { clearManualFile?: (node?: HTMLInputElement) => void };
   }).__flowMcpInput;
-  inputState?.clearManualFile?.();
+  inputState?.clearManualFile?.(input);
   return files;
 }
 
