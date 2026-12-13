@@ -74,7 +74,7 @@ Google 认证会在交互登录期间检查设备绑定会话凭据（DBSC）与
 4. **校验与自然命名**：`flow-mcp` 拒绝空字节文件并校验 `Content-Type` 与文件魔数。它按 `Content-Disposition`、URL 路径或 `<asset_id>.<ext>` 选择文件名，处理重名冲突并更新 SQLite（`downloads`）。
 5. **MCP 资源服务**：`flow-mcp` 将每个下载项注册为 `flow://downloads/{id}` 与 `flow://downloads/asset/{asset_id}`。`resources/list` 每页返回 `100` 条项目。`resources/read` 以 Base64 提供不超过 `64 MiB` 的文件，而 `flow_downloads`（`action="read_chunk"`）按分片读取更大的文件。
 
-浏览器每次 CDP 响应最多发送 256 KiB 解码后的媒体数据，同时最多打开两个读取器。单个下载默认上限为 2 GiB，可将 `FLOW_MCP_MAX_DOWNLOAD_BYTES` 设置为正整数（最大 9007199254740991）来调整。浏览器在读取器空闲 30 秒后关闭它，整个读取器生命周期最长为 120 秒。发生错误或取消操作时，临时文件守卫会删除未完成的下载。
+浏览器每次 CDP 响应最多发送 256 KiB 解码后的媒体数据，同时最多打开两个读取器。单个下载默认上限为 2 GiB，可将 `FLOW_MCP_MAX_DOWNLOAD_BYTES` 设置为正整数（最大 9007199254740991）来调整。浏览器在读取器空闲 30 秒后关闭它，整个读取器生命周期最长为 120 秒。发生错误或取消操作时，临时文件守卫会删除未完成的下载。直接的 HTTP 下载使用环境变量 `HTTPS_PROXY`、`HTTP_PROXY` 和 `ALL_PROXY` 指定的代理。某个协议没有对应的变量时，在 macOS 和 Windows 上使用系统设置中手动配置的代理。不读取自动代理配置（PAC）文件。
 
 ## 5. Agent 插件
 
