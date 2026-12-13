@@ -1,5 +1,30 @@
 # Changelog
 
+## [2.14.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.14.0...v2.14.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **flow:** accept a CDP reply of up to 64 MiB ([f12b13e](https://github.com/ByteLandTechnology/flow-mcp/commit/f12b13e805fe87c5110db432f21d03dd2378d4b7))
+* **flow:** check the build in the page before a project write ([b5cfd33](https://github.com/ByteLandTechnology/flow-mcp/commit/b5cfd33753a4170c10646b1223fe4aac3cd3618c))
+* **flow:** compare the full prompt after the write ([bf4dab4](https://github.com/ByteLandTechnology/flow-mcp/commit/bf4dab45ebf2da17dfd94310e25d3606b6071597))
+* **flow:** keep the queue worker alive after a job panic ([f87393b](https://github.com/ByteLandTechnology/flow-mcp/commit/f87393bd05f8e19173b062dae3258b9fda9b41f4))
+* **flow:** limit each download read, not the full transfer ([4548503](https://github.com/ByteLandTechnology/flow-mcp/commit/45485036500a090955d4ecbf2a90fb82512541eb))
+* **flow:** read the prompt ingredients by the names of each build ([c5b6c21](https://github.com/ByteLandTechnology/flow-mcp/commit/c5b6c211d438bd8755994ed2f481fce2e6c21206))
+* **flow:** report a page load that fails ([f5faed6](https://github.com/ByteLandTechnology/flow-mcp/commit/f5faed65dafe06a22d624318f650fd3f18d04e5c))
+* **flow:** report failures that the code ignored ([30be3f3](https://github.com/ByteLandTechnology/flow-mcp/commit/30be3f39c07a0f7c1741d32c0ef389a91a53940d))
+* **flow:** select the image aspect ratio through its menu ([68e119e](https://github.com/ByteLandTechnology/flow-mcp/commit/68e119e320379a5a99b72a08d72b5a9dbc8f56fa))
+* **flow:** show the full cause of each tool and job error ([396502c](https://github.com/ByteLandTechnology/flow-mcp/commit/396502c7dcb905a78fb30737155822bcdcc53817))
+* **flow:** show the setting statuses in the job progress ([366d643](https://github.com/ByteLandTechnology/flow-mcp/commit/366d6437350f7f80411fd992cd7ff787def04c25))
+* give the pending answer when the inline time limit ends ([9f1c037](https://github.com/ByteLandTechnology/flow-mcp/commit/9f1c03742bcb65c88c1e96ec003344d0a3c2aa42))
+* keep a result that arrives at the inline time limit ([0c4e2ac](https://github.com/ByteLandTechnology/flow-mcp/commit/0c4e2ac53e02a4071e2ffa94c0945907b6e0098f))
+* keep the result of a tool call that continues ([d863e8e](https://github.com/ByteLandTechnology/flow-mcp/commit/d863e8ee0a9a87eace00cb2a159e3bb09c0be874))
+* refuse an ambiguous match in operations that change data ([13969d4](https://github.com/ByteLandTechnology/flow-mcp/commit/13969d4dbd0c575e9a81ab7d45f3b27086e50527))
+* refuse each write on a front-end build that is not verified ([16bddd9](https://github.com/ByteLandTechnology/flow-mcp/commit/16bddd9c6484a0ce88a02c81328356172e2d3a13))
+* show why the front-end pin did not pin a page ([6295c9d](https://github.com/ByteLandTechnology/flow-mcp/commit/6295c9d6362a3b5ca8c4a5402b0731f7e244c5df))
+* stop a job that has wrong settings or a wrong project ([dbbe744](https://github.com/ByteLandTechnology/flow-mcp/commit/dbbe744495f4341841450f491df086da12d73842))
+* use the system proxy for direct downloads ([cca5015](https://github.com/ByteLandTechnology/flow-mcp/commit/cca5015816c086890ec670e74c1df9c955170eeb))
+
 ## [2.14.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.13.0...v2.14.0) (2026-12-12)
 
 
