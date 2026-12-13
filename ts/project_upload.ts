@@ -164,7 +164,7 @@ export function takeMediaFiles(): File[] {
   const inputState = (window as Window & {
     __flowMcpInput?: { clearManualFile?: (node?: HTMLInputElement) => void };
   }).__flowMcpInput;
-  inputState?.clearManualFile?.(input);
+  if (input) inputState?.clearManualFile?.(input);
   return files;
 }
 

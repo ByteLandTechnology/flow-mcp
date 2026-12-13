@@ -204,6 +204,7 @@ pub(crate) async fn list_voices(
         let cid = if let Some(existing_cid) = target_cid {
             existing_cid
         } else {
+            crate::write_gate::ensure_verified_build(engine).await?;
             engine.mark_mutation();
             let created = engine
                 .call_flow_async(
@@ -243,8 +244,10 @@ pub(crate) async fn list_voices(
     };
 
     exit_character_editor(engine, project_id.as_deref()).await;
-    if let Some(tmp_id) = temp_char_id {
-        let _ = trash_asset(engine, db, &tmp_id).await;
+    if let Some(tmp_id) = temp_char_id
+        && trash_asset(engine, db, &tmp_id).await.is_err()
+    {
+        engine.block_idle("Temporary voice cleanup did not finish; reconcile before parking");
     }
 
     let res = voices_res?;
