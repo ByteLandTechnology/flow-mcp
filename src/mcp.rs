@@ -24,6 +24,7 @@ use tokio::time::Duration;
 use crate::agent::AgentParams;
 use crate::assets::{AssetsParams, DownloadParams, RenameParams, TrashParams};
 use crate::auth::LoginParams;
+use crate::background::BackgroundTasks;
 use crate::characters::{CharacterEditParams, CharacterParams, VoicesParams};
 use crate::collections::CollectionsParams;
 use crate::db::{DOWNLOAD_ASSET_RESOURCE_PREFIX, DOWNLOAD_RESOURCE_PREFIX, DownloadsParams};
@@ -47,6 +48,8 @@ pub(crate) struct FlowMcpServer {
     service: Arc<FlowService>,
     /// Generated `rmcp` router for registered tools.
     tool_router: ToolRouter<Self>,
+    /// Results of tool calls that continued after the inline wait limit.
+    background: BackgroundTasks,
 }
 
 impl FlowMcpServer {
@@ -55,6 +58,7 @@ impl FlowMcpServer {
         Self {
             service,
             tool_router: Self::tool_router(),
+            background: BackgroundTasks::default(),
         }
     }
 
@@ -85,9 +89,16 @@ impl FlowMcpServer {
         let task_id = format!("task_{}", &uuid::Uuid::new_v4().to_string()[..8]);
         let (tx, rx) =
             tokio::sync::oneshot::channel::<std::result::Result<Vec<ContentBlock>, String>>();
+        let background = self.background.clone();
+        let (id, name) = (task_id.clone(), tool.to_string());
         tokio::spawn(async move {
             let payload = fut.await.map_err(|e| format!("{e:#}"));
-            let _ = tx.send(payload);
+            if let Err(unsent) = tx.send(payload) {
+                // The inline wait ended. Keep the result for the status tool.
+                let outcome = unsent
+                    .and_then(|blocks| serde_json::to_value(&blocks).map_err(|e| e.to_string()));
+                background.finish(&id, &name, outcome);
+            }
         });
 
         match tokio::time::timeout(Duration::from_millis(PATIENCE_MS), rx).await {
@@ -98,10 +109,11 @@ impl FlowMcpServer {
                 tool
             ))]),
             Err(_) => {
+                self.background.mark_running(&task_id, tool);
                 let pending = json!({
                     "pending": true,
                     "task_id": task_id,
-                    "message": format!("{} continues in the background. Check flow_status or flow_downloads later.", tool)
+                    "message": format!("{} continues in the background. flow_status shows its result under background_tasks with this task_id.", tool)
                 });
                 Self::ok_json(&pending)
             }
@@ -125,7 +137,16 @@ impl FlowMcpServer {
         description = "Check Google Flow session state, active project, job queue, SQLite index count, and browser readiness."
     )]
     async fn flow_status(&self, Parameters(req): Parameters<StatusParams>) -> CallToolResult {
-        Self::format_result(self.service.status(req.probe.unwrap_or(false)).await)
+        let mut res = self.service.status(req.probe.unwrap_or(false)).await;
+        if let Ok(status) = &mut res
+            && let Some(map) = status.as_object_mut()
+        {
+            map.insert(
+                "background_tasks".to_string(),
+                json!(self.background.list()),
+            );
+        }
+        Self::format_result(res)
     }
 
     /// Waits for queued or running Google Flow jobs to finish, returning early after 45 seconds if still pending.

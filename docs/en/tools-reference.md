@@ -109,6 +109,8 @@ If a value is not valid, `flow-mcp` writes an error to standard error and stops 
 
 Check Google Flow authentication state, active project, `JobQueue`, SQLite index count, and Chrome readiness.
 
+A tool that waits for a slow operation returns `pending: true` and a `task_id` after 45 seconds, and the operation continues. `flow_status` shows the last 20 of these tasks in `background_tasks`: each entry has `task_id`, `tool`, `state` (`running`, `done`, or `failed`), and the `result` or the `error` of the tool. The list is in memory and is empty after a restart.
+
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `probe` | `boolean` | No | Set `true` to check the active Chrome page without navigation. Default `false`. |

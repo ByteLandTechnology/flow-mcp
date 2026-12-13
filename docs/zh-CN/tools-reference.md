@@ -109,6 +109,8 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 检查 Google Flow 认证状态、活动项目、`JobQueue`、SQLite 索引数以及 Chrome 就绪状态。
 
+等待慢操作的工具在 45 秒后返回 `pending: true` 和 `task_id`，操作会继续执行。`flow_status` 在 `background_tasks` 中显示最近 20 个这类任务：每一项包含 `task_id`、`tool`、`state`（`running`、`done` 或 `failed`），以及该工具的 `result` 或 `error`。这个列表只保存在内存中，重启后为空。
+
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `probe` | `boolean` | 否 | 设为 `true` 以在不跳转页面的情况下检查当前 Chrome 页面。默认 `false`。 |

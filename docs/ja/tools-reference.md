@@ -109,6 +109,8 @@ Google Flow は新しいフロントエンドビルドを頻繁に公開し、�
 
 Google Flow 認証状態、アクティブプロジェクト、`JobQueue`、SQLite インデックス件数、Chrome 準備状態を確認します。
 
+時間のかかる操作を待つツールは、45 秒後に `pending: true` と `task_id` を返し、操作は続きます。`flow_status` は `background_tasks` にこれらのタスクの最新 20 件を表示します。各項目には `task_id`、`tool`、`state`（`running`、`done`、`failed`）、およびツールの `result` または `error` があります。この一覧はメモリ内にあり、再起動後は空になります。
+
 | パラメータ | 型 | 必須 | 説明 |
 | :--- | :--- | :--- | :--- |
 | `probe` | `boolean` | いいえ | ページ遷移なしで現在の Chrome ページを確認する場合は `true` を設定します。既定は `false`。 |

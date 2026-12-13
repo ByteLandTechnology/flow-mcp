@@ -7,6 +7,7 @@ mod agent;
 mod agent_settings;
 mod assets;
 mod auth;
+mod background;
 mod cdp;
 mod character_bio;
 mod characters;
