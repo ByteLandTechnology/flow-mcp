@@ -16,6 +16,7 @@ use crate::assets::{
 };
 use crate::db::FlowDb;
 use crate::engine::{ChromeEngine, checked_runtime_result};
+use crate::errors::CdpError;
 use crate::generation::{collect_created_assets, inspect_generation_network};
 use crate::project::{
     ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_workspace_url,
@@ -181,20 +182,18 @@ fn runtime_scene_error(res: Value) -> anyhow::Error {
 
 /// Returns `true` when `call_flow_async` failed after the CDP evaluation request left for the page.
 fn write_could_have_happened(error: &anyhow::Error) -> bool {
-    let message = error.to_string();
-    if message.starts_with("JavaScript error")
-        || message.starts_with("Timed out waiting for CDP command Runtime.evaluate")
-        || message.starts_with("Chrome CDP closed during Runtime.evaluate")
-        || message == "Chrome CDP connection closed"
-    {
-        return true;
+    match error.downcast_ref::<CdpError>() {
+        Some(CdpError::JavaScript { .. } | CdpError::ConnectionClosed) => true,
+        Some(CdpError::Timeout { method } | CdpError::ClosedDuring { method }) => {
+            method == "Runtime.evaluate"
+        }
+        // Chrome did not run the script when the page had no execution context.
+        Some(CdpError::Protocol { message }) => {
+            !message.starts_with("Cannot find default execution context")
+                && !message.starts_with("Cannot find context with specified id")
+        }
+        None => false,
     }
-    if let Some(cdp_err) = message.strip_prefix("Chrome CDP error:") {
-        let detail = cdp_err.trim();
-        return !detail.starts_with("Cannot find default execution context")
-            && !detail.starts_with("Cannot find context with specified id");
-    }
-    false
 }
 
 /// Dispatches `flow_scenes` actions (`list`, `create`, `add_clips`, `rename`, `trash`).
@@ -249,7 +248,7 @@ pub(crate) async fn handle_scenes(
                 let err = runtime_scene_error(prepared);
                 anyhow::bail!("Failed to add clips to scene: {err:#}");
             }
-            anyhow::ensure!(engine.has_page().await, "Chrome CDP connection closed");
+            anyhow::ensure!(engine.has_page().await, CdpError::ConnectionClosed);
             let payload = json!({
                 "action": "add_clips",
                 "scene_id": scene_id,

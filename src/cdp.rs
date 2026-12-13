@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use crate::engine::NetworkResponseEvent;
+use crate::errors::CdpError;
 use crate::frontend_pin::{FrontendPin, PagePin};
 
 /// Maximum size of one CDP message and of one frame.
@@ -27,7 +28,7 @@ const CDP_MESSAGE_LIMIT: usize = 64 * 1024 * 1024;
 
 /// Error object returned inside a CDP JSON-RPC response frame.
 #[derive(Debug, Deserialize)]
-struct CdpError {
+struct CdpFrameError {
     /// Human-readable CDP failure description.
     message: Option<String>,
 }
@@ -40,7 +41,7 @@ struct CdpInbound {
     /// Result payload when a CDP command succeeds.
     result: Option<Value>,
     /// Error payload when a CDP command fails.
-    error: Option<CdpError>,
+    error: Option<CdpFrameError>,
     /// Event method name when the frame is an asynchronous CDP event.
     method: Option<String>,
     /// Event parameter payload for asynchronous CDP events.
@@ -100,7 +101,7 @@ impl CdpTransport {
         if let Ok(mut guard) = self.pending.lock() {
             guard.closed = true;
             for (_, tx) in guard.waiters.drain() {
-                let _ = tx.send(Err(anyhow::anyhow!("Chrome CDP connection closed")));
+                let _ = tx.send(Err(CdpError::ConnectionClosed.into()));
             }
         }
     }
@@ -120,7 +121,7 @@ impl CdpTransport {
                 .lock()
                 .map_err(|_| anyhow::anyhow!("CDP waiter state lock poisoned"))?;
             if guard.closed {
-                anyhow::bail!("Chrome CDP connection closed");
+                anyhow::bail!(CdpError::ConnectionClosed);
             }
             guard.waiters.insert(id, tx);
         }
@@ -146,8 +147,12 @@ impl CdpTransport {
 
         let reply = tokio::time::timeout(timeout, rx)
             .await
-            .with_context(|| format!("Timed out waiting for CDP command {}", method))?
-            .with_context(|| format!("Chrome CDP closed during {}", method))?;
+            .map_err(|_| CdpError::Timeout {
+                method: method.to_string(),
+            })?
+            .map_err(|_| CdpError::ClosedDuring {
+                method: method.to_string(),
+            })?;
         pending_guard.armed = false;
         reply
     }
@@ -260,8 +265,8 @@ impl CdpConnection {
                             .and_then(|mut g| g.waiters.remove(&id));
                         if let Some(tx) = waiter {
                             if let Some(err) = frame.error {
-                                let msg = err.message.as_deref().unwrap_or("Chrome CDP error");
-                                let _ = tx.send(Err(anyhow::anyhow!("Chrome CDP error: {}", msg)));
+                                let message = err.message.unwrap_or_else(|| "unknown".to_string());
+                                let _ = tx.send(Err(CdpError::Protocol { message }.into()));
                             } else {
                                 let _ = tx.send(Ok(frame.result.unwrap_or(Value::Null)));
                             }

@@ -19,6 +19,7 @@ mod cookies;
 mod db;
 mod download;
 mod engine;
+mod errors;
 mod frontend_pin;
 mod frontend_snapshot;
 mod generation;

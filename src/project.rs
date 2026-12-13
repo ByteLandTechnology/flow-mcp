@@ -16,6 +16,7 @@ use tokio::time::{Duration, Instant};
 use crate::auth::{check_page_auth, check_page_signed_in, is_flow_host_url, redirect_sso_if_about};
 use crate::config::{FLOW_URL, has_persisted_session};
 use crate::engine::{ChromeEngine, ENGINE_NAME};
+use crate::errors::{CdpError, NotSignedIn};
 pub(crate) use crate::project_route::{
     project_id_from_url, project_subroute_url, project_workspace_url,
 };
@@ -149,17 +150,15 @@ async fn ensure_signed_in_flow_page(engine: &ChromeEngine) -> Result<String> {
     }
     redirect_sso_if_about(engine, &mut url).await?;
     if url.contains("accounts.google.com") {
-        anyhow::bail!(
-            "Google Flow session is not signed in (current URL: {}). Call flow_login first.",
-            url
-        );
+        anyhow::bail!(NotSignedIn(format!(
+            "Google Flow session is not signed in (current URL: {url}). Call flow_login first."
+        )));
     }
     if !check_page_signed_in(engine).await {
         url = engine.current_url().await.unwrap_or(url);
-        anyhow::bail!(
-            "Session is not signed in to Google Flow (at {}). Complete sign-in and call flow_login.",
-            url
-        );
+        anyhow::bail!(NotSignedIn(format!(
+            "Session is not signed in to Google Flow (at {url}). Complete sign-in and call flow_login."
+        )));
     }
     url = engine.current_url().await.unwrap_or(url);
     Ok(url)
@@ -436,14 +435,14 @@ pub(crate) async fn ensure_flow_store(engine: &ChromeEngine) -> Result<()> {
 fn store_loading_result(result: Result<Value>) -> Result<Value> {
     match result {
         Err(error)
-            if error.to_string().lines().next().is_some_and(|line| {
-                line.strip_prefix("JavaScript error: ")
-                    .is_some_and(|message| {
-                        message
-                            .split(|ch: char| !ch.is_ascii_alphanumeric())
+            if matches!(
+                error.downcast_ref::<CdpError>(),
+                Some(CdpError::JavaScript { message })
+                    if message.lines().next().is_some_and(|line| {
+                        line.split(|ch: char| !ch.is_ascii_alphanumeric())
                             .any(|part| part == ANGULAR_REQUIRED_INPUT_ERROR)
                     })
-            }) =>
+            ) =>
         {
             Ok(json!({ "ok": false, "error": ANGULAR_REQUIRED_INPUT_ERROR }))
         }

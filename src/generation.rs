@@ -18,6 +18,7 @@ use crate::assets::{FlowAsset, list_assets_with_project, match_one_asset};
 use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
 use crate::engine::{ChromeEngine, NetworkResponseEvent, validate_local_files};
+use crate::errors::NotSignedIn;
 use crate::project::{ensure_flow_store, ensure_project_workspace_root};
 use crate::queue::{ProgressCallback, SceneParams};
 
@@ -414,7 +415,7 @@ async fn wait_for_new_assets(
             }
             Err(e) => {
                 consecutive_errors += 1;
-                if consecutive_errors >= 3 || e.to_string().contains("not signed in") {
+                if consecutive_errors >= 3 || e.downcast_ref::<NotSignedIn>().is_some() {
                     return Err(e);
                 }
                 on_progress("retrying Flow snapshot read".to_string());

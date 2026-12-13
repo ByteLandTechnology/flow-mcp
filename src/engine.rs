@@ -873,7 +873,9 @@ fn runtime_value(res: &Value) -> Result<Value> {
             .or_else(|| details.get("text"))
             .and_then(|v| v.as_str())
             .unwrap_or("JavaScript evaluation exception");
-        anyhow::bail!("JavaScript error: {}", msg);
+        anyhow::bail!(crate::errors::CdpError::JavaScript {
+            message: msg.to_string(),
+        });
     }
 
     Ok(res.pointer("/result/value").cloned().unwrap_or(Value::Null))
