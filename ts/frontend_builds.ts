@@ -10,7 +10,8 @@ import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
 import type { SceneBuilderFormat, SceneTileFormat } from "./scene_tiles";
 export type { SceneBuilderFormat, SceneTileFormat };
-import { RECENT_BUILDS } from "./frontend_recent";
+import { DECEMBER_08_BUILD } from "./frontend_dec08";
+import { DECEMBER_10_BUILD } from "./frontend_dec10";
 
 /** Field names for the collection write requests of one build. */
 export interface CollectionWriteFormat {
@@ -394,243 +395,6 @@ export interface ProjectMutationFormat {
   sceneCompletion?: string;
 }
 
-/** Project store format of build 20261117.10. */
-const NOVEMBER_17_STORE: ProjectStoreFormat = {
-  storeClass: "VN",
-  lifecycle: "Ca",
-  destroyed: "Wa",
-  projectId: "va",
-  tilesService: "na",
-  queryClient: "Xa",
-  dispatcher: "VI",
-  rows: "Bb",
-  tileQuery: "RC",
-  mutator: "lc",
-  errorStream: "Ha",
-  componentSlots: ["ha", "Eu", "oa", "ka"],
-  lContextView: "Pn",
-  scene: { clips: "Tc", history: "tg" },
-};
-
-/** Project store format of build 20261118.14. */
-const NOVEMBER_18_STORE: ProjectStoreFormat = {
-  storeClass: "jO",
-  lifecycle: "Ba",
-  destroyed: "Va",
-  projectId: "ua",
-  tilesService: "ma",
-  queryClient: "Wa",
-  dispatcher: "sJ",
-  rows: "Ab",
-  tileQuery: "Ir",
-  mutator: "lc",
-  errorStream: "Da",
-  componentSlots: ["Xg", "ha", "Eu", "oa", "ka"],
-  lContextView: "Pn",
-};
-
-/** Project store format of build 20261120.00. */
-const NOVEMBER_20_STORE: ProjectStoreFormat = {
-  storeClass: "GO",
-  lifecycle: "Ba",
-  destroyed: "Va",
-  projectId: "ua",
-  tilesService: "ma",
-  queryClient: "Wa",
-  dispatcher: "YJ",
-  rows: "yb",
-  tileQuery: "rs",
-  mutator: "ld",
-  errorStream: "Da",
-  componentSlots: ["fh", "ha", "Ew", "la", "ka"],
-  lContextView: "zp",
-  scene: { clips: "Uc", history: "Cg" },
-  sceneBuilder: {
-    controller: "su", timeline: "B6", player: "Gc", playerReady: "Dx",
-    selectedClip: "la", clips: "Uc", extendDisabledReason: "Yo",
-    activeExtendClip: "TL", exitExtend: "rE", modelsQuery: "Od",
-  },
-  mutations: {
-    tileId: "Xc", tileChange: "mf", sceneWorkflows: "ng", sceneCollection: "Dc",
-    sceneCreated: "y6a", sceneId: "yc", trimStart: "dh", trimEnd: "ug",
-    clipTrimStart: "Ji", clipTrimEnd: "Ci", clipIndex: "ik", sceneCompletion: "De",
-  },
-};
-
-/** Agent settings format of build 20261118.14. */
-const NOVEMBER_18_AGENT_SETTINGS: AgentSettingsFormat = {
-  queryClient: "Wa",
-  requestClient: "ka",
-  exports: {
-    projectService: "DN", projectKey: "RL", modelService: "xN", modelKey: "PFb",
-    fetchModels: "RFb", serviceTier: "pG", locale: "lh", modelOptions: "xO",
-    defaultModel: "rO", selectModel: "hZ", aspectLabels: "AE", videoAspects: "DO",
-    imageAspect: "Jlc", videoAspect: "Klc", request: "Ny", settings: "k_",
-    mask: "Zq", card: "bM", rpc: "ax", updateMethod: "CDb", finish: "ac",
-    message: "Sk", maskPaths: "Xq", string: "pv", strings: "rv", enumValue: "Ft",
-    integer: "nv", boolean: "Zs", setCards: "csc", setMemoryEnabled: "bsc",
-  },
-};
-
-/** Agent settings format of build 20261120.00. */
-const NOVEMBER_20_AGENT_SETTINGS: AgentSettingsFormat = {
-  queryClient: "Wa",
-  requestClient: "ka",
-  exports: {
-    projectService: "$N", projectKey: "pM", modelService: "UN", modelKey: "wGb",
-    fetchModels: "yGb", serviceTier: "EG", locale: "nh", modelOptions: "UO",
-    defaultModel: "OO", selectModel: "NZ", aspectLabels: "NE", videoAspects: "$O",
-    imageAspect: "rmc", videoAspect: "smc", request: "$y", settings: "Q_",
-    mask: "gr", card: "AM", rpc: "kx", updateMethod: "jEb", finish: "cc",
-    message: "al", maskPaths: "er", string: "wv", strings: "yv", enumValue: "Ot",
-    integer: "uv", boolean: "ht", setCards: "Jsc", setMemoryEnabled: "Isc",
-  },
-  wire: {
-    metadata: "Kn", encode: "Eb",
-    methods: {
-      NL: "wM", PH: "uI", QH: "vI", rR: "gS", sR: "hS", Pg: "Vg", bz: "rz",
-      QY: "NZ", ZY: "WZ", YN: "HO", cO: "KO", ML: "vM", Ww: "vx", xl: "Jl",
-      Vl: "tm", mB: "MB", KH: "pI", MH: "rI",
-    },
-    groups: "yg", imageModels: "BI", videoModels: "No", tierDefaults: "sy",
-    families: "jx", usages: "Xl", modelId: "hg", preferredModel: "fda",
-  },
-};
-
-/** Agent chat format of build 20261118.14. */
-const NOVEMBER_18_AGENT: AgentChatFormat = {
-  page: "ku",
-  transport: "na",
-  injector: "Cb",
-  composer: "q3",
-  permissions: "Q1",
-  questions: "R1",
-  project: "ua",
-  lifecycle: "Ba",
-  destroyed: "Va",
-  exports: {
-    allocate: "yN", init: "b0", sessionList: "Kvc", readSession: "Svc", resume: "Tvc",
-    rows: "NZ", metadata: "PZ", string: "p", turnType: "w_", turns: "bv",
-    decode: "XZ", hydrate: "Muc", reply: "eCc", permission: "yFc", plan: "KEc",
-    newEnvelope: "B1", setContent: "YZ", mutable: "Uq", finish: "Wq", newContent: "wK",
-    setParts: "vK", newPart: "qK", setText: "pK", errors: "uE", legacyDecision: "xFc",
-    clearLegacyRequest: "Nuc", oneOf: "nr", toolEventType: "lZ", toolEventGroup: "nZ",
-    toolResultType: "uZ", resultItems: "qZ", structFields: "hM", valueString: "pZ",
-  },
-};
-
-/** Agent chat format of build 20261120.00. */
-const NOVEMBER_20_AGENT: AgentChatFormat = {
-  page: "uu",
-  transport: "na",
-  injector: "Ab",
-  composer: "z3",
-  permissions: "f2",
-  questions: "g2",
-  project: "ua",
-  lifecycle: "Ba",
-  destroyed: "Va",
-  exports: {
-    allocate: "VN",
-    init: "twc",
-    sessionList: "swc",
-    readSession: "Bwc",
-    resume: "Cwc",
-    rows: "s_",
-    metadata: "u_",
-    string: "p",
-    turnType: "b0",
-    turns: "lv",
-    decode: "C_",
-    hydrate: "rvc",
-    reply: "hDc",
-    permission: "DGc",
-    plan: "PFc",
-    newEnvelope: "S1",
-    setContent: "D_",
-    mutable: "br",
-    finish: "dr",
-    newContent: "TK",
-    setParts: "SK",
-    newPart: "NK",
-    setText: "MK",
-    errors: "HE",
-    legacyDecision: "CGc",
-    clearLegacyRequest: "svc",
-    oneOf: "vr",
-    toolEventType: "RZ",
-    toolEventGroup: "TZ",
-    toolResultType: "$Z",
-    resultItems: "WZ",
-    structFields: "GM",
-    valueString: "VZ",
-  },
-  wire: {
-    methods: { stop: "uv", deleteSession: "eM", renameSession: "Z2", clearSession: "eM", permissions: "La", answer: "nB" },
-    send: { Oe: "Te", Gn: "Wn", hi: "wi", Aq: "Wq" },
-    hydrate: { BF: "hG", hka: "Rla", xe: "Ce" },
-    resume: { BF: "hG", TM: "BN" },
-    formatTurn: { XJ: "DK", yc: "Ac" },
-    permissionRequest: { Ig: "Of" },
-    planRequest: { VE: "DF", hi: "wi" },
-    planChoice: { aja: "Fka" },
-    questionRequest: { Ig: "Of", Qj: "Nj", hi: "wi" },
-    answer: { fk: "Lk", VN: "EO", HY: "DZ" },
-    session: { Vh: "Jh", xe: "Ce" },
-    turn: { Yu: "rv", Tf: "Yf" },
-    stream: { Oh: "Ah", Bx: "Sx" },
-    user: { Gh: "Nh", Uy: "lz" },
-    character: { Nc: "Oc" },
-    reply: { Oh: "Ah", ci: "oi", jna: "Uoa" },
-    permissionCard: { Vz: "rA", Ls: "Wr" },
-    permissionSummary: { qsa: "nua", joa: "Wpa", loa: "Ypa" },
-    questionCard: { Qm: "nn", Qj: "Nj", Ls: "Wr" },
-    question: { fk: "Lk", dt: "lq", cj: "Yi" },
-    option: { zq: "gq", recommended: "eaa" },
-    planBlock: "cA",
-    plan: { XDa: "lGa", FOa: "mRa" },
-    errors: { IC: "mD" },
-  },
-};
-
-/** Agent attachment format of build 20261118.14. */
-const NOVEMBER_18_ATTACHMENTS: AgentAttachmentFormat = {
-  store: "Xg",
-  tiles: "la",
-  tileQuery: "Ir",
-  dispatcher: "ie",
-  injector: "Cb",
-  consent: "PR",
-  exports: {
-    reference: "vO", message: "nAc", text: "FI", id: "yN", validateFiles: "uR",
-    isVideo: "sR", mimeType: "jTb", imageSize: "rR", videoInfo: "qTb", confirmUpload: "OR",
-  },
-  fields: {
-    character: "Nc", text: "Lc", references: "nc", accepted: "mA", errors: "ir",
-    duration: "Tt", workflow: "hf", media: "wh", file: "yn", date: "kc",
-    dimensions: "Ac", completion: "sm", project: "ua",
-  },
-};
-
-/** Agent attachment format of build 20261120.00. */
-const NOVEMBER_20_ATTACHMENTS: AgentAttachmentFormat = {
-  store: "fh",
-  tiles: "la",
-  tileQuery: "rs",
-  dispatcher: "he",
-  injector: "Ab",
-  consent: "kS",
-  exports: {
-    reference: "SO", message: "jBc", text: "QI", id: "VN", validateFiles: "UR",
-    isVideo: "RR", mimeType: "OTb", imageSize: "QR", videoInfo: "UTb", confirmUpload: "jS",
-  },
-  fields: {
-    character: "Oc", text: "Nc", references: "oc", accepted: "IA", errors: "Ir",
-    duration: "pu", workflow: "lf", media: "Eh", file: "Nn", date: "lc",
-    dimensions: "Bc", completion: "Jm", project: "ua",
-  },
-};
-
 /** Verified media payload fields used during snapshot reads. */
 export interface SnapshotMediaFormat {
   /** Primary media payload property on an image or video tile. */
@@ -735,68 +499,28 @@ export interface SnapshotFormat {
   credits: SnapshotCreditsFormat;
 }
 
-/** Snapshot format of build 20261120.00. */
-const NOVEMBER_20_SNAPSHOT: SnapshotFormat = {
-  tile: { trashed: "Cb", parentCollection: "Dc" },
-  trim: { mediaStart: "Jc", mediaEnd: "Pc", clipStart: "Ji", clipEnd: "Ci", clipDuration: "nc" },
-  media: {
-    container: "Kb",
-    url: "kc",
-    status: "od",
-    error: "Bf",
-    dimensions: "Bc",
-    duration: "Cf",
-    date: "lc",
-    uploaded: "vp",
-    uploadSource: "QE",
-  },
-  character: {
-    entity: "Rc",
-    looks: "Ng",
-    previewMediaId: "Kd",
-    entityInfoField: 4,
-    characterInfoField: 3,
-    audioReferencesField: 2,
-    presetVoiceField: 2,
-    customVoiceField: 1,
-    notesField: 3,
-  },
-  tileTypes: {
-    collection: "COLLECTION",
-    assets: ["IMAGE", "VIDEO", "SCENE", "CHARACTER"],
-    ignored: ["TEXT_TILE", "CUSTOM"],
-  },
-  credits: {
-    service: "EG",
-    total: "Ts",
-    query: "query",
-    balanceMethod: "YR",
-  },
-};
-
 /** Verified operations and store format of one build. */
-interface FrontendBuildFields {
+export interface FrontendBuild {
   /** Layout for the project store. */
   projectStore: ProjectStoreFormat;
   /** Snapshot field descriptors for verified store reads. */
-  snapshot?: SnapshotFormat;
+  snapshot: SnapshotFormat;
   /** Native fields used to confirm a character voice assignment. */
-  voiceConfirmation?: VoiceConfirmationFormat;
+  voiceConfirmation: VoiceConfirmationFormat;
   /** Native fields of the character preview panel and controls. */
-  characterPreview?: CharacterPreviewFormat;
+  characterPreview: CharacterPreviewFormat;
   /** Native fields of the character voice form. */
-  characterVoice?: CharacterVoiceFormat;
+  characterVoice: CharacterVoiceFormat;
   /** Native fields for character creation and store lifecycle checks. */
-  characterCreate?: CharacterCreateFormat;
+  characterCreate: CharacterCreateFormat;
   /** Native fields of editable project titles. */
-  projectTitle?: ProjectTitleFormat;
+  projectTitle: ProjectTitleFormat;
+  /** Request formats of the managed operations. */
+  operations: FrontendFormats;
 }
 
-/** A verified build with full or pre-Agent operation coverage. */
-export type FrontendBuild = FrontendBuildFields & (
-  | { legacy?: false; operations: FrontendFormats }
-  | { legacy: true; operations: Pick<FrontendFormats, "collection_write" | "asset_trash_store" | "character_bio"> & Partial<FrontendFormats> }
-);
+/** Build label and verified formats of one build. Each `ts/frontend_<month><day>.ts` file exports one entry. */
+export type FrontendBuildEntry = readonly [label: string, build: FrontendBuild];
 
 /** Native methods of the character preview panel and look controls. */
 export interface CharacterPreviewFormat {
@@ -884,99 +608,31 @@ export interface VoiceConfirmationFormat {
   pickerSelection: string;
 }
 
-/** Character preview format of earlier builds. */
+/** Character preview format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_CHARACTER_PREVIEW: CharacterPreviewFormat = {
   lifecycle: "Ca", destroyed: "Va", upload: "JR", marker: "Si", portrait: "ka", body: "ma",
   source: "psa", busy: "zy", footerBusy: "Th", pickerAssets: "Hi", pickerSelect: "Sla",
 };
 
-/** Character voice form format of earlier builds. */
+/** Character voice form format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_CHARACTER_VOICE: CharacterVoiceFormat = {
   lifecycle: "Ca", destroyed: "Va", voiceMap: "bW", selectedVoice: "zZ",
   selectedRecord: "Kna", changeEmitter: "p$", busy: "yb", emptyMap: false,
 };
 
-/** Character creation format of earlier builds. */
+/** Character creation format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_CHARACTER_CREATE: CharacterCreateFormat = {
   lifecycle: "Ca", destroyed: "Va", entityKinds: ["A3", "AW"],
   collections: ["tb", "ub"], completions: ["De", "ve"], created: ["MF", "II"],
 };
 
-/** Editable project title format of earlier builds. */
+/** Editable project title format for a build that is not in `VERIFIED_BUILDS`. */
 const LEGACY_PROJECT_TITLE: ProjectTitleFormat = { saveEmitter: "tJa", stateSignal: "state" };
 
-/** Request formats by exact build label. Include only verified operations. */
+/** Request formats by exact build label, in release order. Each build has one file with one entry. */
 const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, FrontendBuild>([
-  ["boq_labs-ai-sandbox-frontend_20261117.10_p0", {
-    legacy: true,
-    projectStore: NOVEMBER_17_STORE,
-    characterCreate: { ...LEGACY_CHARACTER_CREATE, lifecycle: "Ca", destroyed: "Wa" },
-    operations: {
-      collection_write: { tileId: "Uc", tileChange: "df", moveTarget: "Sj", moveTiles: "Bb" },
-      asset_trash_store: {
-        entries: "Kv",
-        tile: "Oa",
-        trashed: "Ab",
-        date: "jc",
-        destination: "Dm",
-        sceneWorkflows: "qg",
-      },
-      character_bio: { tileId: "Uc", tileChange: "df", notes: "mx" },
-    },
-  }],
-  ["boq_labs-ai-sandbox-frontend_20261118.14_p0", {
-    projectStore: NOVEMBER_18_STORE,
-    characterCreate: { ...LEGACY_CHARACTER_CREATE, lifecycle: "Ba", destroyed: "Va" },
-    characterVoice: { ...LEGACY_CHARACTER_VOICE, lifecycle: "Ba", destroyed: "Va" },
-    operations: {
-      collection_write: { tileId: "Vc", tileChange: "jf", moveTarget: "Wj", moveTiles: "Ab" },
-      asset_trash_store: {
-        entries: "Yv", tile: "Ia", trashed: "Bb", date: "Yb", destination: "Km",
-        sceneWorkflows: "Gj",
-      },
-      character_bio: { tileId: "Vc", tileChange: "jf", notes: "Jx" },
-      agent_chat: NOVEMBER_18_AGENT,
-      agent_attachments: NOVEMBER_18_ATTACHMENTS,
-      project_upload: { page: NOVEMBER_18_AGENT, media: NOVEMBER_18_ATTACHMENTS },
-      agent_settings: NOVEMBER_18_AGENT_SETTINGS,
-    },
-  }],
-  ["boq_labs-ai-sandbox-frontend_20261120.00_p0", {
-    projectStore: NOVEMBER_20_STORE,
-    snapshot: NOVEMBER_20_SNAPSHOT,
-    voiceConfirmation: {
-      editor: "qu", entityQuery: "ma", savedVoice: "Xjb", selectedVoice: "A3",
-      previewSaved: "MK", pickerSelection: "Qn",
-    },
-    characterPreview: {
-      lifecycle: "Ba", destroyed: "Va", upload: "NV", marker: "hh", portrait: "ka", body: "ma",
-      source: "Gza", busy: "mB", footerBusy: "Zh", pickerAssets: "xZ", pickerSelect: "Qda",
-    },
-    characterVoice: {
-      lifecycle: "Ba", destroyed: "Va", voiceMap: "o_", selectedVoice: "A3",
-      selectedRecord: "Pua", changeEmitter: "Pea", busy: "yb", emptyMap: true,
-    },
-    characterCreate: {
-      lifecycle: "Ba", destroyed: "Va", entityKinds: ["pM"],
-      collections: ["tb", "ub"], completions: ["De", "ve"], created: ["NH"],
-    },
-    projectTitle: { saveEmitter: "HSa", stateSignal: "state" },
-    operations: {
-      collection_write: {
-        tileId: "Xc", tileChange: "mf", moveTarget: "mk", moveTiles: "yb", deleteCollections: "mu",
-      },
-      asset_trash_store: {
-        entries: "tw", tile: "Ia", trashed: "Cb", date: "Xb", destination: "hn",
-        sceneWorkflows: "Dj",
-      },
-      character_bio: { tileId: "Xc", tileChange: "mf", notes: "Zx" },
-      agent_chat: NOVEMBER_20_AGENT,
-      agent_attachments: NOVEMBER_20_ATTACHMENTS,
-      project_upload: { page: NOVEMBER_20_AGENT, media: NOVEMBER_20_ATTACHMENTS },
-      agent_settings: NOVEMBER_20_AGENT_SETTINGS,
-    },
-  }],
-  ...RECENT_BUILDS,
+  DECEMBER_08_BUILD,
+  DECEMBER_10_BUILD,
 ]);
 
 /** Returns the exact label published by the active page. */

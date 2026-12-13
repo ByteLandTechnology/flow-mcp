@@ -58,6 +58,10 @@ export interface AgentWireFormat {
   plan: Fields;
   /** Names of the native error codes. */
   errors: Fields;
+  /** Transport method that reads one saved session. When it is set, the adapter uses it and not `exports.readSession`. */
+  sessionMethod?: string;
+  /** True when the decode function takes an object with a `turn` field and not the turn itself. */
+  decodeTurnObject?: boolean;
 }
 
 /** Browser services with the field names used by the conversation code. */
@@ -159,9 +163,18 @@ export function adaptAgentWire(
   const clear = method<Transport["ka"]["yL"]>(nativeStore, format.methods.clearSession);
   const requests = method<() => Map<string, object>>(nativeStore, format.methods.permissions);
   const answer = method<(value: object) => void>(questions, format.methods.answer);
-  if (!stop || !remove || !rename || !clear || !requests || !answer ||
+  // A build that renames the busy check lists the new name as `busy`. Other builds use `la`.
+  const busy = method<Transport["la"]>(transport, format.methods.busy ?? "la");
+  const readSession = format.sessionMethod
+    ? method<(id: string) => ReturnType<FlowAgentExports["readSession"]>>(transport, format.sessionMethod)
+    : (id: string) => flow.readSession(transport, id);
+  const decode = format.decodeTurnObject
+    ? (stored: Parameters<FlowAgentExports["decode"]>[0]) =>
+      (flow.decode as unknown as (request: { turn: unknown }) => LiveTurn)({ turn: stored })
+    : flow.decode;
+  if (!stop || !remove || !rename || !clear || !requests || !answer || !busy || !readSession ||
       !nativeStore || typeof nativeStore.ha !== "function" ||
-      typeof transport.la !== "function" || typeof transport.sendMessage !== "function") return;
+      typeof transport.sendMessage !== "function") return;
 
   return {
     questions: {
@@ -171,7 +184,7 @@ export function adaptAgentWire(
     },
     transport: {
       ha: transport.ha,
-      la: () => transport.la(),
+      la: () => busy(),
       yL: remove,
       W1: rename,
       ev: stop,
@@ -198,9 +211,9 @@ export function adaptAgentWire(
       ...flow,
       init: (_, id, projectId) => flow.init(transport, id, projectId),
       sessionList: (_, projectId) => flow.sessionList(transport, projectId),
-      readSession: (_, id) => flow.readSession(transport, id),
+      readSession: (_, id) => readSession(id),
       resume: (_, request) => flow.resume(transport, send(request, format.resume) as typeof request),
-      decode: (stored) => turnView(flow.decode(stored)),
+      decode: (stored) => turnView(decode(stored)),
       hydrate: (_, request) => flow.hydrate(nativeStore, send({
         ...request, BF: request.BF.map(wireTurn),
       }, format.hydrate) as typeof request),

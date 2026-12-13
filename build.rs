@@ -55,7 +55,54 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!("esbuild failed ({}): {}", output.status, stderr.trim()).into());
     }
 
+    write_verified_builds(&manifest_dir, &out_dir)
+}
+
+/// Writes the build labels in `VERIFIED_BUILDS` to `$OUT_DIR/verified_builds.txt`, one on each line.
+///
+/// Each `ts/frontend_*.ts` file of one build holds one entry that starts with the build label.
+/// `cargo xtask contracts` makes sure that `VERIFIED_BUILDS` registers each of these entries.
+fn write_verified_builds(manifest_dir: &Path, out_dir: &Path) -> Result<(), Box<dyn Error>> {
+    const ENTRY_START: &str = "[\"boq_labs-ai-sandbox-frontend_";
+    let mut labels = Vec::new();
+    for name in ts_file_names(manifest_dir)? {
+        if !name.starts_with("frontend_") {
+            continue;
+        }
+        let source = fs::read_to_string(manifest_dir.join("ts").join(&name))?;
+        let mut rest = source.as_str();
+        while let Some(at) = rest.find(ENTRY_START) {
+            rest = &rest[at + 2..];
+            let Some(end) = rest.find('"') else {
+                break;
+            };
+            let label = &rest[..end];
+            if !labels.iter().any(|known| known == label) {
+                labels.push(label.to_string());
+            }
+        }
+    }
+    if labels.is_empty() {
+        return Err("no verified Flow build labels found in ts/".into());
+    }
+    labels.sort();
+    fs::write(out_dir.join("verified_builds.txt"), labels.join("\n"))?;
     Ok(())
+}
+
+/// Returns the sorted names of the `.ts` files in `ts/`.
+fn ts_file_names(manifest_dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(manifest_dir.join("ts"))? {
+        let path = entry?.path();
+        if path.extension().and_then(|ext| ext.to_str()) == Some("ts")
+            && let Some(name) = path.file_name().and_then(|n| n.to_str())
+        {
+            names.push(name.to_string());
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 /// Emits Cargo change-detection directives for npm metadata and every file under `ts/`.
@@ -64,20 +111,7 @@ fn emit_rerun_directives(manifest_dir: &Path) -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=package-lock.json");
     println!("cargo:rerun-if-changed=tsconfig.json");
     println!("cargo:rerun-if-changed=ts");
-
-    let ts_dir = manifest_dir.join("ts");
-    let mut ts_entries = Vec::new();
-    for entry in fs::read_dir(&ts_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) == Some("ts")
-            && let Some(name) = path.file_name().and_then(|n| n.to_str())
-        {
-            ts_entries.push(name.to_string());
-        }
-    }
-    ts_entries.sort();
-    for name in ts_entries {
+    for name in ts_file_names(manifest_dir)? {
         println!("cargo:rerun-if-changed=ts/{name}");
     }
     Ok(())

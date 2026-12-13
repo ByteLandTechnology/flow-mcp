@@ -31,6 +31,8 @@ pub(crate) struct Settings {
     pub(crate) pause_ms: (u64, u64),
     /// True when `--headless` or `FLOW_MCP_HEADLESS` selects headless background Chrome.
     pub(crate) headless: bool,
+    /// True when `--no-frontend-pin` or `FLOW_MCP_NO_FRONTEND_PIN` turns the front-end pin off.
+    pub(crate) no_frontend_pin: bool,
 }
 
 impl Default for Settings {
@@ -42,6 +44,7 @@ impl Default for Settings {
             cdp_port: None,
             pause_ms: (DEFAULT_PAUSE_MIN_MS, DEFAULT_PAUSE_MAX_MS),
             headless: false,
+            no_frontend_pin: false,
         }
     }
 }
@@ -97,6 +100,16 @@ pub(crate) fn cookies_path() -> PathBuf {
 /// Returns `<home_dir>/chrome-profile` for the persistent `0700` Chrome user-data directory.
 pub(crate) fn chrome_profile_dir() -> PathBuf {
     home_dir().join("chrome-profile")
+}
+
+/// Returns `<home_dir>/frontend-snapshots` for saved verified Flow front-end builds.
+pub(crate) fn frontend_snapshots_dir() -> PathBuf {
+    home_dir().join("frontend-snapshots")
+}
+
+/// Returns true unless `--no-frontend-pin` or `FLOW_MCP_NO_FRONTEND_PIN` turns the front-end pin off.
+pub(crate) fn frontend_pin_enabled() -> bool {
+    !settings().no_frontend_pin
 }
 
 /// Returns `true` when persisted session data exists in `<home_dir>/chrome-profile`.

@@ -29,6 +29,8 @@ flow-mcp --help
 
 `flow-mcp doctor` を実行すると、Chrome バイナリ、`<home>` の権限、Google Flow のフロントエンドビルド、およびサインイン状態を確認できます。いずれかのチェックが失敗した場合の終了ステータスは `1` です。
 
+Google が未検証の Flow フロントエンドビルドを公開すると、`flow-mcp` はサインイン済みのページを、`<home>/frontend-snapshots` に保存した最新の検証済みビルドに固定します。[フロントエンドの固定](tools-reference.md#フロントエンドの固定)を参照してください。
+
 `@flow-mcp/cli` を導入すると、`npm` は対応するオプショナルパッケージ（`@flow-mcp/darwin-arm64`、`@flow-mcp/darwin-x64`、`@flow-mcp/linux-arm64`、`@flow-mcp/linux-x64`、`@flow-mcp/win32-arm64`、または `@flow-mcp/win32-x64`）をインストールします。Linux パッケージは `glibc` を使用します。Alpine Linux などの `musl` システムでは、ソースからビルドしてください。
 
 > [!IMPORTANT]

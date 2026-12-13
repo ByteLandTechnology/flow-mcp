@@ -12,7 +12,6 @@
 {
   "prompt": "Low tracking shot of a red tram gliding across wet cobblestones at dusk",
   "mode": "video",
-  "model": "veo-3.1-fast",
   "aspect": "16:9",
   "duration": "8s",
   "resolution": "1080p",
@@ -48,13 +47,12 @@
 
 ## 2. 生图与 Flow Agent 对话
 
-标准生图（`mode="image"` 默认模型为 `nano-banana-2`）：
+标准生图（不设置 `model` 时，`flow_generate` 使用项目当前的图片模型）：
 
 ```json
 {
   "prompt": "Architectural cutaway of a serene timber library in soft morning light",
   "mode": "image",
-  "model": "nano-banana-2",
   "aspect": "1:1",
   "count": 4
 }

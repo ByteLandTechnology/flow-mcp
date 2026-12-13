@@ -14,25 +14,26 @@ Write all English text in ASD-STE100. Obey `AGENTS.md`. Put test tools, bundles,
 1. Find the running server version. Run `flow-mcp --version` and `ps` for the `flow-mcp serve` process. The MCP client caches `npx @flow-mcp/cli@latest`. A cached old version fails on a new build, and the fix is a restart (`/mcp` reconnect, or delete the `~/.npm/_npx/<hash>` directory). Do not change code before this check.
 2. Call `flow_status` with `{"probe": true}` on a project page. Read `flow.frontend`: `build`, `ok`, and `operations.*.failed_checks`.
 3. If `verified_build` fails, the build is new. Go to section 2.
-4. If the build is verified but one operation fails, a name in that operation is wrong. Go to section 5.
+4. If `frontend_pin.pinned_build` is set, the page uses a saved build and the tools operate. The build in `frontend_pin.live_build` is new and has no support. Go to section 2.
+5. If the build is verified but one operation fails, a name in that operation is wrong. Go to section 5.
 
 The seven operations are `agent_settings`, `agent_chat`, `agent_attachments`, `project_upload`, `asset_trash_store`, `collection_write`, and `character_bio`. `flow-mcp doctor --json` and the `Flow Contracts` workflow run the same check.
 
 ## 2. Where the names live
 
-- `ts/frontend_builds.ts`: older builds and the `FrontendBuild` types. `VERIFIED_BUILDS` is a `Map`.
-- `ts/frontend_recent.ts`: the newest builds in `RECENT_BUILDS`. Add a new build here. Each file has a limit of 800 code lines, so move old builds out of `frontend_recent.ts` into `frontend_builds.ts` when it grows.
-- `ts/frontend_<mon><dd>.ts`, `_agent.ts`, `_settings.ts`, `_upload.ts`: one set of format files per build. Copy the set of the previous build and rename it.
-- `xtask/src/contracts.rs`: `BUILD_FORMAT_MODULES` lists every format file, and the checker reads both build lists. Add the new files there.
-- `ts/types.ts`: a comment names the range of supported builds. Update it.
+- `ts/frontend_builds.ts`: the `FrontendBuild` types and `VERIFIED_BUILDS`. `VERIFIED_BUILDS` is a `Map` that lists one entry constant for each build.
+- `ts/frontend_<mon><dd>.ts`: one file for each build. The file holds all format constants of the build and exports one `FrontendBuildEntry`, for example `DECEMBER_10_BUILD`. The format constants have the same names in each file (`STORE`, `SNAPSHOT`, `AGENT`, `AGENT_SETTINGS`, `ATTACHMENTS`, and others). Thus a `diff` of two build files shows only the names that changed.
+- To add a build, copy the file of the previous build. Change the build label and the name of the entry constant, write the new names, and add the entry constant to `VERIFIED_BUILDS`.
+- Delete the file of an old build only when the user agrees. `FrontendPin` can use a saved snapshot of a build only while `VERIFIED_BUILDS` lists that build, and `flow-mcp` keeps the three newest snapshots.
+- `build.rs` and `cargo xtask contracts` find the build files by the `ts/frontend_*.ts` file name. There is no other list of these files. The contract check fails if `VERIFIED_BUILDS` does not list an entry constant.
 - `ts/agent_chat.ts` and `ts/agent_settings.ts`: some wire keys are hard-coded (for example the `sessionId` payload key). Check them (section 5).
 
 ## 3. Get the bundles
 
 Closure names only change between builds. Compare the old bundle with the new bundle, so you must keep both.
 
-1. After you verify a build, save its JavaScript bundles outside the repository (for example `~/flow-bundles/<build>/`). Flow serves only the newest build, so you cannot fetch an old bundle later. If no old bundle exists, use only live inspection and structure searches.
-2. Open a Flow project in the Chrome that `flow-mcp` controls. Start a separate test server with the built binary, a copy of the home directory, and `--cdp-port <port>`. Only one `flow-mcp` process can hold the lock for a home directory.
+1. `flow-mcp` saves `base.js` and `modules.js` of each verified build in `<home>/frontend-snapshots/<build>/` when a signed-in page loads that build. Use these files as the old bundle. If they are absent, save the bundles outside the repository after you verify a build (for example `~/flow-bundles/<build>/`). Google removes the scripts of old builds from its servers after some time, so do not rely on a later download. If no old bundle exists, use only live inspection and structure searches.
+2. Open a Flow project in the Chrome that `flow-mcp` controls. Start a separate test server with the built binary, a copy of the home directory, `--no-frontend-pin`, and `--cdp-port <port>`. Without `--no-frontend-pin`, a signed-in page can load a saved build and not the new build. Only one `flow-mcp` process can hold the lock for a home directory.
 3. List `script[src]` and the page resource entries over CDP. Download each file with `fetch`. Save each file as `<buildhash>__<name>.js`.
 
 ## 4. Find the new names
@@ -50,7 +51,7 @@ Do the work in this order. Check each result on the live site (section 6). A wro
    - Wire payload keys, for example the `sessionId` key (`Fb` in one build and `Eb` in the next).
 8. Use live inspection for state that is not in the bundle. For the Angular store, find the LView `Map` with `Runtime.queryObjects` on `Map.prototype`. Read the real property names on the live object.
 
-Write the result into the new format files. Keep the same shape as the previous build. Add the build to `RECENT_BUILDS` with the same key as the build version (for example `20261202.00`).
+Write the result into the file of the new build. Keep the same shape as the previous build. Use the full build label as the key of the entry (for example `boq_labs-ai-sandbox-frontend_20261210.17_p3`), and add the entry constant to `VERIFIED_BUILDS`.
 
 ## 5. Symptom to field
 
@@ -68,7 +69,7 @@ Write the result into the new format files. Keep the same shape as the previous 
 
 ## 6. Verify
 
-1. Build the binary and run it with a copy of the home directory. Do not use a mock. Use a test project and delete it at the end.
+1. Build the binary and run it with a copy of the home directory and `--no-frontend-pin`. Do not use a mock. Use a test project and delete it at the end.
 2. `flow_status` with `probe: true` must show `frontend.ok: true` and all seven operations `ok`.
 3. Run the live matrix. Each item must succeed, not only start:
    - Agent: read and write settings and memory cards, create a session, `send_message`, `get_turn`, rename, stop, delete, send attachments (asset ID and local file), complete one turn. The default image model costs 0 credits. A video request raises a permission card (about 12 credits).

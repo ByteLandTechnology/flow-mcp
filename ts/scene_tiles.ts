@@ -211,7 +211,7 @@ function hasDeferredSceneRoute(routes: unknown, controllerName: string): boolean
     if (!route || typeof route !== "object") continue;
     const path = readOwn(route, "path");
     if (typeof path === "string" && path.includes("scene/")) {
-      const loaderKeys = new Set(["Lh", "eh", "mh", "loadComponent", ...Object.keys(route)]);
+      const loaderKeys = new Set(["Lh", "ni", "eh", "mh", "loadComponent", ...Object.keys(route)]);
       for (const loaderKey of loaderKeys) {
         const loader = readOwn(route, loaderKey);
         if (typeof loader === "function" && referencesExport(Function.prototype.toString.call(loader), controllerName)) {
