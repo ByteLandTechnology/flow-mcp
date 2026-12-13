@@ -28,16 +28,17 @@ const INPUT_PROBE: &str = r#"(() => {
  const automated = new WeakMap();
  const state = window.__flowMcpInput = {
    last:0, manualEvents:0, dirty:editors().some(node => Boolean(content(node).trim())),
-   manualFiles:new WeakSet(), manualFileCount:0, automatingInputs:new WeakSet(),
+   manualFiles:new Map(), automatingInputs:new WeakMap(),
    recordAutomation:node => {
      const value = content(node);
      if (value.length <= 131072) automated.set(node, value);
      else automated.delete(node);
    },
-   clearManualFile:node => {
-     if (!node) { state.manualFiles = new WeakSet(); state.manualFileCount = 0; return; }
-     if (state.manualFiles.has(node)) { state.manualFiles.delete(node); state.manualFileCount = Math.max(0, state.manualFileCount - 1); }
+   pruneManual:() => {
+     for (const node of state.manualFiles.keys()) if (!node.isConnected) state.manualFiles.delete(node);
    },
+   hasManualFile:() => { state.pruneManual(); return state.manualFiles.size > 0; },
+   clearManualFile:node => { if (node) state.manualFiles.delete(node); else state.manualFiles.clear(); },
    hasUntrackedDraft:() => editors().some(node => {
      const value = content(node);
      return Boolean(value.trim()) && automated.get(node) !== value;
@@ -46,11 +47,9 @@ const INPUT_PROBE: &str = r#"(() => {
  const fileState = event => {
    const input = event.target;
    if (!(input instanceof HTMLInputElement) || input.type !== 'file') return false;
-   if (!input.files?.length) {
-     if (state.manualFiles.has(input)) { state.manualFiles.delete(input); state.manualFileCount = Math.max(0, state.manualFileCount - 1); }
-   } else if (event.isTrusted && !state.automatingInputs.has(input)) {
-     if (!state.manualFiles.has(input)) { state.manualFiles.add(input); state.manualFileCount += 1; }
-   }
+   state.pruneManual();
+   if (!input.files?.length) state.manualFiles.delete(input);
+   else if (event.isTrusted && !((state.automatingInputs.get(input) || 0) > Date.now())) state.manualFiles.set(input, true);
    return true;
  };
  for (const name of ['pointerdown','keydown','input','change']) document.addEventListener(name, event => {
@@ -521,6 +520,21 @@ pub(crate) async fn install_activity_probe(cdp: &CdpConnection) -> Result<()> {
     Ok(())
 }
 
+/// Arms the per-input automation token that suppresses the trusted change event.
+pub(crate) async fn arm_automation_file(cdp: &CdpConnection, object_id: &str) -> Result<()> {
+    let marked = cdp
+        .call(
+            "Runtime.callFunctionOn",
+            json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s)s.automatingInputs.set(this,Date.now()+15000)}", "returnByValue":true}),
+        )
+        .await?;
+    anyhow::ensure!(
+        marked.get("exceptionDetails").is_none(),
+        "Automation file token did not arm"
+    );
+    Ok(())
+}
+
 /// Returns true when two URLs target the same route, ignoring query and fragment.
 pub(crate) fn same_route(left: &str, right: &str) -> bool {
     let parse = |value: &str| url::Url::parse(value).ok();
@@ -576,7 +590,7 @@ pub(crate) async fn page_safe_to_park(
       const input = window.__flowMcpInput;
       if (!input) return 'Manual activity observer is unavailable';
       if (input.dirty) return 'Manual input needs review before parking';
-      if (input.manualFileCount > 0) return 'A manually selected file needs review before parking';
+      if (typeof input.hasManualFile !== 'function' || input.hasManualFile()) return 'A manually selected file needs review before parking';
       if (typeof input.hasUntrackedDraft !== 'function' || input.hasUntrackedDraft()) return 'An editable draft needs review before parking';
       if (Date.now() - input.last < {}) return 'Recent manual page activity';
       if (document.querySelector('[aria-busy="true"],[role="progressbar"]')) return 'The page reports active work';
