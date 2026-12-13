@@ -829,7 +829,7 @@ pub(crate) async fn set_local_files(
                 "files": files,
             }),
         ).await;
-        let _ = cdp.call("Runtime.callFunctionOn", json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s)s.automatingInputs.delete(this)}", "returnByValue":true})).await;
+        let _ = cdp.call("Runtime.callFunctionOn", json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s){s.automatingInputs.delete(this);s.automationUncertain=Math.max(0,s.automationUncertain-1)}}", "returnByValue":true})).await;
         assigned?;
         Ok(())
     }
