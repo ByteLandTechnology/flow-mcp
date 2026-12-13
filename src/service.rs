@@ -164,6 +164,7 @@ impl FlowService {
 
     /// Saves any supplied character look in SQLite, appends it to `prompt`, and queues the job.
     pub(crate) async fn generate(&self, req: GenerateParams) -> Result<JobView> {
+        generation::generation_mode(req.mode.as_deref())?;
         let mut scene = SceneParams {
             prompt: req.prompt,
             mode: req.mode,
@@ -322,12 +323,20 @@ impl FlowService {
     }
 
     /// Opens the Flow home page, clicks "New project", and saves `title` when given.
+    ///
+    /// Fails while a media job or an Agent turn is active, because the operation moves the
+    /// page away from the project of that job.
     pub(crate) async fn new_project(&self, title: Option<&str>) -> Result<Value> {
+        let _execution = self.queue.try_lock_execution()?;
         project::create_project(&self.engine, title).await
     }
 
     /// Lists, creates, opens, renames, or deletes Google Flow projects.
+    ///
+    /// Fails while a media job or an Agent turn is active, because each action moves the
+    /// page away from the project of that job.
     pub(crate) async fn projects(&self, req: ProjectsParams) -> Result<Value> {
+        let _execution = self.queue.try_lock_execution()?;
         let is_delete = req
             .action
             .as_deref()

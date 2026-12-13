@@ -18,6 +18,25 @@ import { matchModelOption } from "./model_picker";
 import { runtimeState } from "./state";
 import type { GenerationConfig, NgLView } from "./types";
 
+/**
+ * Result of one requested setting after `setupGeneration` reads the settings panel.
+ *
+ * `set`: the panel marks the wanted option as selected. `unverified`: the panel shows no
+ * selected mark for the wanted option. `mismatch`: the panel marks a different option.
+ * `not_found`: the panel does not show the wanted option, and no control accepted it.
+ */
+type SettingStatus = "set" | "unverified" | "mismatch" | "not_found";
+
+/** A requested setting with the group and the option pattern that select it. */
+interface SettingRequest {
+  /** Settings group label in the panel. */
+  group: string;
+  /** Pattern that matches the wanted option. */
+  regex: RegExp;
+  /** True when a control accepted a click for the wanted option. */
+  clicked: boolean;
+}
+
 /** Escapes regular expression metacharacters in literal labels. */
 function escapeRegex(s: unknown): string {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -39,6 +58,27 @@ function findComposerRoot(tb: Element | null): ParentNode {
   return document;
 }
 
+/** Selector of the elements that can be an option of a settings group. */
+const OPTION_SELECTOR =
+  'button, [role="tab"], [role="option"], [role="menuitem"], [role="radio"], .model-select-option';
+
+/** Selector of the settings panel of the prompt box. */
+const SETTINGS_PANEL_SELECTOR =
+  "flow-prompt-box-settings, .settings-content-overlay";
+
+/** Returns true when the label, the text, or the last text line of `el` matches `regex`. */
+function optionMatches(el: Element, regex: RegExp): boolean {
+  const aria = (el.getAttribute("aria-label") || "").trim();
+  const raw = elText(el);
+  const tail =
+    raw
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .pop() || "";
+  return regex.test(aria) || regex.test(raw) || regex.test(tail);
+}
+
 /** Finds and clicks a visible option button matching `regex` inside `scopeRoot`. */
 function clickByText(
   regex: RegExp,
@@ -58,11 +98,7 @@ function clickByText(
     return aria === "Select model family" || aria === "Settings trigger";
   };
   for (const root of searchRoots) {
-    const els = Array.from(
-      root.querySelectorAll(
-        'button, [role="tab"], [role="option"], [role="menuitem"], [role="radio"], .model-select-option',
-      ),
-    );
+    const els = Array.from(root.querySelectorAll(OPTION_SELECTOR));
     const hit = els.find((el): el is HTMLElement => {
       if (!isVisibleEnabled(el) || isExcludedButton(el)) return false;
       if (!el.matches(interactiveSel)) {
@@ -71,15 +107,7 @@ function clickByText(
           return false;
         }
       }
-      const aria = (el.getAttribute("aria-label") || "").trim();
-      const raw = elText(el);
-      const tail =
-        raw
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .pop() || "";
-      return regex.test(aria) || regex.test(raw) || regex.test(tail);
+      return optionMatches(el, regex);
     });
     if (hit) {
       const targetBtn = hit.matches(interactiveSel)
@@ -94,25 +122,89 @@ function clickByText(
   return false;
 }
 
+/** Finds the settings group container that has the label `groupLabel`. */
+function findSettingsGroup(groupLabel: string): Element | null {
+  const settingsRoot = document.querySelector(SETTINGS_PANEL_SELECTOR) || document;
+  return (
+    settingsRoot.querySelector(`[aria-label="${groupLabel}"]`) ||
+    settingsRoot.querySelector(`[aria-label*="${groupLabel}" i]`) ||
+    document.querySelector(`[aria-label="${groupLabel}"]`) ||
+    document.querySelector(`[aria-label*="${groupLabel}" i]`)
+  );
+}
+
 /** Clicks a settings control matching `regex` within the labeled group container. */
 function clickInsideGroup(
   groupLabel: string,
   regex: RegExp,
   scopeRoot: ParentNode,
 ): boolean {
-  const settingsRoot =
-    document.querySelector(
-      "flow-prompt-box-settings, .settings-content-overlay",
-    ) || document;
-  const group =
-    settingsRoot.querySelector(`[aria-label="${groupLabel}"]`) ||
-    settingsRoot.querySelector(`[aria-label*="${groupLabel}" i]`) ||
-    document.querySelector(`[aria-label="${groupLabel}"]`) ||
-    document.querySelector(`[aria-label*="${groupLabel}" i]`);
+  const group = findSettingsGroup(groupLabel);
   if (group && clickByText(regex, group, false)) {
     return true;
   }
   return clickByText(regex, scopeRoot, false);
+}
+
+/** Returns true when `el` or its wrapper shows a selected, checked, or pressed state. */
+function isMarkedSelected(el: Element, options: Element[]): boolean {
+  const marked = (node: Element): boolean =>
+    ["aria-checked", "aria-pressed", "aria-selected"].some(
+      (attr) => node.getAttribute(attr) === "true",
+    ) ||
+    /(?:^|[\s_-])(?:checked|selected|active)(?:\s|$)/.test(
+      node.getAttribute("class") || "",
+    );
+  if (marked(el)) return true;
+  if (
+    el.querySelector(
+      'input:checked, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]',
+    )
+  ) {
+    return true;
+  }
+  // A wrapper counts only when it holds no other option.
+  let wrapper = el.parentElement;
+  for (let depth = 0; wrapper && depth < 2; depth += 1) {
+    const holder = wrapper;
+    const holdsOther = options.some(
+      (o) => holder.contains(o) && !el.contains(o) && !o.contains(el),
+    );
+    if (holdsOther) break;
+    if (marked(holder)) return true;
+    wrapper = holder.parentElement;
+  }
+  return false;
+}
+
+/**
+ * Reads from the settings panel if the option that matches `regex` is the selected one.
+ *
+ * The result is `mismatch` only when the group shows the wanted option and marks a
+ * different option as selected. When the panel does not mark a selected option, the
+ * result is `unverified`.
+ */
+function readSettingStatus(
+  groupLabel: string,
+  regex: RegExp,
+  clicked: boolean,
+): SettingStatus {
+  const group = findSettingsGroup(groupLabel);
+  const root = group || document.querySelector(SETTINGS_PANEL_SELECTOR);
+  const options = root
+    ? Array.from(root.querySelectorAll(OPTION_SELECTOR)).filter(
+        (el) => el.getClientRects().length > 0,
+      )
+    : [];
+  const wanted = options.filter((el) => optionMatches(el, regex));
+  if (wanted.length === 0) return clicked ? "unverified" : "not_found";
+  if (wanted.some((el) => isMarkedSelected(el, options))) return "set";
+  const otherSelected = options.some(
+    (el) =>
+      !wanted.some((w) => w === el || w.contains(el) || el.contains(w)) &&
+      isMarkedSelected(el, options),
+  );
+  return group && otherSelected ? "mismatch" : "unverified";
 }
 
 /** Finds the duration range input inside `roots` for `"Length"` or `"Extend Length"`. */
@@ -143,9 +235,7 @@ function readDurationContainerText(node: ParentNode): string {
 
 /** Sets the video length slider of the Flow settings panel to `secs` seconds, and returns true when the slider accepts the value. */
 async function setLengthSlider(secs: number, scopeRoot: ParentNode): Promise<boolean> {
-  const overlay = document.querySelector(
-    "flow-prompt-box-settings, .settings-content-overlay",
-  );
+  const overlay = document.querySelector(SETTINGS_PANEL_SELECTOR);
   const roots = overlay && overlay !== scopeRoot ? [overlay, scopeRoot] : [overlay || scopeRoot];
   const input = findDurationRangeInput(roots);
   if (!input) return false;
@@ -229,11 +319,26 @@ async function ensureLViewCapture(allowSettingsClick = false): Promise<void> {
   }
 }
 
-/** Configures generation mode, video type, aspect ratio, output count, duration, resolution, and model. */
+/**
+ * Configures generation mode, video type, aspect ratio, output count, duration, resolution, and model.
+ *
+ * `settings` in the result gives the status of each setting that `cfg` requests. The caller
+ * must not submit when a setting that the user gave has the status `mismatch` or `not_found`.
+ */
 export async function setupGeneration(
   cfg: GenerationConfig,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; settings?: Record<string, SettingStatus> }> {
   const onEditPage = /\/edit\//.test(location.pathname || "");
+  const requests = new Map<string, SettingRequest>();
+  /** Clicks the wanted option of a group and records the request under `key`. */
+  const choose = (key: string, group: string, regex: RegExp, scope: ParentNode): boolean => {
+    const clicked = clickInsideGroup(group, regex, scope);
+    const prior = requests.get(key);
+    requests.set(key, { group, regex, clicked: clicked || Boolean(prior?.clicked) });
+    return clicked;
+  };
+  let lengthSet = false;
+  const settings: Record<string, SettingStatus> = {};
 
   if (!onEditPage) {
     const textbox = await ensureManualComposer();
@@ -253,23 +358,18 @@ export async function setupGeneration(
     }
 
     const settingsScope = (): ParentNode =>
-      document.querySelector(
-        "flow-prompt-box-settings, .settings-content-overlay",
-      ) || scope;
+      document.querySelector(SETTINGS_PANEL_SELECTOR) || scope;
     const mode = String(cfg.mode || "video").toLowerCase();
-    if (mode === "image" || mode === "character" || mode === "scene") {
-      clickInsideGroup(
-        "Mode",
-        /\b(image|images|create image)\b/i,
-        settingsScope(),
-      );
-    } else {
-      clickInsideGroup(
-        "Mode",
-        /\b(video|videos|create video)\b/i,
-        settingsScope(),
-      );
-    }
+    const wantImageMode =
+      mode === "image" || mode === "character" || mode === "scene";
+    choose(
+      "mode",
+      "Mode",
+      wantImageMode
+        ? /\b(image|images|create image)\b/i
+        : /\b(video|videos|create video)\b/i,
+      settingsScope(),
+    );
     await delay(140);
 
     try {
@@ -278,7 +378,7 @@ export async function setupGeneration(
         const vtRe = /ingredient/i.test(vt)
           ? /\bingredients?\b/i
           : /\bframes?\b/i;
-        if (clickInsideGroup("Video type", vtRe, settingsScope())) {
+        if (choose("video_type", "Video type", vtRe, settingsScope())) {
           await delay(120);
         }
       }
@@ -297,7 +397,7 @@ export async function setupGeneration(
               : a === "1:1"
                 ? /\b1:1\b|\bsquare\b/i
                 : new RegExp(escapeRegex(a), "i");
-        if (clickInsideGroup("Aspect ratio", aspectRe, settingsScope())) {
+        if (choose("aspect", "Aspect ratio", aspectRe, settingsScope())) {
           await delay(120);
         }
       }
@@ -312,7 +412,7 @@ export async function setupGeneration(
           `^(?:${n}|x${n}|${n}x|${n}\\s*(?:outputs?|results?|images?|videos?))$`,
           "i",
         );
-        if (clickInsideGroup("Output count", countRe, settingsScope())) {
+        if (choose("count", "Output count", countRe, settingsScope())) {
           await delay(120);
         }
       }
@@ -325,19 +425,19 @@ export async function setupGeneration(
         const rawDur = String(cfg.duration).replace(/s$/i, "").trim();
         const secs = Number.parseInt(rawDur, 10);
         const curScope = settingsScope();
+        const d = escapeRegex(rawDur);
+        const hasDurGroup = Boolean(
+          document.querySelector('[aria-label*="Video duration" i]'),
+        );
+        const durRe = hasDurGroup
+          ? new RegExp(`\\b${d}\\s*s\\b|\\b${d}\\b`, "i")
+          : new RegExp(`\\b${d}\\s*(?:s|sec)\\b`, "i");
         if (Number.isFinite(secs) && await setLengthSlider(secs, curScope)) {
+          lengthSet = true;
+          requests.set("duration", { group: "Video duration", regex: durRe, clicked: true });
           await delay(160);
-        } else {
-          const d = escapeRegex(rawDur);
-          const hasDurGroup = Boolean(
-            document.querySelector('[aria-label*="Video duration" i]'),
-          );
-          const durRe = hasDurGroup
-            ? new RegExp(`\\b${d}\\s*s\\b|\\b${d}\\b`, "i")
-            : new RegExp(`\\b${d}\\s*(?:s|sec)\\b`, "i");
-          if (clickInsideGroup("Video duration", durRe, curScope)) {
-            await delay(120);
-          }
+        } else if (choose("duration", "Video duration", durRe, curScope)) {
+          await delay(120);
         }
       }
     } catch {
@@ -347,7 +447,7 @@ export async function setupGeneration(
     try {
       if (cfg.resolution && mode === "video") {
         const rRe = new RegExp(escapeRegex(String(cfg.resolution).trim()), "i");
-        if (clickInsideGroup("Video resolution", rRe, settingsScope())) {
+        if (choose("resolution", "Video resolution", rRe, settingsScope())) {
           await delay(120);
         }
       }
@@ -397,13 +497,14 @@ export async function setupGeneration(
       if (mode === "video" && cfg.model) {
         if (cfg.resolution) {
           const rRe = new RegExp(escapeRegex(String(cfg.resolution).trim()), "i");
-          if (clickInsideGroup("Video resolution", rRe, settingsScope())) {
+          if (choose("resolution", "Video resolution", rRe, settingsScope())) {
             await delay(120);
           }
         }
         if (cfg.duration) {
           const secs = Number.parseInt(String(cfg.duration).replace(/s$/i, ""), 10);
           if (Number.isFinite(secs) && await setLengthSlider(secs, settingsScope())) {
+            lengthSet = true;
             await delay(160);
           }
         }
@@ -418,20 +519,18 @@ export async function setupGeneration(
         findPromptBoxHost(findProjectPageInstance()),
       );
       const curMode = String(liveUx?.Qa?.config?.mode?.() || "");
-      const wantImageMode =
-        mode === "image" || mode === "character" || mode === "scene";
       if (wantImageMode && curMode && curMode !== "IMAGE") {
-        clickInsideGroup("Mode", /\bimage\b/i, settingsScope());
+        choose("mode", "Mode", /\bimage\b/i, settingsScope());
         await delay(140);
       } else if (!wantImageMode && curMode && !curMode.startsWith("VIDEO")) {
-        clickInsideGroup("Mode", /\bvideo\b/i, settingsScope());
+        choose("mode", "Mode", /\bvideo\b/i, settingsScope());
         await delay(140);
         if (cfg.video_type) {
           const vt = String(cfg.video_type).trim();
           const vtRe = /ingredient/i.test(vt)
             ? /\bingredients?\b/i
             : /\bframes?\b/i;
-          if (clickInsideGroup("Video type", vtRe, settingsScope())) {
+          if (choose("video_type", "Video type", vtRe, settingsScope())) {
             await delay(120);
           }
         }
@@ -481,10 +580,16 @@ export async function setupGeneration(
       // Ignore non-fatal post-settings sync check.
     }
 
+    // Read the panel before it closes. The caller decides which results stop the job.
+    for (const [key, request] of requests) {
+      settings[key] = readSettingStatus(request.group, request.regex, request.clicked);
+    }
+    if (lengthSet) settings.duration = "set";
+
     if (settingsOpen()) {
       await closeSettingsAndMenus();
     }
   }
 
-  return { ok: true };
+  return { ok: true, settings };
 }

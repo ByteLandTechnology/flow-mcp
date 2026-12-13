@@ -143,6 +143,8 @@ Open the Flow home page, create a project, and set a title if needed. Returns `c
 
 List, create, open, rename, or delete Google Flow projects.
 
+`"list"` and `"delete"` use the Flow home page. Then the page opens again the project that was open before, unless that project is the deleted one. If the project does not open, the result has a `restore_error` field. `flow_projects` and `flow_new_project` fail while a media job or an Agent turn is active, because they move the page away from the project of that job.
+
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `action` | `string` | No | `"list"` (default), `"create"`, `"open"`, `"rename"`, or `"delete"`. |
@@ -223,10 +225,12 @@ Open the character editor, play the voice preview (or audition `voice` with samp
 
 Queue a Veo video or Imagen image generation job on `JobQueue`. Returns a `JobView`.
 
+Before the submit, `flow-mcp` reads the settings panel. If the panel does not show a value that you gave for `mode`, `aspect`, `count`, `video_type`, `duration`, or `resolution`, or if it marks a different value as selected, the job fails with `setting_not_applied` and uses no credits. A parameter that you omit does not cause this error. If the page leaves the project while the job waits for its outputs, the job fails with `project_changed`. Flow continues the submitted job, so open the project and list its assets. Do not submit the job again.
+
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `prompt` | `string` | Yes | Text prompt that `flow-mcp` sends to Google Flow. |
-| `mode` | `string` | No | `"video"` (default) or `"image"`. |
+| `mode` | `string` | No | `"video"` (default) or `"image"`. A different value gives an error. |
 | `model` | `string` | No | Model name as Flow shows it, for example `"Nano Banana 3"`. Case, spaces, and hyphens do not matter, so `"nano-banana-3"` works. Omit it to keep the model of the project. If the name matches no option, the job fails with `model_not_found:<names>`. If it matches more than one option, the job fails with `model_ambiguous:<names>`. Use the full name then, for example `"Nano Banana 2.1"`. `flow_agent` `get_settings` lists the available models. |
 | `aspect` | `string` | No | Aspect ratio: `"16:9"` (default), `"9:16"`, or `"1:1"`. |
 | `count` | `integer` | No | Output batch count in `1..=4`. Default `2`. |

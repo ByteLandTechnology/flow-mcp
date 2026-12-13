@@ -32,7 +32,7 @@ const BATCH_GENERATION_RPC_IDS: &[&str] = &[
 pub(crate) struct GenerateParams {
     /// Text prompt for Google Flow.
     pub(crate) prompt: String,
-    /// Generation mode: "video" (default) or "image".
+    /// Generation mode: "video" (default) or "image". A different value gives an error.
     pub(crate) mode: Option<String>,
     /// Model name as Flow shows it, for example "Nano Banana 3". Omit it to keep the model of the project.
     pub(crate) model: Option<String>,
@@ -78,6 +78,8 @@ pub(crate) struct EditParams {
 struct AssetWaitSpec<'a> {
     /// Asset IDs already present before submission.
     before_ids: &'a HashSet<String>,
+    /// ID of the project that received the submission, when the page showed one.
+    project_id: Option<&'a str>,
     /// Optional existing tile `(asset_id, primary_media_id, url)` watched for replacement updates.
     watch_updated: Option<(&'a str, Option<&'a str>, Option<&'a str>)>,
     /// Target number of generated outputs in the batch.
@@ -88,18 +90,63 @@ struct AssetWaitSpec<'a> {
     submit_summary: &'a str,
 }
 
+/// Returns the settings mode (`"image"` or `"video"`) for the `mode` parameter of a job.
+///
+/// Fails for an unknown mode, so that a job does not start in video mode by mistake.
+pub(crate) fn generation_mode(raw: Option<&str>) -> Result<&'static str> {
+    match raw.unwrap_or("video").trim().to_ascii_lowercase().as_str() {
+        "image" | "character" | "scene" => Ok("image"),
+        "video" => Ok("video"),
+        other => anyhow::bail!("Unknown generation mode '{other}'. Use video or image."),
+    }
+}
+
+/// Fails when the settings panel did not apply a setting that the caller gave.
+///
+/// `setup` is the result of `setupGeneration`. A setting that the caller did not give
+/// uses a default value, and its status does not stop the job.
+fn ensure_given_settings(scene: &SceneParams, setup: &serde_json::Value) -> Result<()> {
+    let given = [
+        ("mode", scene.mode.clone()),
+        ("aspect", scene.aspect.clone()),
+        ("count", scene.count.map(|c| c.to_string())),
+        ("video_type", scene.video_type.clone()),
+        ("duration", scene.duration.clone()),
+        ("resolution", scene.resolution.clone()),
+    ];
+    let failed: Vec<String> = given
+        .iter()
+        .filter_map(|(key, value)| {
+            let value = value.as_deref()?;
+            let status = setup
+                .get("settings")
+                .and_then(|s| s.get(key))
+                .and_then(|v| v.as_str())?;
+            matches!(status, "mismatch" | "not_found")
+                .then(|| format!("{key} '{value}' ({status})"))
+        })
+        .collect();
+    anyhow::ensure!(
+        failed.is_empty(),
+        "setting_not_applied: Flow did not apply {}. The job did not submit and used no credits. \
+         Use a value that the settings panel shows for the selected model, or omit the parameter.",
+        failed.join(", ")
+    );
+    Ok(())
+}
+
 /// Configures generation controls, uploads reference frames, writes prompt text, and submits.
+///
+/// With `enforce_settings`, the job stops before the submit when the settings panel did
+/// not apply a setting that `scene` gives.
 async fn apply_generation_controls(
     engine: &ChromeEngine,
     scene: &SceneParams,
+    enforce_settings: bool,
 ) -> Result<serde_json::Value> {
     validate_local_files(scene.frames.as_deref(), "Reference image").await?;
 
-    let raw_mode = scene.mode.as_deref().unwrap_or("video");
-    let mode = match raw_mode {
-        "image" | "character" | "scene" => "image",
-        _ => "video",
-    };
+    let mode = generation_mode(scene.mode.as_deref())?;
     let aspect = scene.aspect.as_deref().unwrap_or("16:9");
     let model = scene
         .model
@@ -132,6 +179,9 @@ async fn apply_generation_controls(
                 .and_then(|v| v.as_str())
                 .unwrap_or("unknown")
         );
+    }
+    if enforce_settings {
+        ensure_given_settings(scene, &setup_res)?;
     }
 
     let res = engine
@@ -356,6 +406,16 @@ async fn wait_for_new_assets(
                 continue;
             }
         };
+        // The tiles of a different project are not outputs of this job.
+        if let (Some(want), Some(found)) = (spec.project_id, snap.project_id.as_deref())
+            && want != found
+        {
+            anyhow::bail!(
+                "project_changed: The page left project {want} and now shows project {found}. \
+                 Flow continues the submitted job in project {want}. Open that project and \
+                 list its assets to get the outputs. Do not submit the job again."
+            );
+        }
 
         let new_ones: Vec<FlowAsset> = snap
             .assets
@@ -562,11 +622,12 @@ pub(crate) async fn run_generation(
     };
     on_progress("preparing Flow UI".to_string());
     let snap = list_assets_with_project(engine).await?;
+    let submit_project = snap.project_id;
     let before: HashSet<String> = snap.assets.into_iter().map(|a| a.id).collect();
     let expected_count = scene.count.unwrap_or(2).clamp(1, 4) as usize;
 
     let mut net_rx = engine.subscribe_network().await?;
-    let submit_res = apply_generation_controls(engine, scene).await?;
+    let submit_res = apply_generation_controls(engine, scene, true).await?;
     let submit_summary = format_submit_progress("submitted generation", &submit_res);
     on_progress(submit_summary.clone());
 
@@ -574,6 +635,7 @@ pub(crate) async fn run_generation(
         engine,
         AssetWaitSpec {
             before_ids: &before,
+            project_id: submit_project.as_deref(),
             watch_updated: None,
             expected_count,
             timeout_secs: 420,
@@ -609,6 +671,7 @@ pub(crate) async fn run_edit(
     let target = match_one_asset(&snap.assets, match_str, true)?
         .cloned()
         .with_context(|| format!("No asset matches '{}' for edit", match_str))?;
+    let submit_project = snap.project_id.clone();
     let before: HashSet<String> = snap.assets.into_iter().map(|a| a.id).collect();
 
     let label = if target.name.is_empty() {
@@ -693,7 +756,8 @@ pub(crate) async fn run_edit(
         ..Default::default()
     };
     let mut net_rx = engine.subscribe_network().await?;
-    let submit_res = apply_generation_controls(engine, &scene).await?;
+    // The edit job selects these settings, and the edit page does not show all of them.
+    let submit_res = apply_generation_controls(engine, &scene, false).await?;
     let submit_summary = format_submit_progress("submitted edit", &submit_res);
     on_progress(submit_summary.clone());
 
@@ -701,6 +765,7 @@ pub(crate) async fn run_edit(
         engine,
         AssetWaitSpec {
             before_ids: &before,
+            project_id: submit_project.as_deref(),
             watch_updated: Some((
                 target.id.as_str(),
                 target.primary_media_id.as_deref(),

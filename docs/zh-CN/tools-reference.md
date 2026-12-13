@@ -143,6 +143,8 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 列出、创建、打开、重命名或删除 Google Flow 项目。
 
+`"list"` 与 `"delete"` 使用 Flow 首页。操作完成后，页面会重新打开之前打开的项目，除非该项目就是被删除的项目。如果项目未能重新打开，结果中会有 `restore_error` 字段。媒体任务或 Agent 轮次运行期间，`flow_projects` 与 `flow_new_project` 会失败，因为它们会让页面离开该任务所在的项目。
+
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `action` | `string` | 否 | `"list"`（默认）、`"create"`、`"open"`、`"rename"` 或 `"delete"`。 |
@@ -223,10 +225,12 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 在 `JobQueue` 上入队 Veo 视频或 Imagen 图像生成任务。返回 `JobView`。
 
+提交前，`flow-mcp` 会回读设置面板。如果面板没有显示你为 `mode`、`aspect`、`count`、`video_type`、`duration` 或 `resolution` 指定的值，或者面板标记了另一个值为已选，任务会以 `setting_not_applied` 失败，并且不消耗积分。省略的参数不会引起这个错误。如果任务等待输出期间页面离开了项目，任务会以 `project_changed` 失败。Flow 会继续执行已提交的任务，所以请打开该项目并列出资产，不要再次提交任务。
+
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `prompt` | `string` | 是 | `flow-mcp` 发送给 Google Flow 的文本提示词。 |
-| `mode` | `string` | 否 | `"video"`（默认）或 `"image"`。 |
+| `mode` | `string` | 否 | `"video"`（默认）或 `"image"`。其他值会返回错误。 |
 | `model` | `string` | 否 | Flow 界面显示的模型名称，例如 `"Nano Banana 3"`。不区分大小写，空格和连字符也不影响匹配，所以 `"nano-banana-3"` 可用。不设置时沿用项目当前的模型。名称匹配不到任何选项时，任务以 `model_not_found:<名称列表>` 失败；匹配到多个选项时，任务以 `model_ambiguous:<名称列表>` 失败，此时请使用完整名称，例如 `"Nano Banana 2.1"`。`flow_agent` 的 `get_settings` 会列出可用模型。 |
 | `aspect` | `string` | 否 | 画面比例：`"16:9"`（默认）、`"9:16"` 或 `"1:1"`。 |
 | `count` | `integer` | 否 | 输出批次数量，范围 `1..=4`。默认 `2`。 |

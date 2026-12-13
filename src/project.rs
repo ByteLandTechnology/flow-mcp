@@ -605,6 +605,18 @@ async fn run_projects_op(engine: &ChromeEngine, req: Value) -> Result<Value> {
     engine.call_flow_async("projectsOp", json!([req])).await
 }
 
+/// Fails with `what` and the error code of `res` when a `projectsOp` result is not ok.
+fn ensure_op_ok(res: &Value, what: &str) -> Result<()> {
+    anyhow::ensure!(
+        res.get("ok").and_then(Value::as_bool) == Some(true),
+        "{what}: {}",
+        res.get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+    );
+    Ok(())
+}
+
 /// Navigates to the signed-in Google Flow home page.
 async fn open_signed_in_home_page(engine: &ChromeEngine) -> Result<()> {
     engine.ensure_page().await?;
@@ -619,14 +631,7 @@ async fn open_signed_in_home_page(engine: &ChromeEngine) -> Result<()> {
 async fn list_projects(engine: &ChromeEngine) -> Result<Value> {
     open_signed_in_home_page(engine).await?;
     let res = run_projects_op(engine, json!({ "action": "list" })).await?;
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to list Flow projects: {}",
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_op_ok(&res, "Failed to list Flow projects")?;
     Ok(res)
 }
 
@@ -787,14 +792,7 @@ async fn rename_project(engine: &ChromeEngine, id: Option<&str>, title: &str) ->
         ensure_flow_store(engine).await?;
     }
     let res = run_projects_op(engine, json!({ "action": "set_title", "title": trimmed })).await?;
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to rename project: {}",
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_op_ok(&res, "Failed to rename project")?;
     let confirmed_title = confirm_project_title(engine, trimmed).await?;
     let cur = engine.current_url().await.unwrap_or_default();
     Ok(json!({
@@ -839,24 +837,53 @@ async fn delete_project(
         json!({ "action": "delete", "project_id": id, "title": title }),
     )
     .await?;
-    if res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        anyhow::bail!(
-            "Failed to delete project: {}",
-            res.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-        );
-    }
+    ensure_op_ok(&res, "Failed to delete project")?;
     let deleted_id = res.get("deleted_id").and_then(Value::as_str).or(id);
     confirm_project_deleted(engine, deleted_id, title, before_matches).await?;
     Ok(res)
+}
+
+/// Returns the ID of the project that the page shows, when a project is open.
+async fn open_project_id(engine: &ChromeEngine) -> Option<String> {
+    let url = engine.current_url().await.ok()?;
+    project_id_from_url(&url)
+}
+
+/// Opens project `prior` again after `res` left the page on the Flow home page.
+///
+/// A job that starts on the home page enters the first project that the page shows.
+/// Thus the page must return to the project that the caller opened. When the project does
+/// not open, the result gets a `restore_error` field. A deleted project does not open again.
+async fn reopen_project(
+    engine: &ChromeEngine,
+    prior: Option<String>,
+    res: Result<Value>,
+) -> Result<Value> {
+    let mut value = res?;
+    let deleted = value.get("deleted_id").and_then(Value::as_str);
+    let Some(pid) = prior.filter(|pid| deleted != Some(pid.as_str())) else {
+        return Ok(value);
+    };
+    if let Err(e) = open_project(engine, Some(&pid), None).await
+        && let Some(obj) = value.as_object_mut()
+    {
+        obj.insert(
+            "restore_error".to_string(),
+            json!(format!("Failed to open project {pid} again: {e:#}")),
+        );
+    }
+    Ok(value)
 }
 
 /// Dispatches `flow_projects` actions (`list`, `create`, `open`, `rename`, `delete`).
 pub(crate) async fn handle_projects(engine: &ChromeEngine, req: ProjectsParams) -> Result<Value> {
     let action = req.action.as_deref().unwrap_or("list").trim();
     match action {
-        "list" => list_projects(engine).await,
+        "list" => {
+            let prior = open_project_id(engine).await;
+            let listed = list_projects(engine).await;
+            reopen_project(engine, prior, listed).await
+        }
         "create" => create_project(engine, req.title.as_deref()).await,
         "open" => open_project(engine, req.id.as_deref(), req.title.as_deref()).await,
         "rename" => {
@@ -866,7 +893,11 @@ pub(crate) async fn handle_projects(engine: &ChromeEngine, req: ProjectsParams) 
                 .ok_or_else(|| anyhow::anyhow!("`title` is required for action \"rename\""))?;
             rename_project(engine, req.id.as_deref(), title).await
         }
-        "delete" => delete_project(engine, req.id.as_deref(), req.title.as_deref()).await,
+        "delete" => {
+            let prior = open_project_id(engine).await;
+            let deleted = delete_project(engine, req.id.as_deref(), req.title.as_deref()).await;
+            reopen_project(engine, prior, deleted).await
+        }
         other => anyhow::bail!("Unknown project action: {}", other),
     }
 }
