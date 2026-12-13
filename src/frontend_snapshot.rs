@@ -504,10 +504,6 @@ pub(crate) async fn capture(page: LivePage) -> Result<()> {
 
     let saved_html = without_session_data(&page.html, &page.build)
         .context("The Flow page does not state its session data")?;
-    let dir = frontend_snapshots_dir().join(&page.build);
-    write_private_file_atomic(&dir.join(PAGE_FILE), saved_html.as_bytes())?;
-    write_private_file_atomic(&dir.join(BASE_FILE), base.as_bytes())?;
-    write_private_file_atomic(&dir.join(MODULES_FILE), bundle.as_bytes())?;
     let manifest = Manifest {
         build: page.build,
         page_url: page.url,
@@ -520,9 +516,20 @@ pub(crate) async fn capture(page: LivePage) -> Result<()> {
             .map(|elapsed| elapsed.as_secs())
             .unwrap_or(0),
     };
+    tokio::task::spawn_blocking(move || save_snapshot(&manifest, &saved_html, &base, &bundle))
+        .await
+        .context("The snapshot write task did not complete")?
+}
+
+/// Writes the files of one snapshot, the manifest last, and removes the snapshots over the limit.
+fn save_snapshot(manifest: &Manifest, page: &str, base: &str, modules: &str) -> Result<()> {
+    let dir = frontend_snapshots_dir().join(&manifest.build);
+    write_private_file_atomic(&dir.join(PAGE_FILE), page.as_bytes())?;
+    write_private_file_atomic(&dir.join(BASE_FILE), base.as_bytes())?;
+    write_private_file_atomic(&dir.join(MODULES_FILE), modules.as_bytes())?;
     write_private_file_atomic(
         &dir.join(MANIFEST_FILE),
-        serde_json::to_string_pretty(&manifest)?.as_bytes(),
+        serde_json::to_string_pretty(manifest)?.as_bytes(),
     )?;
     prune();
     Ok(())

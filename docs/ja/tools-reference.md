@@ -119,7 +119,7 @@ Google Flow 認証状態、アクティブプロジェクト、`JobQueue`、SQLi
 
 Google Flow のどのページでも、`flow.frontend` に `build`（Flow フロントエンドのビルドラベル。`null` の場合あり）、`ok`、`checks`、`operations` が入ります。各チェックには `name`、`ok`、`detail` があり、ページやプロジェクトを変更しません。`operations` は 7 つの管理対象操作（`agent_chat`、`agent_attachments`、`agent_settings`、`project_upload`、`collection_write`、`character_bio`、`asset_trash_store`）を報告し、それぞれに `ok` と `failed_checks` が含まれます。`/project/<id>` 以外のページでは、現在の Flow ビルドが 7 つの操作すべてで検証済みかどうかを確認します。`/project/<id>` 内では、ランタイムのプロジェクト store、メディアタイルの URL、および Agent とアップロードのエクスポートとページサービスも確認します。トップレベルの `ok` は、ビルドが検証済みで、すべてのチェックに合格し、7 つの操作すべてが `ok` になったときにのみ `true` になります。
 
-`frontend_pin` には `enabled` が入ります。固定が有効な場合は、`live_build`（Google が最後に配信したビルドラベル。`null` の場合あり）、`pinned_build`（現在ページリクエストに応答している保存済みビルド。`null` の場合あり）、`snapshots`（保存済みビルドラベル。新しい順）、`capturing`（`flow-mcp` が保存中のビルド。`null` の場合あり）、`last_error` も入ります。`frontend_snapshots_dir` はスナップショットのディレクトリです。[フロントエンドの固定](#フロントエンドの固定)を参照してください。
+`frontend_pin` には `enabled` が入ります。固定が有効な場合は、`live_build`（Google が最後に配信したビルドラベル。`null` の場合あり）、`pinned_build`（現在ページリクエストに応答している保存済みビルド。`null` の場合あり）、`snapshots`（保存済みビルドラベル。新しい順）、`capturing`（`flow-mcp` が保存中のビルド。`null` の場合あり）、`last_error`、`skip_reason`、`script_misses` も入ります。`skip_reason` は、未検証ビルドの最新のページが保存済みビルドに置き換わらなかった理由を示します。値は `no_build_label`、`signed_out`、`no_snapshot` のいずれかで、それぞれ説明文が続きます。ライブビルドが検証済みの場合、またはページが固定されている場合は `null` です。`script_misses` は、固定されたページでスナップショットに含まれていなかったスクリプトリクエストの数です。`frontend_snapshots_dir` はスナップショットのディレクトリです。[フロントエンドの固定](#フロントエンドの固定)を参照してください。
 
 ### `flow_login`
 

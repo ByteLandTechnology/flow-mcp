@@ -119,7 +119,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 在任意 Google Flow 页面上，`flow.frontend` 包含 `build`（Flow 前端构建标签，可能为 `null`）、`ok`、`checks` 和 `operations`。每个检查项含 `name`、`ok` 和 `detail`，检查不会修改页面或项目。`operations` 报告全部七项受管操作（`agent_chat`、`agent_attachments`、`agent_settings`、`project_upload`、`collection_write`、`character_bio` 和 `asset_trash_store`，每项均包含 `ok` 和 `failed_checks`）。在 `/project/<id>` 以外的 Flow 页面上，`flow.frontend` 检查当前线上构建是否已验证并覆盖全部七项操作；在 `/project/<id>` 项目页内，它还会检查运行时项目 store、媒体资产 URL 以及 Agent 与上传导出符号和页面服务。顶层 `ok` 仅在构建已验证、全部检查通过且七项操作均为 `ok: true` 时才为 `true`。
 
-`frontend_pin` 包含 `enabled`。固定功能启用时，它还包含 `live_build`（Google 最近一次提供的构建标签，可能为 `null`）、`pinned_build`（当前应答页面请求的已保存构建，可能为 `null`）、`snapshots`（已保存的构建标签，从新到旧）、`capturing`（`flow-mcp` 正在保存的构建，可能为 `null`）和 `last_error`。`frontend_snapshots_dir` 是快照目录。参见[前端固定](#前端固定)。
+`frontend_pin` 包含 `enabled`。固定功能启用时，它还包含 `live_build`（Google 最近一次提供的构建标签，可能为 `null`）、`pinned_build`（当前应答页面请求的已保存构建，可能为 `null`）、`snapshots`（已保存的构建标签，从新到旧）、`capturing`（`flow-mcp` 正在保存的构建，可能为 `null`）、`last_error`、`skip_reason` 和 `script_misses`。`skip_reason` 说明最近一个未验证构建的页面为什么没有换成已保存的构建：`no_build_label`、`signed_out` 或 `no_snapshot`，后面各带一句说明。线上构建已验证或页面已固定时，它为 `null`。`script_misses` 是已固定页面上快照未包含的脚本请求数。`frontend_snapshots_dir` 是快照目录。参见[前端固定](#前端固定)。
 
 ### `flow_login`
 

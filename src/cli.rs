@@ -446,10 +446,16 @@ async fn check_flow_build_in_engine(engine: &ChromeEngine) -> Value {
                     );
                 }
                 if let Some(build) = probe.get("build").and_then(Value::as_str) {
+                    let pin = engine.frontend_pin_status();
+                    let skip = pin
+                        .get("skip_reason")
+                        .and_then(Value::as_str)
+                        .map(|reason| format!("; front-end pin: {reason}"))
+                        .unwrap_or_default();
                     return check(
                         "flow-build",
                         "fail",
-                        format!("Unverified Google Flow build ({build})"),
+                        format!("Unverified Google Flow build ({build}){skip}"),
                     );
                 }
                 last_err = None;

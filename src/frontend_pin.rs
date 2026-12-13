@@ -37,6 +37,10 @@ struct PinState {
     capturing: Option<String>,
     /// Message of the newest capture or pin failure.
     last_error: Option<String>,
+    /// Reason why the newest page document did not get a saved build, when the pin did not confirm a verified live build.
+    skip_reason: Option<String>,
+    /// Number of script requests on pinned pages that the snapshot did not hold.
+    script_misses: u64,
 }
 
 /// Saves verified Flow front-end builds and pins pages to them.
@@ -76,22 +80,18 @@ impl FrontendPin {
 
     /// Returns the pin state for `flow_status`.
     pub(crate) fn status(&self) -> Value {
-        let (live, pinned, capturing, last_error) = match self.state.lock() {
-            Ok(state) => (
-                state.live_build.clone(),
-                state.pinned_build.clone(),
-                state.capturing.clone(),
-                state.last_error.clone(),
-            ),
-            Err(_) => (None, None, None, None),
+        let Ok(state) = self.state.lock() else {
+            return json!({ "enabled": true, "last_error": "The pin state is not available" });
         };
         json!({
             "enabled": true,
-            "live_build": live,
-            "pinned_build": pinned,
+            "live_build": state.live_build,
+            "pinned_build": state.pinned_build,
             "snapshots": snapshot_builds(),
-            "capturing": capturing,
-            "last_error": last_error,
+            "capturing": state.capturing,
+            "last_error": state.last_error,
+            "skip_reason": state.skip_reason,
+            "script_misses": state.script_misses,
         })
     }
 
@@ -211,6 +211,10 @@ impl PagePin {
     ) -> Result<bool> {
         let live_html = response_body(cdp, request_id).await?;
         let Some(info) = inspect_page(&live_html) else {
+            let page = url.split(['?', '#']).next().unwrap_or(url);
+            self.skip(format!(
+                "no_build_label: The page document at {page} shows no Flow build label, so the pin cannot compare the build."
+            ));
             return Ok(false);
         };
         let headers = response_headers(params);
@@ -219,7 +223,9 @@ impl PagePin {
 
         if is_verified_build(&info.build) {
             self.set_pinned(None);
-            if info.signed_in && !has_snapshot(&info.build) {
+            self.shared.update(|state| state.skip_reason = None);
+            let build = info.build.clone();
+            if info.signed_in && !off_runtime(move || has_snapshot(&build)).await? {
                 self.shared.start_capture(LivePage {
                     build: info.build,
                     url: url.to_string(),
@@ -231,21 +237,29 @@ impl PagePin {
             return Ok(false);
         }
 
-        let snapshot = if info.signed_in {
-            latest_verified()
-        } else {
-            None
-        };
-        let Some(snapshot) = snapshot else {
+        if !info.signed_in {
+            self.skip(format!(
+                "signed_out: The live build {} is not verified. The pin does not answer a page that is signed out.",
+                info.build
+            ));
+            return Ok(false);
+        }
+        let Some(snapshot) = off_runtime(latest_verified).await?.map(Arc::new) else {
+            self.skip(format!(
+                "no_snapshot: The live build {} is not verified, and no snapshot of a verified build is saved.",
+                info.build
+            ));
             return Ok(false);
         };
-        let saved_html = snapshot.page_html()?;
+        let reader = Arc::clone(&snapshot);
+        let saved_html = off_runtime(move || reader.page_html()).await??;
         let html = pinned_html(&saved_html, &live_html, &snapshot.manifest.page_url, url)
             .context("Failed to merge the saved Flow page with the live session")?;
         let mut response_headers = snapshot.manifest.page_headers.clone();
         response_headers.extend(headers.into_iter().filter(is_cookie));
 
-        self.set_pinned(Some(Arc::new(snapshot)));
+        self.set_pinned(Some(snapshot));
+        self.shared.update(|state| state.skip_reason = None);
         // Chrome answers a cached script without a request, so the cache stays off on a pinned page.
         // Chrome replies to this command only after the paused request continues, so the two calls run together.
         let cache_off = cdp.call(
@@ -276,7 +290,8 @@ impl PagePin {
             },
         ];
         if url == snapshot.manifest.base_url {
-            let script = snapshot.base_with_modules()?;
+            let reader = Arc::clone(&snapshot);
+            let script = off_runtime(move || reader.base_with_modules()).await??;
             fulfill(cdp, request_id, &headers, &script).await?;
             return Ok(true);
         }
@@ -284,8 +299,22 @@ impl PagePin {
             fulfill(cdp, request_id, &headers, EMPTY_SCRIPT.as_bytes()).await?;
             return Ok(true);
         }
+        // The request continues to the network, so the page can get a script of a different build.
+        self.shared.update(|state| state.script_misses += 1);
         Ok(false)
     }
+
+    /// Records why the newest page document did not get a saved build. The snapshot of this page does not change.
+    fn skip(&self, reason: String) {
+        self.shared.update(|state| state.skip_reason = Some(reason));
+    }
+}
+
+/// Runs a file system read of the snapshot directory off the async worker threads.
+async fn off_runtime<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static) -> Result<T> {
+    tokio::task::spawn_blocking(read)
+        .await
+        .context("A snapshot file task did not complete")
 }
 
 /// Returns true when `header` sets a cookie.

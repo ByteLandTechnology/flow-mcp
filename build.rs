@@ -64,12 +64,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 /// `cargo xtask contracts` makes sure that `VERIFIED_BUILDS` registers each of these entries.
 fn write_verified_builds(manifest_dir: &Path, out_dir: &Path) -> Result<(), Box<dyn Error>> {
     const ENTRY_START: &str = "[\"boq_labs-ai-sandbox-frontend_";
+    const ENTRY_TYPE: &str = ": FrontendBuildEntry =";
     let mut labels = Vec::new();
     for name in ts_file_names(manifest_dir)? {
         if !name.starts_with("frontend_") {
             continue;
         }
         let source = fs::read_to_string(manifest_dir.join("ts").join(&name))?;
+        let mut found = 0;
         let mut rest = source.as_str();
         while let Some(at) = rest.find(ENTRY_START) {
             rest = &rest[at + 2..];
@@ -77,9 +79,18 @@ fn write_verified_builds(manifest_dir: &Path, out_dir: &Path) -> Result<(), Box<
                 break;
             };
             let label = &rest[..end];
+            found += 1;
             if !labels.iter().any(|known| known == label) {
                 labels.push(label.to_string());
             }
+        }
+        // A label in a different notation would be absent from the Rust list with no compile error.
+        let entries = source.matches(ENTRY_TYPE).count();
+        if found != entries {
+            return Err(format!(
+                "ts/{name}: found {found} build labels for {entries} FrontendBuildEntry constants; put the label directly after the opening bracket of each entry"
+            )
+            .into());
         }
     }
     if labels.is_empty() {
