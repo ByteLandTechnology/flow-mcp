@@ -44,7 +44,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 - **固定**：已登录的 Flow 页面加载未验证的构建时，`flow-mcp` 用最新保存的已验证构建应答该页面的页面请求和脚本请求。固定后的页面使用线上页面的会话值和 Cookie，发往 Flow 后端的请求照常发送给 Google。固定页面上 Chrome 缓存处于关闭状态。
 - **状态**：`flow_status` 的 `frontend_pin` 字段显示状态。在固定页面上，`flow.frontend.build` 是保存的构建，`flow-mcp doctor` 把 `flow-build` 报告为 `warn` 并给出两个构建标签。
 - **限制**：固定需要快照，因此新安装在加载过一个已验证构建之前无法固定页面。未登录的页面不会被固定。如果 Flow 后端不再支持保存的前端，工具可能失败，此时请升级 `flow-mcp`。
-- **未验证的构建**：页面运行未验证的构建、并且固定功能没有换成已保存的构建时，每个会改动数据的操作都会在改动页面之前以 `unsupported_front_end` 失败，并且不消耗积分。这适用于媒体、角色和视频任务，以及 `flow_new_project`、`flow_projects`（`create`、`rename`、`delete`）、`flow_assets`（`upload`）、`flow_rename`、`flow_trash`、`flow_scenes` 和 `flow_collections`（除 `list` 外的每个操作）、`flow_video`（`trim`）。`flow-mcp` 不会用其他构建的名称去执行这些操作。请更新 `flow-mcp` 以支持新的构建。
+- **未验证的构建**：页面运行未验证的构建、并且固定功能没有换成已保存的构建时，每个会改动数据的操作都会在改动页面之前以 `unsupported_front_end` 失败，并且不消耗积分。这适用于媒体、角色和视频任务，以及 `flow_new_project`、`flow_projects`（`create`、`rename`、`delete`）、`flow_assets`（`upload`）、`flow_rename`、`flow_trash`、`flow_scenes` 和 `flow_collections`（除 `list` 外的每个操作）、`flow_video`（`trim`）。`flow-mcp` 不会用其他构建的名称去执行这些操作。读取项目内容的操作在这样的构建上也会以 `unsupported_front_end` 失败，因为每个构建的项目存储名称都不同：`flow_projects`（`open`）、`flow_assets`（`list`）和 `flow_download`。`flow_status` 和 `flow_projects`（`list`）仍可使用。请更新 `flow-mcp` 以支持新的构建。
 - **关闭**：使用 `--no-frontend-pin`（或 `FLOW_MCP_NO_FRONTEND_PIN=1`）启动 `flow-mcp`，可始终使用线上构建。验证新构建时请使用此选项。
 
 快照包含 Google 拥有的脚本，请勿公开发布。
