@@ -14,6 +14,7 @@ import {
 } from "./angular";
 import {
   closeSettingsAndMenus,
+  ensureEditComposer,
   ensureManualComposer,
   findLiveBasePromptBox,
   findProjectPageInstance,
@@ -187,7 +188,7 @@ export async function attachIngredients(cfg: GenerationConfig): Promise<unknown>
     }
   }
 
-  const initialTb = onEditPage ? findTextbox(true) : await ensureManualComposer();
+  const initialTb = onEditPage ? await ensureEditComposer() : await ensureManualComposer();
   if (!onEditPage && !initialTb) return { ok: false, error: "manual_prompt_not_ready" };
 
   if (ingredientTargets.length > 0 && !onEditPage) {

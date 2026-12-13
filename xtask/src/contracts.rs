@@ -103,146 +103,83 @@ const REQUIRED_AGENT_ATTACHMENT_EXPORTS: &[&str] = &[
     "confirmUpload",
 ];
 
-/// Modules with format constants that `ts/frontend_builds.ts` registers in `VERIFIED_BUILDS`.
-const BUILD_FORMAT_MODULES: &[&str] = &[
-    "ts/frontend_nov29.ts",
-    "ts/frontend_nov29_agent.ts",
-    "ts/frontend_nov29_settings.ts",
-    "ts/frontend_nov29_upload.ts",
-    "ts/frontend_dec01.ts",
-    "ts/frontend_dec01_agent.ts",
-    "ts/frontend_dec01_settings.ts",
-    "ts/frontend_dec01_upload.ts",
-    "ts/frontend_recent.ts",
-    "ts/frontend_dec02.ts",
-    "ts/frontend_dec02_agent.ts",
-    "ts/frontend_dec02_settings.ts",
-    "ts/frontend_dec02_upload.ts",
-    "ts/frontend_dec03.ts",
-    "ts/frontend_dec03_agent.ts",
-    "ts/frontend_dec03_settings.ts",
-    "ts/frontend_dec03_upload.ts",
-    "ts/frontend_dec04.ts",
-    "ts/frontend_dec04_agent.ts",
-    "ts/frontend_dec04_settings.ts",
-    "ts/frontend_dec04_upload.ts",
-    "ts/frontend_dec04b.ts",
-    "ts/frontend_dec04b_agent.ts",
-    "ts/frontend_dec04b_settings.ts",
-    "ts/frontend_dec04b_upload.ts",
-];
+/// File with the format types, the export lists, and `VERIFIED_BUILDS`.
+const BUILDS_REL: &str = "ts/frontend_builds.ts";
 
-/// Location of one list of build entries in the TypeScript sources.
-#[derive(Clone, Copy)]
-struct BuildList {
-    /// Text that starts the declaration of the list.
-    anchor: &'static str,
-    /// Text that comes immediately before the entry array literal.
-    start: &'static str,
-}
+/// Type of the one entry that the file of each build exports.
+const ENTRY_TYPE: &str = "FrontendBuildEntry";
+
+/// Format types with an `exports` map, and the keys that each map must define.
+const EXPORT_MAP_TYPES: &[(&str, &[&str])] = &[
+    ("AgentChatFormat", REQUIRED_AGENT_EXPORTS),
+    ("AgentSettingsFormat", REQUIRED_AGENT_SETTINGS_EXPORTS),
+    ("AgentAttachmentFormat", REQUIRED_AGENT_ATTACHMENT_EXPORTS),
+];
 
 /// Validates `VERIFIED_BUILDS`, export tables, and registered stores offline.
 pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
     let mut errors = Vec::new();
-    let builds_rel = "ts/frontend_builds.ts";
-    let builds_path = root.join(builds_rel);
-    let Ok(mut raw_builds) = fs::read_to_string(&builds_path) else {
-        errors.push(format!("{builds_rel}: cannot read Flow build definitions"));
+    let Ok(raw_builds) = fs::read_to_string(root.join(BUILDS_REL)) else {
+        errors.push(format!("{BUILDS_REL}: cannot read Flow build definitions"));
         return errors;
     };
-    for extra_rel in BUILD_FORMAT_MODULES {
-        match fs::read_to_string(root.join(extra_rel)) {
-            Ok(extra) => {
-                raw_builds.push('\n');
-                raw_builds.push_str(&extra);
-            }
-            Err(_) => errors.push(format!("{extra_rel}: cannot read Flow build formats")),
-        }
-    }
     let clean = strip_ts_comments(&raw_builds);
 
-    check_string_array(
-        builds_rel,
-        &clean,
-        "FRONTEND_OPERATIONS",
-        REQUIRED_OPERATIONS,
-        &mut errors,
-    );
-    check_string_array(
-        builds_rel,
-        &clean,
-        "AGENT_EXPORTS",
-        REQUIRED_AGENT_EXPORTS,
-        &mut errors,
-    );
-    check_string_array(
-        builds_rel,
-        &clean,
-        "AGENT_SETTINGS_EXPORTS",
-        REQUIRED_AGENT_SETTINGS_EXPORTS,
-        &mut errors,
-    );
-    check_string_array(
-        builds_rel,
-        &clean,
-        "AGENT_ATTACHMENT_EXPORTS",
-        REQUIRED_AGENT_ATTACHMENT_EXPORTS,
-        &mut errors,
-    );
-
-    check_typed_export_maps(
-        builds_rel,
-        &clean,
-        "AgentChatFormat",
-        REQUIRED_AGENT_EXPORTS,
-        &mut errors,
-    );
-    check_typed_export_maps(
-        builds_rel,
-        &clean,
-        "AgentSettingsFormat",
-        REQUIRED_AGENT_SETTINGS_EXPORTS,
-        &mut errors,
-    );
-    check_typed_export_maps(
-        builds_rel,
-        &clean,
-        "AgentAttachmentFormat",
-        REQUIRED_AGENT_ATTACHMENT_EXPORTS,
-        &mut errors,
-    );
-
-    let declared_stores = collect_typed_consts(&clean, "ProjectStoreFormat");
-    if declared_stores.is_empty() {
-        errors.push(format!(
-            "{builds_rel}: no ProjectStoreFormat constants found"
-        ));
+    for (const_name, expected) in [
+        ("FRONTEND_OPERATIONS", REQUIRED_OPERATIONS),
+        ("AGENT_EXPORTS", REQUIRED_AGENT_EXPORTS),
+        ("AGENT_SETTINGS_EXPORTS", REQUIRED_AGENT_SETTINGS_EXPORTS),
+        (
+            "AGENT_ATTACHMENT_EXPORTS",
+            REQUIRED_AGENT_ATTACHMENT_EXPORTS,
+        ),
+    ] {
+        check_string_array(BUILDS_REL, &clean, const_name, expected, &mut errors);
     }
 
-    let mut build_stores = check_verified_builds(
-        builds_rel,
-        &clean,
-        &declared_stores,
-        BuildList {
-            anchor: "const VERIFIED_BUILDS",
-            start: "new Map",
-        },
-        &mut errors,
-    );
-    build_stores.extend(check_verified_builds(
-        builds_rel,
-        &clean,
-        &declared_stores,
-        BuildList {
-            anchor: "const RECENT_BUILDS",
-            start: "= [",
-        },
-        &mut errors,
-    ));
-    for store in declared_stores.difference(&build_stores) {
+    let registered = registered_entries(&clean, &mut errors);
+    let mut declared = BTreeSet::new();
+    let mut labels = BTreeSet::new();
+    let mut export_maps = [0usize; EXPORT_MAP_TYPES.len()];
+    for rel in build_files(root, &mut errors) {
+        let Ok(raw) = fs::read_to_string(root.join(&rel)) else {
+            errors.push(format!("{rel}: cannot read Flow build formats"));
+            continue;
+        };
+        let clean_build = strip_ts_comments(&raw);
+        let entries = collect_typed_consts(&clean_build, ENTRY_TYPE);
+        if entries.is_empty() {
+            continue;
+        }
+        if entries.len() > 1 {
+            errors.push(format!("{rel}: a build file must hold one `{ENTRY_TYPE}`"));
+        }
+        for (count, (type_name, expected)) in export_maps.iter_mut().zip(EXPORT_MAP_TYPES) {
+            *count += check_typed_export_maps(&rel, &clean_build, type_name, expected, &mut errors);
+        }
+        for entry in entries {
+            if !registered.contains(&entry) {
+                errors.push(format!(
+                    "{rel}: `{entry}` is not in `VERIFIED_BUILDS` of {BUILDS_REL}"
+                ));
+            }
+            if let Some(label) = check_build_entry(&rel, &clean_build, &entry, &mut errors)
+                && !labels.insert(label.clone())
+            {
+                errors.push(format!("{rel}: build label `{label}` has two entries"));
+            }
+            declared.insert(entry);
+        }
+    }
+    for entry in registered.difference(&declared) {
         errors.push(format!(
-            "{builds_rel}: store `{store}` has no registered build"
+            "{BUILDS_REL}: `VERIFIED_BUILDS` lists `{entry}`, but no build file declares it"
         ));
+    }
+    for (count, (type_name, _)) in export_maps.iter().zip(EXPORT_MAP_TYPES) {
+        if *count == 0 {
+            errors.push(format!("ts/: no `{type_name}` constants found"));
+        }
     }
 
     let compat_rel = "ts/frontend_compatibility.ts";
@@ -258,6 +195,60 @@ pub(crate) fn check_flow_contracts(root: &Path) -> Vec<String> {
     }
 
     errors
+}
+
+/// Returns the sorted relative paths of the `ts/frontend_*.ts` files, except `BUILDS_REL`.
+fn build_files(root: &Path, errors: &mut Vec<String>) -> Vec<String> {
+    let Ok(dir) = fs::read_dir(root.join("ts")) else {
+        errors.push("ts/: cannot list the Flow build files".to_string());
+        return Vec::new();
+    };
+    let mut files: Vec<String> = dir
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.starts_with("frontend_") && name.ends_with(".ts"))
+        .map(|name| format!("ts/{name}"))
+        .filter(|rel| rel != BUILDS_REL)
+        .collect();
+    files.sort();
+    files
+}
+
+/// Returns the entry constants that `VERIFIED_BUILDS` lists.
+fn registered_entries(src: &str, errors: &mut Vec<String>) -> BTreeSet<String> {
+    let mut entries = BTreeSet::new();
+    let anchor = "const VERIFIED_BUILDS";
+    let Some(pos) = src.find(anchor) else {
+        errors.push(format!("{BUILDS_REL}: missing `{anchor}`"));
+        return entries;
+    };
+    let list = src[pos..]
+        .find("new Map")
+        .and_then(|map_pos| delimited_slice(src, pos + map_pos, b'[', b']'));
+    let Some((arr_body, _)) = list else {
+        errors.push(format!(
+            "{BUILDS_REL}: `VERIFIED_BUILDS` has no entry array literal"
+        ));
+        return entries;
+    };
+    for item in arr_body.split(',').map(str::trim) {
+        if item.is_empty() {
+            continue;
+        }
+        let is_ident = item.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if !is_ident {
+            errors.push(format!(
+                "{BUILDS_REL}: `VERIFIED_BUILDS` must list only entry constants, found `{item}`"
+            ));
+        } else if !entries.insert(item.to_string()) {
+            errors.push(format!(
+                "{BUILDS_REL}: `VERIFIED_BUILDS` lists `{item}` two times"
+            ));
+        }
+    }
+    if entries.is_empty() {
+        errors.push(format!("{BUILDS_REL}: `VERIFIED_BUILDS` must not be empty"));
+    }
+    entries
 }
 
 /// Replaces TypeScript comments with spaces while preserving string literals and newlines.
@@ -537,19 +528,16 @@ fn collect_typed_consts(src: &str, type_name: &str) -> BTreeSet<String> {
     names
 }
 
-/// Verifies `exports` maps on every constant of type `type_name`.
+/// Verifies `exports` maps on every constant of type `type_name`, and returns the number of constants.
 fn check_typed_export_maps(
     label: &str,
     src: &str,
     type_name: &str,
     expected: &[&str],
     errors: &mut Vec<String>,
-) {
+) -> usize {
     let consts = collect_typed_consts(src, type_name);
-    if consts.is_empty() {
-        errors.push(format!("{label}: no `{type_name}` constants found"));
-        return;
-    }
+    let count = consts.len();
     for name in consts {
         let needle = format!("const {name}: {type_name}");
         let Some(pos) = src.find(&needle) else {
@@ -589,104 +577,71 @@ fn check_typed_export_maps(
             }
         }
     }
+    count
 }
 
-/// Validates every entry in `VERIFIED_BUILDS` and returns referenced `projectStore` names.
-fn check_verified_builds(
+/// Validates the entry constant `entry` of one build file, and returns its build label.
+fn check_build_entry(
     label: &str,
     src: &str,
-    declared_stores: &BTreeSet<String>,
-    list: BuildList,
+    entry: &str,
     errors: &mut Vec<String>,
-) -> BTreeSet<String> {
-    let mut used_stores = BTreeSet::new();
-    let Some(pos) = src.find(list.anchor) else {
-        errors.push(format!("{label}: missing `{}`", list.anchor));
-        return used_stores;
+) -> Option<String> {
+    let needle = format!("const {entry}: {ENTRY_TYPE}");
+    let pos = src.find(&needle)?;
+    let Some((tuple_body, _)) = delimited_slice(src, pos + needle.len(), b'[', b']') else {
+        errors.push(format!("{label}: `{entry}` has no tuple literal"));
+        return None;
     };
-    let Some(map_pos) = src[pos..].find(list.start) else {
+    let tuple_strings = top_level_strings(tuple_body);
+    let Some(build_id) = tuple_strings.first() else {
+        errors.push(format!("{label}: `{entry}` has no build label string"));
+        return None;
+    };
+    if !build_id.starts_with("boq_labs-ai-sandbox-frontend_") {
         errors.push(format!(
-            "{label}: `{}` must initialize an entry array",
-            list.anchor
+            "{label}: invalid Flow build label `{build_id}` in `{entry}`"
         ));
-        return used_stores;
-    };
-    let Some((arr_body, _)) = delimited_slice(src, pos + map_pos, b'[', b']') else {
+    }
+    let Some((build_obj, _)) = delimited_slice(tuple_body, 0, b'{', b'}') else {
         errors.push(format!(
-            "{label}: `VERIFIED_BUILDS` has no entry array literal"
+            "{label}: build `{build_id}` has no configuration object"
         ));
-        return used_stores;
+        return Some(build_id.clone());
     };
-
-    let mut cursor = 0usize;
-    let mut build_count = 0usize;
-    while let Some((tuple_body, next_cursor)) = delimited_slice(arr_body, cursor, b'[', b']') {
-        cursor = next_cursor;
-        let tuple_strings = top_level_strings(tuple_body);
-        let Some(build_id) = tuple_strings.first() else {
-            errors.push(format!(
-                "{label}: `VERIFIED_BUILDS` entry has no build label string"
-            ));
-            continue;
-        };
-        if !build_id.starts_with("boq_labs-ai-sandbox-frontend_") {
-            errors.push(format!(
-                "{label}: invalid Flow build label `{build_id}` in `VERIFIED_BUILDS`"
-            ));
+    let fields = top_level_object_entries(build_obj);
+    let declared_stores = collect_typed_consts(src, "ProjectStoreFormat");
+    match fields.iter().find(|(k, _)| k == "projectStore") {
+        Some((_, store_ident)) if declared_stores.contains(store_ident.as_str()) => {
+            for store in declared_stores.iter().filter(|store| *store != store_ident) {
+                errors.push(format!("{label}: store `{store}` has no registered build"));
+            }
         }
-        let Some((build_obj, _)) = delimited_slice(tuple_body, 0, b'{', b'}') else {
+        Some((_, store_ident)) => errors.push(format!(
+            "{label}: build `{build_id}` references unknown projectStore `{store_ident}`"
+        )),
+        None => errors.push(format!("{label}: build `{build_id}` omits `projectStore`")),
+    }
+    let Some((_, ops_val)) = fields.iter().find(|(k, _)| k == "operations") else {
+        errors.push(format!("{label}: build `{build_id}` omits `operations`"));
+        return Some(build_id.clone());
+    };
+    let Some((ops_body, _)) = delimited_slice(ops_val, 0, b'{', b'}') else {
+        errors.push(format!(
+            "{label}: build `{build_id}` `operations` is not an object literal"
+        ));
+        return Some(build_id.clone());
+    };
+    let ops_entries = top_level_object_entries(ops_body);
+    let ops_keys: BTreeSet<&str> = ops_entries.iter().map(|(k, _)| k.as_str()).collect();
+    for op in REQUIRED_OPERATIONS {
+        if !ops_keys.contains(op) {
             errors.push(format!(
-                "{label}: build `{build_id}` in `VERIFIED_BUILDS` has no configuration object"
+                "{label}: build `{build_id}` omits operation `{op}`"
             ));
-            continue;
-        };
-        build_count += 1;
-        let fields = top_level_object_entries(build_obj);
-        match fields.iter().find(|(k, _)| k == "projectStore") {
-            Some((_, store_ident)) if declared_stores.contains(store_ident.as_str()) => {
-                used_stores.insert(store_ident.clone());
-            }
-            Some((_, store_ident)) => errors.push(format!(
-                "{label}: build `{build_id}` references unknown projectStore `{store_ident}`"
-            )),
-            None => errors.push(format!("{label}: build `{build_id}` omits `projectStore`")),
-        }
-        let Some((_, ops_val)) = fields.iter().find(|(k, _)| k == "operations") else {
-            errors.push(format!("{label}: build `{build_id}` omits `operations`"));
-            continue;
-        };
-        let Some((ops_body, _)) = delimited_slice(ops_val, 0, b'{', b'}') else {
-            errors.push(format!(
-                "{label}: build `{build_id}` `operations` is not an object literal"
-            ));
-            continue;
-        };
-        let ops_entries = top_level_object_entries(ops_body);
-        let ops_keys: BTreeSet<&str> = ops_entries.iter().map(|(k, _)| k.as_str()).collect();
-        let legacy = fields
-            .iter()
-            .any(|(key, value)| key == "legacy" && value == "true");
-        for op in REQUIRED_OPERATIONS {
-            if legacy
-                && !matches!(
-                    *op,
-                    "collection_write" | "asset_trash_store" | "character_bio"
-                )
-            {
-                continue;
-            }
-            if !ops_keys.contains(op) {
-                errors.push(format!(
-                    "{label}: build `{build_id}` in `VERIFIED_BUILDS` omits operation `{op}`"
-                ));
-            }
         }
     }
-
-    if build_count == 0 {
-        errors.push(format!("{label}: `VERIFIED_BUILDS` must not be empty"));
-    }
-    used_stores
+    Some(build_id.clone())
 }
 
 /// Verifies that `probeStore()` checks all seven managed operations and build verification.

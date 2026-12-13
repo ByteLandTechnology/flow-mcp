@@ -254,7 +254,7 @@ function projectPageOperationChecks(
 ): Partial<Record<keyof FrontendFormats, StoreProbeCheck[]>> {
   const projectId = /\/project\/([^/?#]+)/.exec(location.pathname)?.[1] ?? null;
   const verified = frontendBuild(build);
-  if (!projectId || !verified || verified.legacy || !document.querySelector("flow-project-page")) return {};
+  if (!projectId || !verified || !document.querySelector("flow-project-page")) return {};
   const formats = verified.operations;
   const namespace = readOwn(window, "default_AiSandboxAngularFrontend");
   const page = findProjectPage(formats.agent_chat, projectId);

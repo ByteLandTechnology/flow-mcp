@@ -47,6 +47,26 @@ export function findTextbox(editFlag: boolean): HTMLElement | null {
     composerTextbox(document, editFlag);
 }
 
+/** Opens the edit prompt of an image editor page that shows the tool pills first, and returns its textbox. */
+export async function ensureEditComposer(): Promise<HTMLElement | null> {
+  const found = findTextbox(true);
+  if (found) return found;
+  const pill = Array.from(
+    document.querySelectorAll("flow-editor-page button, flow-stage-action-pills button"),
+  ).find(
+    (button): button is HTMLElement =>
+      isVisibleEnabled(button) && /^(?:edit\s*)?edit$/i.test(elText(button).trim()),
+  );
+  if (!pill) return null;
+  pill.click();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const textbox = findTextbox(true);
+    if (textbox) return textbox;
+    await delay(100);
+  }
+  return null;
+}
+
 /** Closes the active Agent panel and waits for the manual prompt to become editable. */
 export async function ensureManualComposer(): Promise<HTMLElement | null> {
   const clicked = new WeakSet<HTMLElement>();
@@ -148,24 +168,12 @@ function isPromptBoxHost(cand: unknown): cand is PromptBoxHost {
   );
 }
 
-/** Finds the live `flow-prompt-box` host component instance. */
-export function findPromptBoxHost(projPage: ProjectPageInstance | null): PromptBoxHost | null {
-  if (projPage) {
-    const getHost =
-      typeof projPage.NF === "function"
-        ? projPage.NF
-        : typeof projPage.jQ === "function"
-          ? projPage.jQ
-          : null;
-    if (getHost) {
-      try {
-        const host = getHost.call(projPage);
-        if (isPromptBoxHost(host)) return host;
-      } catch {
-        // Fall through to LView scanning.
-      }
-    }
-  }
+/**
+ * Finds the live `flow-prompt-box` host component instance.
+ *
+ * The function only reads Angular views. It does not call methods of the project page, because the same minified name can be a method with side effects in a different build.
+ */
+export function findPromptBoxHost(_projPage: ProjectPageInstance | null): PromptBoxHost | null {
   const scanLvForHost = (lv: unknown): PromptBoxHost | null => {
     if (!Array.isArray(lv)) return null;
     for (const cand of lv) {
