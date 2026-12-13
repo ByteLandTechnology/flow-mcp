@@ -818,7 +818,7 @@ pub(crate) async fn set_local_files(
 
         // CDP file assignment can emit a trusted change event. Exclude that event from the
         // manual-file guard while this exact automation dispatch is active.
-        cdp.call("Runtime.callFunctionOn", json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s){s.automatingInputs.add(this);clearTimeout(s.automationTimer);s.automationTimer=setTimeout(()=>{s.automatingInputs=new WeakSet()},15000)}}", "returnByValue":true})).await?;
+        crate::browser_lifecycle::arm_automation_file(cdp, &object_id).await?;
         if let Some(engine) = mutation_engine {
             engine.mark_mutation();
         }
