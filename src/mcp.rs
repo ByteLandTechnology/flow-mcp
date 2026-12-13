@@ -73,7 +73,7 @@ impl FlowMcpServer {
     fn format_result<T: Serialize>(res: Result<T>) -> CallToolResult {
         match res {
             Ok(v) => Self::ok_json(&v),
-            Err(e) => CallToolResult::error(vec![ContentBlock::text(e.to_string())]),
+            Err(e) => CallToolResult::error(vec![ContentBlock::text(format!("{e:#}"))]),
         }
     }
 
@@ -86,7 +86,7 @@ impl FlowMcpServer {
         let (tx, rx) =
             tokio::sync::oneshot::channel::<std::result::Result<Vec<ContentBlock>, String>>();
         tokio::spawn(async move {
-            let payload = fut.await.map_err(|e| e.to_string());
+            let payload = fut.await.map_err(|e| format!("{e:#}"));
             let _ = tx.send(payload);
         });
 
@@ -346,7 +346,7 @@ impl ServerHandler for FlowMcpServer {
             .service
             .list_download_resources()
             .await
-            .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+            .map_err(|e| ErrorData::internal_error(format!("{e:#}"), None))?;
         let offset = match request.and_then(|p| p.cursor) {
             Some(c) => c.parse::<usize>().map_err(|_| {
                 ErrorData::invalid_params("Invalid pagination cursor for resources/list", None)

@@ -684,7 +684,7 @@ impl JobQueue {
                             Err(e) => {
                                 job.status = JobStatus::Failed;
                                 job.finished_at = Some(now_ms());
-                                job.error = Some(e.to_string());
+                                job.error = Some(format!("{e:#}"));
                                 job.progress = Some("failed".to_string());
                             }
                         }
