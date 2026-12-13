@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.14.2](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.14.1...v2.14.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **flow:** accept a null action in the tools that read it as an enum ([b28e23b](https://github.com/ByteLandTechnology/flow-mcp/commit/b28e23b1002c976bf7e48fa5e4ddb427a7e3c9eb))
+* **flow:** count only tiles with a URL when the tile check passes ([e3bfb24](https://github.com/ByteLandTechnology/flow-mcp/commit/e3bfb2419c1a3897e7615260fd08c4a5f51cdfdb))
+* **flow:** do not report a new job result as an unreadable tile ([bef3922](https://github.com/ByteLandTechnology/flow-mcp/commit/bef3922479388bd17f28a6041a35803021c05e5e))
+
 ## [2.14.1](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.14.0...v2.14.1) (2026-12-13)
 
 
