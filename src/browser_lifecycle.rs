@@ -28,7 +28,7 @@ const INPUT_PROBE: &str = r#"(() => {
  const automated = new WeakMap();
  const state = window.__flowMcpInput = {
    last:0, manualEvents:0, dirty:editors().some(node => Boolean(content(node).trim())),
-   manualFiles:new Map(), automatingInputs:new WeakMap(),
+   manualFiles:new Map(), automatingInputs:new WeakMap(), automationUncertain:0, automationDeadline:0,
    recordAutomation:node => {
      const value = content(node);
      if (value.length <= 131072) automated.set(node, value);
@@ -525,7 +525,7 @@ pub(crate) async fn arm_automation_file(cdp: &CdpConnection, object_id: &str) ->
     let marked = cdp
         .call(
             "Runtime.callFunctionOn",
-            json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s)s.automatingInputs.set(this,Date.now()+15000)}", "returnByValue":true}),
+            json!({"objectId": object_id, "functionDeclaration":"function(){const s=window.__flowMcpInput;if(s){s.automatingInputs.set(this,Date.now()+15000);s.automationUncertain+=1;s.automationDeadline=Date.now()+15000}}", "returnByValue":true}),
         )
         .await?;
     anyhow::ensure!(
@@ -590,6 +590,7 @@ pub(crate) async fn page_safe_to_park(
       const input = window.__flowMcpInput;
       if (!input) return 'Manual activity observer is unavailable';
       if (input.dirty) return 'Manual input needs review before parking';
+      if (input.automationUncertain > 0 && Date.now() > input.automationDeadline) return 'An automated file upload did not confirm cleanup';
       if (typeof input.hasManualFile !== 'function' || input.hasManualFile()) return 'A manually selected file needs review before parking';
       if (typeof input.hasUntrackedDraft !== 'function' || input.hasUntrackedDraft()) return 'An editable draft needs review before parking';
       if (Date.now() - input.last < {}) return 'Recent manual page activity';
