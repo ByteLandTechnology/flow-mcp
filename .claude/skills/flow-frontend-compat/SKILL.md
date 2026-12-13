@@ -21,11 +21,10 @@ The seven operations are `agent_settings`, `agent_chat`, `agent_attachments`, `p
 
 ## 2. Where the names live
 
-- `ts/frontend_builds.ts`: older builds and the `FrontendBuild` types. `VERIFIED_BUILDS` is a `Map`.
-- `ts/frontend_recent.ts`: the newest builds in `RECENT_BUILDS`. Add a new build here. Each file has a limit of 800 code lines, so move old builds out of `frontend_recent.ts` into `frontend_builds.ts` when it grows.
-- `ts/frontend_<mon><dd>.ts`, `_agent.ts`, `_settings.ts`, `_upload.ts`: one set of format files per build. Copy the set of the previous build and rename it.
-- `xtask/src/contracts.rs`: `BUILD_FORMAT_MODULES` lists every format file, and the checker reads both build lists. Add the new files there.
-- `ts/types.ts`: a comment names the range of supported builds. Update it.
+- `ts/frontend_builds.ts`: the `FrontendBuild` types and `VERIFIED_BUILDS`. `VERIFIED_BUILDS` is a `Map` that lists one entry constant for each build.
+- `ts/frontend_<mon><dd>.ts`: one file for each build. The file holds all format constants of the build and exports one `FrontendBuildEntry`, for example `DECEMBER_10_BUILD`. The format constants have the same names in each file (`STORE`, `SNAPSHOT`, `AGENT`, `AGENT_SETTINGS`, `ATTACHMENTS`, and others). Thus a `diff` of two build files shows only the names that changed.
+- To add a build, copy the file of the previous build. Change the build label and the name of the entry constant, write the new names, and add the entry constant to `VERIFIED_BUILDS`.
+- `build.rs` and `cargo xtask contracts` find the build files by the `ts/frontend_*.ts` file name. There is no other list of these files. The contract check fails if `VERIFIED_BUILDS` does not list an entry constant.
 - `ts/agent_chat.ts` and `ts/agent_settings.ts`: some wire keys are hard-coded (for example the `sessionId` payload key). Check them (section 5).
 
 ## 3. Get the bundles
@@ -51,7 +50,7 @@ Do the work in this order. Check each result on the live site (section 6). A wro
    - Wire payload keys, for example the `sessionId` key (`Fb` in one build and `Eb` in the next).
 8. Use live inspection for state that is not in the bundle. For the Angular store, find the LView `Map` with `Runtime.queryObjects` on `Map.prototype`. Read the real property names on the live object.
 
-Write the result into the new format files. Keep the same shape as the previous build. Add the build to `RECENT_BUILDS` with the same key as the build version (for example `20261202.00`).
+Write the result into the file of the new build. Keep the same shape as the previous build. Use the full build label as the key of the entry (for example `boq_labs-ai-sandbox-frontend_20261210.17_p3`), and add the entry constant to `VERIFIED_BUILDS`.
 
 ## 5. Symptom to field
 
