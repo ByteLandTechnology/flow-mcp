@@ -250,6 +250,7 @@ pub(crate) async fn handle_scenes(
                 "asset_ids": asset_ids,
                 "name": req.name,
             });
+            engine.mark_mutation();
             let res = engine.call_flow_async("sceneOp", json!([payload])).await?;
             if res.get("ok").and_then(Value::as_bool) != Some(true) {
                 let err = runtime_scene_error(res);
@@ -282,6 +283,7 @@ pub(crate) async fn handle_scenes(
                 "asset_ids": asset_ids,
                 "position": req.position,
             });
+            engine.mark_mutation();
             let res = match engine.call_flow_async("sceneOp", json!([payload])).await {
                 Ok(res) => res,
                 Err(error) if write_could_have_happened(&error) => match project_id {
@@ -329,6 +331,7 @@ pub(crate) async fn trim_video(
         "start_seconds": start_seconds,
         "end_seconds": end_seconds,
     });
+    engine.mark_mutation();
     let mut res = engine.call_flow_async("videoOp", json!([payload])).await?;
     ensure_runtime_ok(&res, &format!("Failed to trim video '{}'", target.id))?;
     let (confirmed_start, confirmed_end) =
@@ -368,6 +371,9 @@ pub(crate) async fn run_video_extend(
         "scene_id": scene_id,
         "prompt": prompt,
     });
+    if scene_id.is_none() {
+        engine.mark_mutation();
+    }
     let mut res = engine
         .call_flow_async("videoOp", json!([req_payload]))
         .await?;
@@ -407,7 +413,13 @@ pub(crate) async fn run_video_extend(
         .map(|asset| (asset.id.clone(), ClipBaseline::from_asset(asset)))
         .collect();
     let mut net_rx = engine.subscribe_network().await?;
-    engine.click_mutation(point).await?;
+    anyhow::ensure!(
+        point.get("x").and_then(Value::as_f64).is_some()
+            && point.get("y").and_then(Value::as_f64).is_some(),
+        "Video extend submit button has no valid click point"
+    );
+    engine.mark_mutation();
+    engine.click_point(point).await?;
 
     on_progress("extending video in Flow scene editor".to_string());
     let deadline = Instant::now() + Duration::from_secs(420);

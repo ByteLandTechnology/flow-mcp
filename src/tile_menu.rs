@@ -128,7 +128,12 @@ async fn dismiss_overlay(engine: &ChromeEngine) {
 /// Hovers the tile that `loc` describes, opens its "More options" menu, and clicks the menu item `item`.
 ///
 /// Returns false when the page does not show the tile, the menu, or the menu item. It closes the menu in that case.
-async fn click_menu_item_at(engine: &ChromeEngine, loc: &Value, item: &str) -> Result<bool> {
+async fn click_menu_item_at(
+    engine: &ChromeEngine,
+    loc: &Value,
+    item: &str,
+    mutation: bool,
+) -> Result<bool> {
     if !is_ok(loc) {
         return Ok(false);
     }
@@ -149,6 +154,9 @@ async fn click_menu_item_at(engine: &ChromeEngine, loc: &Value, item: &str) -> R
         let point = engine
             .call_flow_js("locatePoint", json!([{ "by": "menuitem", "name": item }]))
             .await?;
+        if mutation {
+            engine.mark_mutation();
+        }
         if engine.click_point(&point).await? {
             return Ok(true);
         }
@@ -159,9 +167,14 @@ async fn click_menu_item_at(engine: &ChromeEngine, loc: &Value, item: &str) -> R
 }
 
 /// Opens the "More options" menu of tile `id` and clicks the menu item `item`.
-async fn click_tile_menu_item(engine: &ChromeEngine, id: &str, item: &str) -> Result<bool> {
+async fn click_tile_menu_item(
+    engine: &ChromeEngine,
+    id: &str,
+    item: &str,
+    mutation: bool,
+) -> Result<bool> {
     let loc = tile_dom_op(engine, "locate", id).await?;
-    click_menu_item_at(engine, &loc, item).await
+    click_menu_item_at(engine, &loc, item, mutation).await
 }
 
 /// Page view to restore after an operation: `Some(collection ID)`, with an empty ID for the main grid.
@@ -208,7 +221,7 @@ async fn restore_view(engine: &ChromeEngine, saved: SavedView) {
 ///
 /// Returns false when the page does not show the tile, the menu, or the menu item, so that the caller can use the store mutation.
 async fn trash_in_view(engine: &ChromeEngine, id: &str) -> Result<bool> {
-    if !click_tile_menu_item(engine, id, TRASH_MENU_ITEM).await? {
+    if !click_tile_menu_item(engine, id, TRASH_MENU_ITEM, true).await? {
         return Ok(false);
     }
     if wait_trashed(engine, id, 40).await {
@@ -262,13 +275,14 @@ async fn type_rename(engine: &ChromeEngine, name: &str) -> Result<bool> {
         dismiss_overlay(engine).await;
         return Ok(false);
     }
+    engine.mark_mutation();
     press_enter(engine).await?;
     Ok(true)
 }
 
 /// Renames a media tile in the current view through the "Rename" item of its menu.
 async fn rename_in_view(engine: &ChromeEngine, id: &str, name: &str) -> Result<bool> {
-    if !click_tile_menu_item(engine, id, RENAME_MENU_ITEM).await? {
+    if !click_tile_menu_item(engine, id, RENAME_MENU_ITEM, false).await? {
         return Ok(false);
     }
     if !type_rename(engine, name).await? {

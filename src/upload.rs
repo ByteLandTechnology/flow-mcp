@@ -145,7 +145,7 @@ async fn assign_opened_chooser(engine: &ChromeEngine, item: &str, files: &[Strin
     }
     anyhow::ensure!(opened, "The '{}' item did not open a file chooser", item);
     engine
-        .upload_files_to("window.__fmUploadInput", files)
+        .upload_mutating_files_to("window.__fmUploadInput", files)
         .await
         .context("Failed to assign files to the Flow upload input")
 }

@@ -124,7 +124,7 @@ impl FlowService {
                 let _page = PageHold::new();
                 // Each job changes data, so it runs only on a verified front-end build.
                 ensure_verified_build(&engine).await?;
-                match scene.kind {
+                let result = match scene.kind {
                     JobKind::Generation => {
                         generation::run_generation(&engine, &db, &scene, on_progress).await
                     }
@@ -162,7 +162,9 @@ impl FlowService {
                         )
                         .await
                     }
-                }
+                }?;
+                pending.complete();
+                Ok(result)
             })
         });
 
@@ -297,10 +299,17 @@ impl FlowService {
     /// Lists, creates, adds clips to, renames, or trashes Google Flow scenes.
     pub(crate) async fn scenes(&self, req: ScenesParams) -> Result<Value> {
         let _activity = self.engine.activity().await;
+        let _execution = self.queue.try_lock_execution()?;
+        let mut pending = PendingOperation::new(&self.engine);
+        let writes = req.action != ScenesAction::List;
         if req.action != ScenesAction::List {
             ensure_verified_build(&self.engine).await?;
         }
-        scenes::handle_scenes(&self.engine, &self.db, req).await
+        let result = scenes::handle_scenes(&self.engine, &self.db, req).await?;
+        if writes {
+            pending.complete();
+        }
+        Ok(result)
     }
 
     /// Queues a character entity creation job.
@@ -365,14 +374,18 @@ impl FlowService {
         match req.action {
             VideoAction::Trim => {
                 let _activity = self.engine.activity().await;
+                let _execution = self.queue.try_lock_execution()?;
+                let mut pending = PendingOperation::new(&self.engine);
                 ensure_verified_build(&self.engine).await?;
-                scenes::trim_video(
+                let result = scenes::trim_video(
                     &self.engine,
                     &req.r#match,
                     req.start_seconds,
                     req.end_seconds,
                 )
-                .await
+                .await?;
+                pending.complete();
+                Ok(result)
             }
             VideoAction::Extend => {
                 let prompt = req
@@ -425,8 +438,11 @@ impl FlowService {
     pub(crate) async fn new_project(&self, title: Option<&str>) -> Result<Value> {
         let _activity = self.engine.activity().await;
         let _execution = self.queue.try_lock_execution()?;
+        let mut pending = PendingOperation::new(&self.engine);
         ensure_verified_build(&self.engine).await?;
-        project::create_project(&self.engine, title).await
+        let result = project::create_project(&self.engine, title).await?;
+        pending.complete();
+        Ok(result)
     }
 
     /// Lists, creates, opens, renames, or deletes Google Flow projects.
@@ -436,12 +452,17 @@ impl FlowService {
     pub(crate) async fn projects(&self, req: ProjectsParams) -> Result<Value> {
         let _activity = self.engine.activity().await;
         let _execution = self.queue.try_lock_execution()?;
+        let mut pending = PendingOperation::new(&self.engine);
         let is_delete = req.action == ProjectsAction::Delete;
+        let writes = req.action.writes();
         let req_id = req.id.clone();
         if req.action.writes() {
             ensure_verified_build(&self.engine).await?;
         }
         let res = project::handle_projects(&self.engine, req).await?;
+        if writes {
+            pending.complete();
+        }
         if is_delete
             && let Some(pid) = res
                 .get("deleted_id")
@@ -479,9 +500,12 @@ impl FlowService {
             return tokio::spawn(async move {
                 let _activity = engine.activity().await;
                 let _execution = queue.try_lock_execution()?;
+                let mut pending = PendingOperation::new(&engine);
                 let _page = PageHold::new();
                 ensure_verified_build(&engine).await?;
-                upload_project_files(&engine, &paths).await
+                let result = upload_project_files(&engine, &paths).await?;
+                pending.complete();
+                Ok(result)
             })
             .await?;
         }
@@ -495,8 +519,11 @@ impl FlowService {
     pub(crate) async fn rename(&self, items: Vec<RenameEntry>) -> Result<Value> {
         anyhow::ensure!(!items.is_empty(), "flow_rename requires at least one item");
         let _activity = self.engine.activity().await;
+        let _execution = self.queue.try_lock_execution()?;
+        let mut pending = PendingOperation::new(&self.engine);
         ensure_verified_build(&self.engine).await?;
         let res = assets::rename_assets(&self.engine, items).await?;
+        pending.complete();
         if let Some(renamed) = res.get("items").and_then(|v| v.as_array()) {
             for item in renamed {
                 if let (Some(id), Some(name)) = (
@@ -513,17 +540,28 @@ impl FlowService {
     /// Lists, creates, renames, or populates collections in the active Flow project.
     pub(crate) async fn collections(&self, req: CollectionsParams) -> Result<Value> {
         let _activity = self.engine.activity().await;
+        let _execution = self.queue.try_lock_execution()?;
+        let mut pending = PendingOperation::new(&self.engine);
+        let writes = req.action != CollectionsAction::List;
         if req.action != CollectionsAction::List {
             ensure_verified_build(&self.engine).await?;
         }
-        collections::handle_collections(&self.engine, req).await
+        let result = collections::handle_collections(&self.engine, req).await?;
+        if writes {
+            pending.complete();
+        }
+        Ok(result)
     }
 
     /// Moves the asset or collection matching `match_str` to trash in the active Google Flow project.
     pub(crate) async fn trash(&self, match_str: &str) -> Result<Value> {
         let _activity = self.engine.activity().await;
+        let _execution = self.queue.try_lock_execution()?;
+        let mut pending = PendingOperation::new(&self.engine);
         ensure_verified_build(&self.engine).await?;
-        assets::trash_asset(&self.engine, &self.db, match_str).await
+        let result = assets::trash_asset(&self.engine, &self.db, match_str).await?;
+        pending.complete();
+        Ok(result)
     }
 
     /// Downloads the asset matching `req.match` into `<home>/downloads` and records it in SQLite.

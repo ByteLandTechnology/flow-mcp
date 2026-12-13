@@ -204,6 +204,7 @@ pub(crate) async fn list_voices(
         let cid = if let Some(existing_cid) = target_cid {
             existing_cid
         } else {
+            engine.mark_mutation();
             let created = engine
                 .call_flow_async(
                     "characterOp",
@@ -308,6 +309,7 @@ fn media_op_wrote(res: &Value) -> bool {
 /// Runs a character media operation and retries once only when no write has occurred.
 async fn call_character_media_op(engine: &ChromeEngine, payload: Value) -> Result<Value> {
     let request = json!([payload]);
+    engine.mark_mutation();
     let res = engine
         .call_flow_async("characterMediaOp", request.clone())
         .await?;
@@ -315,6 +317,7 @@ async fn call_character_media_op(engine: &ChromeEngine, payload: Value) -> Resul
         && res["error"].as_str() == Some("character_preview_not_bound")
         && bind_preview_views(engine).await
     {
+        engine.mark_mutation();
         return engine.call_flow_async("characterMediaOp", request).await;
     }
     Ok(res)
@@ -347,6 +350,7 @@ async fn apply_character_page_media(
             "asset_ids": (!remaining.is_empty()).then_some(remaining),
             "look_prompt": look_prompt,
         }]);
+        engine.mark_mutation();
         let res = engine.call_flow_async("characterMediaOp", payload).await?;
         if res["error"].as_str() == Some("character_preview_not_bound") {
             let done = res["completed_assets"].as_u64().unwrap_or(0) as usize;
@@ -441,6 +445,7 @@ pub(crate) async fn create_or_update_character_job(
             .clone()
             .unwrap_or_else(|| "Character".to_string());
         on_progress(format!("creating character '{}'", char_name));
+        engine.mark_mutation();
         let res = engine
             .call_flow_async(
                 "characterOp",
@@ -538,6 +543,7 @@ pub(crate) async fn create_or_update_character_job(
             "character_id": target.id,
             "name": scene.new_name,
         });
+        engine.mark_mutation();
         let mut res = engine
             .call_flow_async("characterOp", json!([payload.clone()]))
             .await?;
@@ -551,6 +557,7 @@ pub(crate) async fn create_or_update_character_job(
                 tokio::time::sleep(Duration::from_millis(1800)).await;
                 let _ = ensure_flow_store(engine).await;
             }
+            engine.mark_mutation();
             res = engine
                 .call_flow_async("characterOp", json!([payload.clone()]))
                 .await?;
@@ -561,6 +568,7 @@ pub(crate) async fn create_or_update_character_job(
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
             let _ = ensure_flow_store(engine).await;
+            engine.mark_mutation();
             res = engine
                 .call_flow_async("characterOp", json!([payload.clone()]))
                 .await?;

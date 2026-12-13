@@ -114,7 +114,7 @@ pub(crate) struct ChromeEngine {
     /// Cached Chrome `User-Agent` string observed from `/json/version` or the active page.
     user_agent: Mutex<Option<String>>,
     /// Front-end pin for all pages, or `None` when `--no-frontend-pin` is set.
-    pin: Option<Arc<FrontendPin>>,
+    pub(crate) pin: Option<Arc<FrontendPin>>,
     /// Atomic admission and idle transition state for this profile.
     pub(crate) activity_state: Arc<BrowserActivity>,
 }
@@ -134,19 +134,6 @@ impl ChromeEngine {
             pin: crate::config::frontend_pin_enabled().then(FrontendPin::new),
             activity_state: BrowserActivity::new(),
         })
-    }
-
-    /// Returns the front-end pin shared by all page connections.
-    pub(crate) fn frontend_pin(&self) -> Option<Arc<FrontendPin>> {
-        self.pin.clone()
-    }
-
-    /// Returns the front-end pin state for `flow_status`.
-    pub(crate) fn frontend_pin_status(&self) -> Value {
-        match &self.pin {
-            Some(pin) => pin.status(),
-            None => json!({ "enabled": false }),
-        }
     }
 
     /// Gracefully stops active Chrome processes while keeping `<home>/chrome-profile` on disk.
@@ -389,7 +376,7 @@ impl ChromeEngine {
     }
 
     /// Returns the active page CDP connection, launching background Chrome if necessary.
-    async fn active_cdp(&self) -> Result<Arc<CdpConnection>> {
+    pub(crate) async fn active_cdp(&self) -> Result<Arc<CdpConnection>> {
         self.ensure_page().await?;
         let inner = self.inner.lock().await;
         inner
@@ -660,43 +647,6 @@ impl ChromeEngine {
         Ok(true)
     }
 
-    /// Marks a provider mutation and dispatches the click that starts it.
-    pub(crate) async fn click_mutation(&self, point: &Value) -> Result<bool> {
-        self.mark_mutation();
-        self.click_point(point).await
-    }
-
-    /// Assigns local `files` to the `<input>` element matching `selector` through CDP `DOM.setFileInputFiles`.
-    pub(crate) async fn upload_files(&self, selector: &str, files: &[String]) -> Result<()> {
-        let sel_json = serde_json::to_string(selector)?;
-        let query_expr = format!("document.querySelector({})", sel_json);
-        self.upload_mutating_files_to(&query_expr, files).await
-    }
-
-    /// Assigns local `files` to the `<input>` element that the JavaScript expression `query_expr` returns.
-    pub(crate) async fn upload_files_to(&self, query_expr: &str, files: &[String]) -> Result<()> {
-        let cdp = self.active_cdp().await?;
-        set_local_files(&cdp, query_expr, files, None).await
-    }
-
-    /// Assigns files to a real upload input and records the provider dispatch boundary.
-    pub(crate) async fn upload_mutating_files_to(
-        &self,
-        query_expr: &str,
-        files: &[String],
-    ) -> Result<()> {
-        let cdp = self.active_cdp().await?;
-        set_local_files(&cdp, query_expr, files, Some(self)).await
-    }
-
-    /// Subscribes to CDP network response events captured from the active page.
-    pub(crate) async fn subscribe_network(
-        &self,
-    ) -> Result<broadcast::Receiver<NetworkResponseEvent>> {
-        self.ensure_page().await?;
-        Ok(self.network_tx.subscribe())
-    }
-
     /// Imports raw CDP cookie JSON objects into Chrome and writes Google/Flow cookies to `cookies.json`.
     pub(crate) async fn import_cookies(&self, cookies: Vec<Value>) -> Result<usize> {
         self.ensure_page().await?;
@@ -866,17 +816,21 @@ pub(crate) async fn set_local_files(
             anyhow::bail!("File input element not found for: {}", query_expr);
         };
 
+        // CDP file assignment can emit a trusted change event. Exclude that event from the
+        // manual-file guard while this exact automation dispatch is active.
+        cdp.call("Runtime.evaluate", json!({"expression":"if(window.__flowMcpInput)window.__flowMcpInput.automatingFiles++"})).await?;
         if let Some(engine) = mutation_engine {
             engine.mark_mutation();
         }
-        cdp.call(
+        let assigned = cdp.call(
             "DOM.setFileInputFiles",
             json!({
                 "objectId": object_id,
                 "files": files,
             }),
-        )
-        .await?;
+        ).await;
+        let _ = cdp.call("Runtime.evaluate", json!({"expression":"if(window.__flowMcpInput)window.__flowMcpInput.automatingFiles=Math.max(0,window.__flowMcpInput.automatingFiles-1)"})).await;
+        assigned?;
         Ok(())
     }
     .await;
