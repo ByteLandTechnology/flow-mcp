@@ -107,6 +107,32 @@ pub(crate) async fn prepare_project_store_status(engine: &ChromeEngine, project_
     }
 }
 
+/// Reads the store snapshot again for a short time when a park restored the page just now.
+///
+/// A restored page needs a few seconds to show the project data. A snapshot that fails on
+/// any other page returns at once, so a broken front end stays visible in the status.
+pub(crate) async fn settle_restored_snapshot(
+    engine: &ChromeEngine,
+    project_id: &str,
+    first: Value,
+) -> Value {
+    let mut snap = first;
+    for _ in 0..8 {
+        if snap.get("ok").and_then(Value::as_bool) == Some(true)
+            || !engine.woke_within(std::time::Duration::from_secs(30))
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        prepare_project_store_status(engine, project_id).await;
+        snap = engine
+            .call_flow_js("readStoreSnapshot", json!([]))
+            .await
+            .unwrap_or(Value::Null);
+    }
+    snap
+}
+
 /// Reads or binds the verified store for the requested project.
 pub(crate) async fn bind_current_store(engine: &ChromeEngine, project_id: &str) -> Result<Value> {
     let status = engine

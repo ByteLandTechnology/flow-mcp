@@ -203,6 +203,8 @@ pub(crate) struct BrowserActivity {
     wakes: AtomicU64,
     /// Duration of the last restore in milliseconds.
     wake_ms: AtomicU64,
+    /// Time of the last completed restore.
+    woke_at: std::sync::Mutex<Option<Instant>>,
     /// Sequence of explicit remote submission attempts.
     mutations: AtomicU64,
 }
@@ -243,6 +245,7 @@ impl BrowserActivity {
             parks: AtomicU64::new(0),
             wakes: AtomicU64::new(0),
             wake_ms: AtomicU64::new(0),
+            woke_at: std::sync::Mutex::new(None),
             mutations: AtomicU64::new(0),
         })
     }
@@ -254,7 +257,19 @@ impl BrowserActivity {
             elapsed.as_millis().min(u64::MAX as u128) as u64,
             Ordering::Relaxed,
         );
+        if let Ok(mut woke) = self.woke_at.lock() {
+            *woke = Some(Instant::now());
+        }
         self.set_skip(None);
+    }
+
+    /// Returns true when a parked page was restored within `window`.
+    pub(crate) fn woke_within(&self, window: Duration) -> bool {
+        self.woke_at
+            .lock()
+            .ok()
+            .and_then(|woke| *woke)
+            .is_some_and(|at| at.elapsed() < window)
     }
 
     /// Sets a bounded temporary diagnostic without changing the idle clock.
@@ -391,6 +406,11 @@ impl ChromeEngine {
         {
             eprintln!("Cannot remove the unresolved browser outcome file: {error}");
         }
+    }
+
+    /// Returns true when the page was restored from a park within `window`.
+    pub(crate) fn woke_within(&self, window: Duration) -> bool {
+        self.activity_state.woke_within(window)
     }
 
     /// Returns true while the owned Flow page is parked on a blank target.

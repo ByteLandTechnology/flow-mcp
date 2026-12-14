@@ -20,7 +20,9 @@ use crate::errors::{CdpError, NotSignedIn};
 pub(crate) use crate::project_route::{
     project_id_from_url, project_subroute_url, project_workspace_url,
 };
-use crate::project_store::{bind_current_store, prepare_project_store_status};
+use crate::project_store::{
+    bind_current_store, prepare_project_store_status, settle_restored_snapshot,
+};
 
 /// Angular error code for a required input that has no value yet.
 const ANGULAR_REQUIRED_INPUT_ERROR: &str = "NG0950";
@@ -286,11 +288,12 @@ pub(crate) async fn get_flow_state(engine: &ChromeEngine, probe: bool) -> FlowSt
         prepare_project_store_status(engine, project_id).await;
     }
 
-    if in_project {
-        let snap = engine
+    if let Some(project_id) = project_id.as_deref().filter(|_| in_project) {
+        let first = engine
             .call_flow_js("readStoreSnapshot", json!([]))
             .await
             .unwrap_or(Value::Null);
+        let snap = settle_restored_snapshot(engine, project_id, first).await;
         if snap.get("ok").and_then(|v| v.as_bool()) == Some(true) {
             if let Some(t) = snap.get("projectTitle").and_then(|v| v.as_str())
                 && !t.is_empty()
