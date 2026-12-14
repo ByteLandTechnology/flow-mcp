@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.15.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.14.2...v2.15.0) (2026-12-14)
+
+
+### Features
+
+* **flow:** park idle Flow pages and release memory ([3e3f14e](https://github.com/ByteLandTechnology/flow-mcp/commit/3e3f14ee67450fa0af5584e5b9c688411b7293c2))
+
+
+### Bug Fixes
+
+* **flow:** block parking while file cleanup is unconfirmed ([43fbd51](https://github.com/ByteLandTechnology/flow-mcp/commit/43fbd51bdb6c19e616def2fcf9376391ed82ebb4))
+* **flow:** expire automation tokens per file input ([c08cfee](https://github.com/ByteLandTechnology/flow-mcp/commit/c08cfeea33a7577a4b53a35aeb53108a3d443fc6))
+* **flow:** guard file selection and mutation outcomes ([902018f](https://github.com/ByteLandTechnology/flow-mcp/commit/902018ff723cb588de3b4ac66b92da1fd6229315))
+* **flow:** isolate file guard and voice cleanup ([5706e57](https://github.com/ByteLandTechnology/flow-mcp/commit/5706e5749d40003f326cb578422a2c870f76db61))
+* **flow:** keep idle parking working after a job and during calls ([310934c](https://github.com/ByteLandTechnology/flow-mcp/commit/310934c30e3adff88e0b37d92ee8d0eca765d9ca))
+* **flow:** keep parking blocked after unconfirmed file cleanup ([ce078e1](https://github.com/ByteLandTechnology/flow-mcp/commit/ce078e176271e3fa88c1c99ec1911f9ba6277d00))
+* **flow:** keep pin and wake integrity when parking ([3bae850](https://github.com/ByteLandTechnology/flow-mcp/commit/3bae8502621942221c02a77b16cf9ebc42d36e37))
+* **flow:** scope file guard and unresolved outcomes ([0690f6b](https://github.com/ByteLandTechnology/flow-mcp/commit/0690f6bd4e5f2091ce3587e2087724d2ec2c19ac))
+* **flow:** stop a character look job when the prompt is not written ([774081b](https://github.com/ByteLandTechnology/flow-mcp/commit/774081b02da5168ab8438e00322ea623cffd6edd))
+* **flow:** wait for the project data in flow_status after a wake ([35b4c54](https://github.com/ByteLandTechnology/flow-mcp/commit/35b4c54e42bf0e94bdb1156a6568a2e0465acce9))
+
 ## [2.14.2](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.14.1...v2.14.2) (2026-12-13)
 
 
