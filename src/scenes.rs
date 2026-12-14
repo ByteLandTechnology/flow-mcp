@@ -16,7 +16,7 @@ use crate::assets::{
 };
 use crate::db::FlowDb;
 use crate::engine::{ChromeEngine, checked_runtime_result, ensure_runtime_ok};
-use crate::errors::CdpError;
+use crate::errors::{CdpError, OutcomeUnknown};
 use crate::generation::{collect_created_assets, inspect_generation_network};
 use crate::project::{
     ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_workspace_url,
@@ -494,7 +494,8 @@ pub(crate) async fn run_video_extend(
         }
         if Instant::now() >= deadline {
             if new_assets.is_empty() && extend_err.is_none() {
-                extend_err = Some(anyhow::anyhow!("Timed out waiting for video extend"));
+                extend_err =
+                    Some(OutcomeUnknown("Timed out waiting for video extend".to_string()).into());
             }
             break;
         }

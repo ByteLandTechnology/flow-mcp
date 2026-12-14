@@ -21,6 +21,7 @@ use crate::db::{
 };
 use crate::download;
 use crate::engine::{ChromeEngine, ENGINE_NAME};
+use crate::errors::OutcomeUnknown;
 use crate::generation::{self, EditParams, GenerateParams};
 use crate::media_files;
 use crate::project::{self, ProjectsAction, ProjectsParams};
@@ -44,6 +45,8 @@ struct PendingOperation {
     pending: bool,
     /// Mutation sequence before this operation dispatches provider work.
     initial_mutation: u64,
+    /// Block request count before this operation starts.
+    initial_block_epoch: u64,
 }
 
 impl PendingOperation {
@@ -53,6 +56,7 @@ impl PendingOperation {
             engine: Arc::clone(engine),
             pending: true,
             initial_mutation: engine.mutation_sequence(),
+            initial_block_epoch: engine.block_epoch(),
         }
     }
 
@@ -66,7 +70,10 @@ impl PendingOperation {
         match result {
             Ok(_) => {
                 self.pending = false;
-                if self.engine.mutation_sequence() != self.initial_mutation {
+                // A block that this operation raised itself stays until a later change.
+                if self.engine.mutation_sequence() != self.initial_mutation
+                    && self.engine.block_epoch() == self.initial_block_epoch
+                {
                     self.engine.clear_idle_block();
                 }
             }
@@ -78,7 +85,9 @@ impl PendingOperation {
 
 /// Returns true when the error can hide a request that already left for the page.
 fn outcome_unknown(error: &anyhow::Error) -> bool {
-    write_could_have_happened(error) || format!("{error:#}").contains("outcome_unknown")
+    write_could_have_happened(error)
+        || error.downcast_ref::<OutcomeUnknown>().is_some()
+        || format!("{error:#}").contains("outcome_unknown")
 }
 
 impl Drop for PendingOperation {

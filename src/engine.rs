@@ -12,7 +12,7 @@ use std::time::Duration;
 use tokio::sync::{Mutex, MutexGuard, broadcast};
 
 use crate::browser_lifecycle::{
-    BrowserActivity, install_activity_probe, navigate_page, same_route,
+    BrowserActivity, check_restored_route, install_activity_probe, navigate_page,
 };
 use crate::cdp::{CdpConnection, find_or_create_page_target, page_target_socket};
 use crate::chrome::{LoginChrome, ManagedChrome, inspect_login_profile};
@@ -342,10 +342,7 @@ impl ChromeEngine {
                                 .and_then(Value::as_str)
                                 .unwrap_or_default()
                                 .to_string();
-                            anyhow::ensure!(
-                                same_route(&final_url, &url),
-                                "Restored route {final_url} differs from the saved route {url}"
-                            );
+                            check_restored_route(&final_url, &url)?;
                             a.resume_url = None;
                             self.activity_state.record_wake(started.elapsed());
                         }

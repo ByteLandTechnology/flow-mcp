@@ -18,7 +18,7 @@ use crate::assets::{FlowAsset, list_assets_with_project, match_one_asset};
 use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
 use crate::engine::{ChromeEngine, NetworkResponseEvent, ensure_runtime_ok, validate_local_files};
-use crate::errors::NotSignedIn;
+use crate::errors::{NotSignedIn, OutcomeUnknown};
 use crate::project::{ensure_flow_store, ensure_project_workspace_root};
 use crate::queue::{JobResult, ProgressCallback, SceneParams};
 
@@ -525,13 +525,14 @@ async fn wait_for_new_assets(
             ));
         }
     }
-    anyhow::bail!(
+    Err(OutcomeUnknown(format!(
         "Timed out waiting for Flow generation to produce assets (accepted_status={}, pending_tiles={}, {}; {})",
         accepted_status.map_or_else(|| "none".to_string(), |c| c.to_string()),
         last_pending_count,
         last_pending_info,
         spec.submit_summary
-    )
+    ))
+    .into())
 }
 
 /// Downloads and indexes produced assets into SQLite when `should_download` is enabled.

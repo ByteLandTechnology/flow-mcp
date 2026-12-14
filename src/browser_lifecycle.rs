@@ -207,6 +207,8 @@ pub(crate) struct BrowserActivity {
     woke_at: std::sync::Mutex<Option<Instant>>,
     /// Sequence of explicit remote submission attempts.
     mutations: AtomicU64,
+    /// Counts every request to block parking, also when a block already exists.
+    block_epoch: AtomicU64,
 }
 
 /// Read lease that protects browser work until its actual future completes.
@@ -247,6 +249,7 @@ impl BrowserActivity {
             wake_ms: AtomicU64::new(0),
             woke_at: std::sync::Mutex::new(None),
             mutations: AtomicU64::new(0),
+            block_epoch: AtomicU64::new(0),
         })
     }
 
@@ -376,8 +379,16 @@ impl ChromeEngine {
         }
     }
 
+    /// Returns the count of block requests, so an operation can tell if it raised one.
+    pub(crate) fn block_epoch(&self) -> u64 {
+        self.activity_state.block_epoch.load(Ordering::Acquire)
+    }
+
     /// Prevents automatic parking after an unresolved remote operation.
     pub(crate) fn block_idle(&self, reason: &str) {
+        self.activity_state
+            .block_epoch
+            .fetch_add(1, Ordering::AcqRel);
         let reason: String = reason.chars().take(256).collect();
         if let Ok(mut blocked) = self.activity_state.blocked.lock() {
             if blocked.is_some() {
@@ -593,6 +604,25 @@ pub(crate) fn same_route(left: &str, right: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Accepts a restored route when it matches the saved route or shows that the session ended.
+///
+/// A saved route that redirects to Google sign-in or the Flow `/about` page means that the
+/// session expired while the page was parked. The page then stays on that route, so the
+/// sign-in checks and `flow_login` can recover. Any other route change is an error.
+pub(crate) fn check_restored_route(final_url: &str, saved: &str) -> Result<()> {
+    if same_route(final_url, saved) {
+        return Ok(());
+    }
+    let signed_out = url::Url::parse(final_url).is_ok_and(|parsed| {
+        parsed.host_str() == Some("accounts.google.com") || parsed.path().starts_with("/about")
+    });
+    anyhow::ensure!(
+        signed_out,
+        "Restored route {final_url} differs from the saved route {saved}"
+    );
+    Ok(())
 }
 
 /// Waits for the requested document with a single bounded navigation deadline.

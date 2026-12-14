@@ -791,8 +791,8 @@ pub(crate) async fn create_or_update_character_job(
                 }
             }
             if Instant::now() >= deadline {
-                look_err = Some(anyhow::anyhow!(
-                    "Timed out waiting for character look generation"
+                look_err = Some(crate::errors::OutcomeUnknown::error(
+                    "Timed out waiting for character look generation",
                 ));
                 break;
             }

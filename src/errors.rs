@@ -51,6 +51,28 @@ impl fmt::Display for CdpError {
 
 impl std::error::Error for CdpError {}
 
+/// Error from a wait that ended while the provider can still finish the submitted work.
+///
+/// The idle monitor keeps the page open after this error, because the result is not known.
+#[derive(Debug)]
+pub(crate) struct OutcomeUnknown(pub(crate) String);
+
+impl fmt::Display for OutcomeUnknown {
+    /// Writes the message for the user.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for OutcomeUnknown {}
+
+impl OutcomeUnknown {
+    /// Returns an error with `message` that marks the outcome as unknown.
+    pub(crate) fn error(message: &str) -> anyhow::Error {
+        Self(message.to_string()).into()
+    }
+}
+
 /// Error that means the Chrome profile has no Google Flow session.
 #[derive(Debug)]
 pub(crate) struct NotSignedIn(pub(crate) String);
