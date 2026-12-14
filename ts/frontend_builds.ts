@@ -10,6 +10,7 @@ import type { AgentSettingsExport } from "./agent_settings_protocol";
 import type { MediaUploadExport } from "./project_upload";
 import { DECEMBER_08_BUILD } from "./frontend_dec08";
 import { DECEMBER_10_BUILD } from "./frontend_dec10";
+import { DECEMBER_10_P4_BUILD } from "./frontend_dec10_p4";
 
 /** Field names for the collection write requests of one build. */
 export interface CollectionWriteFormat {
@@ -622,6 +623,7 @@ export interface VoiceConfirmationFormat {
 const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, FrontendBuild>([
   DECEMBER_08_BUILD,
   DECEMBER_10_BUILD,
+  DECEMBER_10_P4_BUILD,
 ]);
 
 /** Returns the exact label published by the active page. */
