@@ -226,7 +226,12 @@ pub(crate) async fn get_flow_state(engine: &ChromeEngine, probe: bool) -> FlowSt
     };
 
     if !page_ready {
-        let error = if probe {
+        let error = if probe && engine.is_parked().await {
+            Some(
+                "The Flow page is parked to save memory. The next browser call restores it"
+                    .to_string(),
+            )
+        } else if probe {
             Some("No active Flow page exists".to_string())
         } else if let Some(err) = page_err {
             Some(format!("Failed to initialize the Chrome page: {err:#}"))

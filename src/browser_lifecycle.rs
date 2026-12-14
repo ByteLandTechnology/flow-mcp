@@ -23,7 +23,11 @@ const PARK_RETRY: Duration = Duration::from_secs(30);
 /// Records manual activity and exact automated values in weakly held page elements.
 const INPUT_PROBE: &str = r#"(() => {
  if (window.__flowMcpInput) return;
- const editors = () => Array.from(document.querySelectorAll('textarea,input:focus,[contenteditable=true]'));
+ const hidden = node => node.hidden || node.getAttribute('aria-hidden') === 'true'
+   || Boolean(node.closest('[id^="g-recaptcha"],.grecaptcha-badge,[hidden]'))
+   || /^g-recaptcha/i.test(node.id || node.name || '') || node.getClientRects().length === 0;
+ const editors = () => Array.from(document.querySelectorAll('textarea,input:focus,[contenteditable=true]'))
+   .filter(node => !hidden(node));
  const content = node => typeof node.value === 'string' ? node.value : node.textContent || '';
  const automated = new WeakMap();
  const state = window.__flowMcpInput = {
@@ -375,6 +379,28 @@ impl ChromeEngine {
         }
     }
 
+    /// Clears an unresolved outcome after a later change completed with a confirmed result.
+    pub(crate) fn clear_idle_block(&self) {
+        let had_block = match self.activity_state.blocked.lock() {
+            Ok(mut blocked) => blocked.take().is_some(),
+            Err(_) => false,
+        };
+        if had_block
+            && let Err(error) = std::fs::remove_file(config::home_dir().join("idle-block.json"))
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("Cannot remove the unresolved browser outcome file: {error}");
+        }
+    }
+
+    /// Returns true while the owned Flow page is parked on a blank target.
+    pub(crate) async fn is_parked(&self) -> bool {
+        let inner = self.inner.lock().await;
+        inner
+            .as_ref()
+            .is_some_and(|active| active.cdp.is_alive() && active.resume_url.is_some())
+    }
+
     /// Reads controller state without CDP, navigation, or idle-clock updates.
     pub(crate) async fn runtime_status(&self) -> Value {
         let activity = &self.activity_state;
@@ -550,8 +576,14 @@ pub(crate) fn same_route(left: &str, right: &str) -> bool {
 }
 
 /// Waits for the requested document with a single bounded navigation deadline.
+///
+/// A document that is still `interactive` after this grace time counts as ready, so a page
+/// that never reaches `complete` cannot block the restore.
 pub(crate) async fn navigate_page(cdp: &CdpConnection, url: &str) -> Result<()> {
+    const COMPLETE_GRACE: Duration = Duration::from_secs(12);
+    const SETTLE: Duration = Duration::from_millis(350);
     tokio::time::timeout(Duration::from_secs(25), async {
+        let started = Instant::now();
         let result = cdp.call("Page.navigate", json!({"url":url})).await?;
         if let Some(error) = result.get("errorText").and_then(Value::as_str) {
             anyhow::bail!("Chrome navigation failed: {error}");
@@ -569,8 +601,15 @@ pub(crate) async fn navigate_page(cdp: &CdpConnection, url: &str) -> Result<()> 
             let result = cdp.call("Runtime.evaluate", json!({
                 "expression":"({ready:document.readyState,url:location.href})", "returnByValue":true,
             })).await?;
-            let value = result.pointer("/result/value");
-            if committed && value.is_some_and(|v| matches!(v["ready"].as_str(),Some("interactive"|"complete"))) {
+            let state = result.pointer("/result/value").and_then(|v| v["ready"].as_str());
+            let ready = match state {
+                Some("complete") => true,
+                Some("interactive") => started.elapsed() >= COMPLETE_GRACE,
+                _ => false,
+            };
+            if committed && ready {
+                // The front end needs a short time after `load` to show the project data.
+                tokio::time::sleep(SETTLE).await;
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(250)).await;

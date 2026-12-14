@@ -8,9 +8,9 @@ The default idle period is 120 seconds. Use `--browser-idle-secs <SECS>` or `FLO
 
 The idle monitor uses activity leases. Active browser work prevents the park transition. Before it closes an owned page, it also checks the job execution lock, queued or running jobs, interactive sign-in, trusted manual input, editable drafts, page progress, uploads, media transfers, and Agent activity. If a check cannot confirm that the page is idle, the page stays open.
 
-The input observer records exact values that automation writes. A changed value or a different editor is treated as a manual draft. The controller does not include input text in status output.
+The input observer records exact values that automation writes. A changed value or a different editor is treated as a manual draft. Hidden fields, such as the reCAPTCHA response field, do not count as drafts. The controller does not include input text in status output.
 
-If a provider mutation can have an unknown result, the controller can keep an idle block in `<home>/idle-block.json`. The block survives a process restart. Inspect the provider state before you clear this file. Do not use a local timeout as proof that provider work stopped.
+If a provider mutation can have an unknown result, the controller can keep an idle block in `<home>/idle-block.json`. The block survives a process restart. The next change that completes with a confirmed result clears the block and removes the file. To clear it sooner, inspect the provider state and delete the file. Do not use a local timeout as proof that provider work stopped.
 
 ## Status and wake behavior
 

@@ -209,7 +209,7 @@ fn runtime_scene_error(res: Value) -> anyhow::Error {
 }
 
 /// Returns `true` when `call_flow_async` failed after the CDP evaluation request left for the page.
-fn write_could_have_happened(error: &anyhow::Error) -> bool {
+pub(crate) fn write_could_have_happened(error: &anyhow::Error) -> bool {
     match error.downcast_ref::<CdpError>() {
         Some(CdpError::JavaScript { .. } | CdpError::ConnectionClosed) => true,
         Some(CdpError::Timeout { method } | CdpError::ClosedDuring { method }) => {

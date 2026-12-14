@@ -25,7 +25,9 @@ use crate::generation::{self, EditParams, GenerateParams};
 use crate::media_files;
 use crate::project::{self, ProjectsAction, ProjectsParams};
 use crate::queue::{JobKind, JobQueue, JobRunner, JobView, SceneParams, WaitParams};
-use crate::scenes::{self, ScenesAction, ScenesParams, VideoAction, VideoParams};
+use crate::scenes::{
+    self, ScenesAction, ScenesParams, VideoAction, VideoParams, write_could_have_happened,
+};
 use crate::tile_menu::PageHold;
 use crate::upload::{local_upload_paths, upload_project_files};
 use crate::voices::{self, VoicePreviewParams};
@@ -54,10 +56,29 @@ impl PendingOperation {
         }
     }
 
-    /// Marks a normal completion result before the browser lease is released.
-    fn complete(&mut self) {
-        self.pending = false;
+    /// Records the result of the operation before the browser lease is released.
+    ///
+    /// A result with a confirmed answer from the page ends the guard. A confirmed failure
+    /// ends it too, because the provider answered. Only an error that can hide a sent
+    /// request keeps the guard until the operation drops. A confirmed change also clears an
+    /// older unresolved block, because the page answered a later change in order.
+    fn settle<T>(&mut self, result: &Result<T>) {
+        match result {
+            Ok(_) => {
+                self.pending = false;
+                if self.engine.mutation_sequence() != self.initial_mutation {
+                    self.engine.clear_idle_block();
+                }
+            }
+            Err(error) if !outcome_unknown(error) => self.pending = false,
+            Err(_) => {}
+        }
     }
+}
+
+/// Returns true when the error can hide a request that already left for the page.
+fn outcome_unknown(error: &anyhow::Error) -> bool {
+    write_could_have_happened(error) || format!("{error:#}").contains("outcome_unknown")
 }
 
 impl Drop for PendingOperation {
@@ -69,6 +90,11 @@ impl Drop for PendingOperation {
             );
         }
     }
+}
+
+/// Returns true when a batch result reports no failed item.
+fn no_failed_items(value: &Value) -> bool {
+    value.get("failed").and_then(Value::as_u64).unwrap_or(0) == 0
 }
 
 /// Failure reasons when reading a downloaded file as an MCP resource.
@@ -162,9 +188,9 @@ impl FlowService {
                         )
                         .await
                     }
-                }?;
-                pending.complete();
-                Ok(result)
+                };
+                pending.settle(&result);
+                result
             })
         });
 
@@ -299,18 +325,15 @@ impl FlowService {
     /// Lists, creates, adds clips to, renames, or trashes Google Flow scenes.
     pub(crate) async fn scenes(&self, req: ScenesParams) -> Result<Value> {
         let _activity = self.engine.activity().await;
-        let _execution = self.queue.try_lock_execution()?;
         let mut pending = PendingOperation::new(&self.engine);
-        let writes = req.action != ScenesAction::List;
         if req.action != ScenesAction::List {
             ensure_verified_build(&self.engine).await?;
         }
-        let result = scenes::handle_scenes(&self.engine, &self.db, req).await?;
-        let unresolved = result.get("failed").and_then(Value::as_u64).unwrap_or(0) > 0;
-        if writes && !unresolved {
-            pending.complete();
+        let result = scenes::handle_scenes(&self.engine, &self.db, req).await;
+        if result.as_ref().map_or(true, no_failed_items) {
+            pending.settle(&result);
         }
-        Ok(result)
+        result
     }
 
     /// Queues a character entity creation job.
@@ -361,12 +384,11 @@ impl FlowService {
     /// Lists available Google Flow character voices.
     pub(crate) async fn voices(&self, req: VoicesParams) -> Result<Value> {
         let _activity = self.engine.activity().await;
-        let _execution = self.queue.try_lock_execution()?;
         let mut pending = PendingOperation::new(&self.engine);
         let result =
-            characters::list_voices(&self.engine, &self.db, req.character.as_deref()).await?;
-        pending.complete();
-        Ok(result)
+            characters::list_voices(&self.engine, &self.db, req.character.as_deref()).await;
+        pending.settle(&result);
+        result
     }
 
     /// Plays a character voice preview and downloads the audio.
@@ -380,7 +402,6 @@ impl FlowService {
         match req.action {
             VideoAction::Trim => {
                 let _activity = self.engine.activity().await;
-                let _execution = self.queue.try_lock_execution()?;
                 let mut pending = PendingOperation::new(&self.engine);
                 ensure_verified_build(&self.engine).await?;
                 let result = scenes::trim_video(
@@ -389,9 +410,9 @@ impl FlowService {
                     req.start_seconds,
                     req.end_seconds,
                 )
-                .await?;
-                pending.complete();
-                Ok(result)
+                .await;
+                pending.settle(&result);
+                result
             }
             VideoAction::Extend => {
                 let prompt = req
@@ -446,9 +467,9 @@ impl FlowService {
         let _execution = self.queue.try_lock_execution()?;
         let mut pending = PendingOperation::new(&self.engine);
         ensure_verified_build(&self.engine).await?;
-        let result = project::create_project(&self.engine, title).await?;
-        pending.complete();
-        Ok(result)
+        let result = project::create_project(&self.engine, title).await;
+        pending.settle(&result);
+        result
     }
 
     /// Lists, creates, opens, renames, or deletes Google Flow projects.
@@ -460,15 +481,13 @@ impl FlowService {
         let _execution = self.queue.try_lock_execution()?;
         let mut pending = PendingOperation::new(&self.engine);
         let is_delete = req.action == ProjectsAction::Delete;
-        let writes = req.action.writes();
         let req_id = req.id.clone();
         if req.action.writes() {
             ensure_verified_build(&self.engine).await?;
         }
-        let res = project::handle_projects(&self.engine, req).await?;
-        if writes {
-            pending.complete();
-        }
+        let res = project::handle_projects(&self.engine, req).await;
+        pending.settle(&res);
+        let res = res?;
         if is_delete
             && let Some(pid) = res
                 .get("deleted_id")
@@ -509,9 +528,9 @@ impl FlowService {
                 let mut pending = PendingOperation::new(&engine);
                 let _page = PageHold::new();
                 ensure_verified_build(&engine).await?;
-                let result = upload_project_files(&engine, &paths).await?;
-                pending.complete();
-                Ok(result)
+                let result = upload_project_files(&engine, &paths).await;
+                pending.settle(&result);
+                result
             })
             .await?;
         }
@@ -525,13 +544,13 @@ impl FlowService {
     pub(crate) async fn rename(&self, items: Vec<RenameEntry>) -> Result<Value> {
         anyhow::ensure!(!items.is_empty(), "flow_rename requires at least one item");
         let _activity = self.engine.activity().await;
-        let _execution = self.queue.try_lock_execution()?;
         let mut pending = PendingOperation::new(&self.engine);
         ensure_verified_build(&self.engine).await?;
-        let res = assets::rename_assets(&self.engine, items).await?;
-        if res.get("failed").and_then(Value::as_u64).unwrap_or(0) == 0 {
-            pending.complete();
+        let res = assets::rename_assets(&self.engine, items).await;
+        if res.as_ref().map_or(true, no_failed_items) {
+            pending.settle(&res);
         }
+        let res = res?;
         if let Some(renamed) = res.get("items").and_then(|v| v.as_array()) {
             for item in renamed {
                 if let (Some(id), Some(name)) = (
@@ -548,28 +567,23 @@ impl FlowService {
     /// Lists, creates, renames, or populates collections in the active Flow project.
     pub(crate) async fn collections(&self, req: CollectionsParams) -> Result<Value> {
         let _activity = self.engine.activity().await;
-        let _execution = self.queue.try_lock_execution()?;
         let mut pending = PendingOperation::new(&self.engine);
-        let writes = req.action != CollectionsAction::List;
         if req.action != CollectionsAction::List {
             ensure_verified_build(&self.engine).await?;
         }
-        let result = collections::handle_collections(&self.engine, req).await?;
-        if writes {
-            pending.complete();
-        }
-        Ok(result)
+        let result = collections::handle_collections(&self.engine, req).await;
+        pending.settle(&result);
+        result
     }
 
     /// Moves the asset or collection matching `match_str` to trash in the active Google Flow project.
     pub(crate) async fn trash(&self, match_str: &str) -> Result<Value> {
         let _activity = self.engine.activity().await;
-        let _execution = self.queue.try_lock_execution()?;
         let mut pending = PendingOperation::new(&self.engine);
         ensure_verified_build(&self.engine).await?;
-        let result = assets::trash_asset(&self.engine, &self.db, match_str).await?;
-        pending.complete();
-        Ok(result)
+        let result = assets::trash_asset(&self.engine, &self.db, match_str).await;
+        pending.settle(&result);
+        result
     }
 
     /// Downloads the asset matching `req.match` into `<home>/downloads` and records it in SQLite.
