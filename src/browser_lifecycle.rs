@@ -608,16 +608,16 @@ pub(crate) fn same_route(left: &str, right: &str) -> bool {
 
 /// Accepts a restored route when it matches the saved route or shows that the session ended.
 ///
-/// A saved route that redirects to Google sign-in or the Flow `/about` page means that the
+/// A saved route that redirects to Google sign-in or a Flow landing page means that the
 /// session expired while the page was parked. The page then stays on that route, so the
 /// sign-in checks and `flow_login` can recover. Any other route change is an error.
 pub(crate) fn check_restored_route(final_url: &str, saved: &str) -> Result<()> {
     if same_route(final_url, saved) {
         return Ok(());
     }
-    let signed_out = url::Url::parse(final_url).is_ok_and(|parsed| {
-        parsed.host_str() == Some("accounts.google.com") || parsed.path().starts_with("/about")
-    });
+    let signed_out = crate::auth::is_about_landing_url(final_url)
+        || url::Url::parse(final_url)
+            .is_ok_and(|parsed| parsed.host_str() == Some("accounts.google.com"));
     anyhow::ensure!(
         signed_out,
         "Restored route {final_url} differs from the saved route {saved}"
