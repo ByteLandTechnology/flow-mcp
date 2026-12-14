@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.16.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.15.0...v2.16.0) (2026-12-14)
+
+
+### Features
+
+* **flow:** support Flow front end build 20261210.17_p4 ([3f0b584](https://github.com/ByteLandTechnology/flow-mcp/commit/3f0b5840044dea3768fad78c398e58d54c510429))
+
+
+### Bug Fixes
+
+* **flow:** keep the idle block for unknown results and allow re-login ([bfcd981](https://github.com/ByteLandTechnology/flow-mcp/commit/bfcd981c04cbc629b79a7f8240eb91797e28ada5))
+* **flow:** reuse the Flow landing route helper for the restored route ([7fdcfbb](https://github.com/ByteLandTechnology/flow-mcp/commit/7fdcfbbec662a0a107415024965176275b1aa9dc))
+
 ## [2.15.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.14.2...v2.15.0) (2026-12-14)
 
 
