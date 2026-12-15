@@ -317,6 +317,24 @@ export function characterLookMedia(
   };
 }
 
+/**
+ * Selects the Projects tab on the Flow home page when the page has tabs.
+ * Newer builds open the home page on a Quick Flows tab that has no project grid.
+ */
+export async function showProjectsTab(): Promise<void> {
+  const tab = Array.from(document.querySelectorAll('[role="tab"]')).find((el) =>
+    (el.getAttribute("aria-controls") || "").endsWith("panel-projects"),
+  );
+  if (!(tab instanceof HTMLElement) || tab.getAttribute("aria-selected") === "true") {
+    return;
+  }
+  tab.click();
+  for (let i = 0; i < 40; i++) {
+    if (document.querySelector("flow-projects-grid")) return;
+    await delay(100);
+  }
+}
+
 /** Waits for `ms` milliseconds before resolving. */
 export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

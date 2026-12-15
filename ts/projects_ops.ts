@@ -10,7 +10,7 @@ import {
   withMapCapture,
   type NgContextCarrier,
 } from "./angular";
-import { delay, elText, setNativeValue } from "./dom";
+import { delay, elText, setNativeValue, showProjectsTab } from "./dom";
 import { onVerifiedBuild, projectTitleFormat } from "./frontend_builds";
 import type { ProjectsOpRequest } from "./types";
 
@@ -63,6 +63,7 @@ export async function projectsOp(req: ProjectsOpRequest): Promise<unknown> {
   }
 
   async function scanCards(): Promise<ScannedProjectCard[]> {
+    await showProjectsTab();
     let lastCount = -1;
     let stableTicks = 0;
     for (let i = 0; i < 60; i++) {
