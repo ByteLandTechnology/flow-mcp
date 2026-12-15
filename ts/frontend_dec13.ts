@@ -73,7 +73,7 @@ const SNAPSHOT: SnapshotFormat = {
     assets: ["IMAGE", "VIDEO", "SCENE", "CHARACTER"],
     ignored: ["TEXT_TILE", "CUSTOM"],
   },
-  credits: { service: "Ev", total: "bx", query: "query", balanceMethod: "l2" },
+  credits: { service: "lv", total: "bx", query: "query", balanceMethod: "l2" },
 };
 
 /** Collection write fields of build 20261213.08_p0. */
