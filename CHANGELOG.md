@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.17.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.16.0...v2.17.0) (2026-12-15)
+
+
+### Features
+
+* **flow:** support Flow front end build 20261213.08_p0 ([49cebe0](https://github.com/ByteLandTechnology/flow-mcp/commit/49cebe0b06f3572515285b55310e083bbdd57456))
+
+
+### Bug Fixes
+
+* **flow:** open the Projects tab before reading the project grid ([d091239](https://github.com/ByteLandTechnology/flow-mcp/commit/d091239838278362f8af2f14b62034921ab54557))
+* **flow:** read the Agent transport from ua on build 20261213.08_p0 ([9799434](https://github.com/ByteLandTechnology/flow-mcp/commit/979943456282f83de0365adf7ad76be4ec5dfe6a))
+* **flow:** read the credits service from lv on build 20261213.08_p0 ([93045cc](https://github.com/ByteLandTechnology/flow-mcp/commit/93045cc65c458de1c660801110c0725f930d518c))
+
 ## [2.16.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.15.0...v2.16.0) (2026-12-14)
 
 
