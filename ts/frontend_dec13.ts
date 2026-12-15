@@ -116,7 +116,7 @@ const VOICE_CONFIRMATION: VoiceConfirmationFormat = {
 /** Agent chat format of build 20261213.08_p0. */
 const AGENT: AgentChatFormat = {
   page: "Iv",
-  transport: "ya",
+  transport: "ua",
   injector: "hb",
   composer: "j1",
   canSend: "Db",
