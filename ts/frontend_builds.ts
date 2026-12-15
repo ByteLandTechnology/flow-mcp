@@ -11,6 +11,7 @@ import type { MediaUploadExport } from "./project_upload";
 import { DECEMBER_08_BUILD } from "./frontend_dec08";
 import { DECEMBER_10_BUILD } from "./frontend_dec10";
 import { DECEMBER_10_P4_BUILD } from "./frontend_dec10_p4";
+import { DECEMBER_13_BUILD } from "./frontend_dec13";
 
 /** Field names for the collection write requests of one build. */
 export interface CollectionWriteFormat {
@@ -624,6 +625,7 @@ const VERIFIED_BUILDS: ReadonlyMap<string, FrontendBuild> = new Map<string, Fron
   DECEMBER_08_BUILD,
   DECEMBER_10_BUILD,
   DECEMBER_10_P4_BUILD,
+  DECEMBER_13_BUILD,
 ]);
 
 /** Returns the exact label published by the active page. */
