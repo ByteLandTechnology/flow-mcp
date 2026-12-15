@@ -46,7 +46,7 @@ pub(crate) struct NetworkResponseEvent {
     pub(crate) url: String,
     /// HTTP request method (for example `"GET"` or `"POST"`).
     pub(crate) method: String,
-    /// HTTP response status code.
+    /// HTTP response status code, or zero when a generation request starts.
     pub(crate) status: u16,
     /// Optional truncated response body returned on HTTP error responses.
     pub(crate) error_excerpt: Option<String>,

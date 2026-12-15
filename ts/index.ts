@@ -40,7 +40,7 @@ import { resolveVideoUrl } from "./resolve_video_url";
 import { runtimeIdleState } from "./runtime_idle";
 import { sceneOp } from "./scene_ops";
 import { setupGeneration } from "./setup_generation";
-import { restoreSubmitOverlay, submitGeneration } from "./submit_generation";
+import { generationSubmitState, restoreSubmitOverlay, submitGeneration } from "./submit_generation";
 import { videoOp } from "./video_ops";
 
 if (!window.__flowMcp) {
@@ -80,6 +80,7 @@ if (!window.__flowMcp) {
     uploadUiAction,
     openEditAsset,
     submitGeneration,
+    generationSubmitState,
     restoreSubmitOverlay,
     sceneOp,
     videoOp,

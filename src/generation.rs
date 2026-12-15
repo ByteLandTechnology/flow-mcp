@@ -19,6 +19,7 @@ use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
 use crate::engine::{ChromeEngine, NetworkResponseEvent, ensure_runtime_ok, validate_local_files};
 use crate::errors::{NotSignedIn, OutcomeUnknown};
+use crate::generation_probe::{SubmitProbe, dispatch_submit};
 use crate::project::{ensure_flow_store, ensure_project_workspace_root};
 use crate::queue::{JobResult, ProgressCallback, SceneParams};
 
@@ -85,10 +86,10 @@ struct AssetWaitSpec<'a> {
     watch_updated: Option<(&'a str, Option<&'a str>, Option<&'a str>)>,
     /// Target number of generated outputs in the batch.
     expected_count: usize,
-    /// Time of the generation click. An edit can replace a tile without adding one.
-    generation_click: Option<Instant>,
-    /// Maximum wait time in seconds before failing with timeout.
-    timeout_secs: u64,
+    /// Deadline for a generation without evidence of submission.
+    acceptance_deadline: Option<Instant>,
+    /// End of the asset wait, including the initial submission check.
+    deadline: Instant,
     /// Compact submission diagnostics included in progress updates.
     submit_summary: &'a str,
 }
@@ -147,7 +148,7 @@ async fn apply_generation_controls(
     scene: &SceneParams,
     enforce_settings: bool,
     net_rx: &mut broadcast::Receiver<NetworkResponseEvent>,
-) -> Result<(serde_json::Value, Instant)> {
+) -> Result<(serde_json::Value, SubmitProbe)> {
     validate_local_files(scene.frames.as_deref(), "Reference image").await?;
 
     let mode = generation_mode(scene.mode.as_deref())?;
@@ -262,24 +263,15 @@ async fn apply_generation_controls(
     if enforce_settings {
         *net_rx = net_rx.resubscribe();
     }
-    let clicked_at = Instant::now();
-    let click = engine.click_mutation(&submit_res).await;
-    // Restore after mouse release or a dispatch error. The page also has a fallback timer.
-    if submit_res["overlay_neutralized"] == true {
-        let _ = tokio::time::timeout(
-            Duration::from_secs(2),
-            engine.call_flow_js("restoreSubmitOverlay", json!([])),
-        )
-        .await;
-    }
-    click?;
+    let probe = SubmitProbe::new(net_rx.resubscribe());
+    dispatch_submit(engine, &submit_res).await?;
     if let Some(obj) = submit_res.as_object_mut() {
         obj.insert("setup".to_string(), res);
         if let Some(settings) = setup_res.get("settings") {
             obj.insert("settings".to_string(), settings.clone());
         }
     }
-    Ok((submit_res, clicked_at))
+    Ok((submit_res, probe))
 }
 
 /// Formats compact setup and submit diagnostics for generation progress logs.
@@ -328,7 +320,7 @@ fn format_submit_progress(prefix: &str, submit_res: &serde_json::Value) -> Strin
 }
 
 /// Returns `true` when `url` matches a Flow generation API endpoint.
-fn is_generation_rpc_url(url: &str) -> bool {
+pub(crate) fn is_generation_rpc_url(url: &str) -> bool {
     let Ok(url) = url::Url::parse(url) else {
         return false;
     };
@@ -405,8 +397,8 @@ async fn wait_for_new_assets(
     net_rx: &mut broadcast::Receiver<NetworkResponseEvent>,
     on_progress: &ProgressCallback,
 ) -> Result<(Vec<FlowAsset>, Option<String>, Option<String>)> {
-    let deadline = Instant::now() + Duration::from_secs(spec.timeout_secs);
-    let mut acceptance_deadline = spec.generation_click.map(|t| t + Duration::from_secs(25));
+    let deadline = spec.deadline;
+    let mut acceptance_deadline = spec.acceptance_deadline;
     let mut consecutive_errors = 0u32;
     let mut grace_deadline: Option<Instant> = None;
     let mut accepted_status: Option<u16> = None;
@@ -414,7 +406,7 @@ async fn wait_for_new_assets(
     let mut last_pending_info = String::from("none");
 
     while Instant::now() < deadline {
-        let next_poll = Instant::now() + Duration::from_secs(3);
+        let next_poll = (Instant::now() + Duration::from_secs(3)).min(deadline);
         tokio::time::sleep_until(acceptance_deadline.map_or(next_poll, |t| t.min(next_poll))).await;
         if let Some(code) = inspect_generation_network(net_rx, on_progress)? {
             accepted_status = Some(code);
@@ -424,7 +416,7 @@ async fn wait_for_new_assets(
         let unconfirmed = |check: &str| {
             OutcomeUnknown(format!(
                 "generation_acceptance_unconfirmed: No API acceptance, pending tile, or output \
-             asset was confirmed after 25 seconds (final check: {check}). No charge is confirmed. \
+             asset was confirmed before the deadline (final check: {check}). No charge is confirmed. \
              Check the project and credits before retrying. ({})",
                 spec.submit_summary
             ))
@@ -443,13 +435,12 @@ async fn wait_for_new_assets(
                 Ok(Err(_)) => return Err(unconfirmed("failed").into()),
                 Err(_) => return Err(unconfirmed("timed out").into()),
             }
-        } else if let Some(limit) = acceptance_deadline {
+        } else {
+            let limit = acceptance_deadline.unwrap_or(deadline);
             match tokio::time::timeout_at(limit, list_assets_with_project(engine)).await {
                 Ok(result) => result,
                 Err(_) => continue,
             }
-        } else {
-            list_assets_with_project(engine).await
         };
         let snap = match result {
             Ok(s) => {
@@ -701,9 +692,19 @@ pub(crate) async fn run_generation(
     let expected_count = scene.count.unwrap_or(2).clamp(1, 4) as usize;
 
     let mut net_rx = engine.subscribe_network().await?;
-    let (submit_res, generation_click) =
-        apply_generation_controls(engine, scene, true, &mut net_rx).await?;
-    let submit_summary = format_submit_progress("submitted generation", &submit_res);
+    let (submit_res, probe) = apply_generation_controls(engine, scene, true, &mut net_rx).await?;
+    let mut submit_summary = format_submit_progress("submitted generation", &submit_res);
+    on_progress(submit_summary.clone());
+    let deadline = Instant::now() + Duration::from_secs(420);
+    let acceptance_deadline = probe
+        .observe(
+            engine,
+            &scene.prompt,
+            submit_project.as_deref(),
+            &before,
+            &mut submit_summary,
+        )
+        .await?;
     on_progress(submit_summary.clone());
 
     let (new_assets, project_id, project_title) = wait_for_new_assets(
@@ -712,9 +713,9 @@ pub(crate) async fn run_generation(
             before_ids: &before,
             project_id: submit_project.as_deref(),
             watch_updated: None,
-            generation_click: Some(generation_click),
+            acceptance_deadline,
             expected_count,
-            timeout_secs: 420,
+            deadline,
             submit_summary: &submit_summary,
         },
         &mut net_rx,
@@ -842,14 +843,14 @@ pub(crate) async fn run_edit(
         AssetWaitSpec {
             before_ids: &before,
             project_id: submit_project.as_deref(),
-            generation_click: None,
+            acceptance_deadline: None,
             watch_updated: Some((
                 target.id.as_str(),
                 target.primary_media_id.as_deref(),
                 target.url.as_deref(),
             )),
             expected_count: 1,
-            timeout_secs: 420,
+            deadline: Instant::now() + Duration::from_secs(420),
             submit_summary: &submit_summary,
         },
         &mut net_rx,

@@ -4,10 +4,30 @@
 // Locate the enabled Flow generation submit button and compute its viewport click point.
 
 import { readAngularTooltip } from "./angular";
-import { findComposerWarning } from "./composer";
+import { findComposerWarning, findTextbox } from "./composer";
 import { delay, elText, isVisibleEnabled } from "./dom";
 
-/** Holds the overlay and its original attributes until the CDP click ends. */
+/** Keep the first target without retaining a removed composer. */
+let submitButton: WeakRef<HTMLElement> | undefined;
+
+/** Compare the manual prompt without sending its text to progress logs. */
+export function generationSubmitState(prompt: string, point?: { x: number; y: number } | null) {
+  const box = findTextbox(false);
+  const button = submitButton?.deref();
+  const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
+  const text = box && normalize(box instanceof HTMLTextAreaElement ? box.value : elText(box));
+  const composer = text == null ? "unknown" : !text ? "empty" :
+    text === normalize(prompt) ? "matching" : "changed";
+  const hit = point && document.elementFromPoint(point.x, point.y);
+  const enabled = Boolean((!point || (hit && button?.contains(hit))) && button?.isConnected && isVisibleEnabled(button) &&
+    button.getAttribute("aria-busy") !== "true" && !/\/edit\//.test(location.pathname));
+  return { composer, enabled };
+}
+
+/** Cover replacement loading nodes until CDP finishes the click. */
+const LOADING_OVERLAY = "flow-loading-page, .projects-loading-container";
+
+/** Holds the temporary rule and the original ARIA state until the CDP click ends. */
 let pendingOverlay: { restore: () => void; timer: number } | null = null;
 
 /** Restores the submit overlay once, even if the page removed it during the click. */
@@ -21,7 +41,7 @@ export function restoreSubmitOverlay(): boolean {
 }
 
 /** Finds the enabled Start generation button, uncovers it if needed, and returns its viewport point. */
-export async function submitGeneration(): Promise<unknown> {
+export async function submitGeneration(reclick = false): Promise<unknown> {
   const isVisible = (b: Element | null | undefined): b is HTMLElement =>
     Boolean(b instanceof HTMLElement && b.getClientRects().length > 0);
 
@@ -47,7 +67,7 @@ export async function submitGeneration(): Promise<unknown> {
         await delay(40);
       }
       if (!btn.isConnected) {
-        const current = findStartButton();
+        const current = reclick ? null : findStartButton();
         if (!current?.isConnected) {
           return { ok: false, error: "submit_button_detached", detail: method };
         }
@@ -62,9 +82,7 @@ export async function submitGeneration(): Promise<unknown> {
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       hit = document.elementFromPoint(cx, cy);
-      const overlay = hit?.closest<HTMLElement>(
-        "flow-loading-page, .projects-loading-container",
-      ) ?? null;
+      const overlay = hit?.closest<HTMLElement>(LOADING_OVERLAY) ?? null;
       const fading = overlay?.className.includes("fade-out") ? overlay : null;
       if (fading !== blocker) {
         blocker = fading;
@@ -80,20 +98,20 @@ export async function submitGeneration(): Promise<unknown> {
         performance.now() - blockedSince >= 2000
       ) {
         overlayClass = fading.className;
-        const pointerEvents = fading.style.pointerEvents;
-        const priority = fading.style.getPropertyPriority("pointer-events");
+        const rule = document.createElement("style");
+        rule.textContent = `${LOADING_OVERLAY} { pointer-events: none !important; }`;
         const ariaHidden = fading.getAttribute("aria-hidden");
         const restore = () => {
-          fading.style.setProperty("pointer-events", pointerEvents, priority);
+          rule.remove();
           if (ariaHidden === null) fading.removeAttribute("aria-hidden");
           else fading.setAttribute("aria-hidden", ariaHidden);
         };
         let scheduled = false;
         try {
-          fading.style.pointerEvents = "none";
+          document.head.append(rule);
           fading.setAttribute("aria-hidden", "true");
           hit = document.elementFromPoint(cx, cy);
-          if (!hit || !inside(hit) || !isVisibleEnabled(btn)) {
+          if (!hit || !inside(hit) || !btn.isConnected || !isVisibleEnabled(btn)) {
             return obscured(
               `${method}: overlay=${overlayClass}, hit_tag=${hit?.tagName.toLowerCase() ?? "none"}`,
             );
@@ -109,6 +127,7 @@ export async function submitGeneration(): Promise<unknown> {
         }
       }
       if (hit && inside(hit) && isVisibleEnabled(btn)) {
+        submitButton = new WeakRef(btn);
         return {
           ok: true,
           method,
@@ -200,6 +219,14 @@ export async function submitGeneration(): Promise<unknown> {
     });
     return fallback ?? null;
   };
+
+  if (reclick) {
+    const button = submitButton?.deref();
+    if (!button?.isConnected || !isVisibleEnabled(button) || checkWarning()) {
+      return { ok: false, error: "submit_button_unavailable" };
+    }
+    return prepareTarget(button, "reclick");
+  }
 
   for (let i = 0; i < 120; i += 1) {
     const exact = findStartButton();

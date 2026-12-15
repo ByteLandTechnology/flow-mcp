@@ -373,6 +373,18 @@ fn handle_network_event(
             if req_methods.len() > 1024 {
                 req_methods.clear();
             }
+            // A generation request in flight rules out a second click, even before its response.
+            if req_method == "POST"
+                && let Some(url) = p.pointer("/request/url").and_then(Value::as_str)
+                && crate::generation::is_generation_rpc_url(url)
+            {
+                let _ = network_tx.send(NetworkResponseEvent {
+                    url: url.to_string(),
+                    method: req_method.clone(),
+                    status: 0,
+                    error_excerpt: None,
+                });
+            }
             req_methods.insert(req_id.to_string(), req_method);
         }
         "Network.responseReceived" => {

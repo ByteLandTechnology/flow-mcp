@@ -714,7 +714,9 @@ export interface FlowMcpRuntime {
   /** Opens the asset editor via Angular Router or grid tile UI controls. */
   openEditAsset: (assetId: string, mediaUrl: string | null, primaryMediaId: string | null) => Promise<unknown>;
   /** Locates the enabled generation submit button and returns its viewport click point. */
-  submitGeneration: () => Promise<unknown>;
+  submitGeneration: (reclick?: boolean) => Promise<unknown>;
+  /** Checks the manual composer and the original submit button. */
+  generationSubmitState: (prompt: string, point?: { x: number; y: number } | null) => { composer: string; enabled: boolean };
   /** Restores the loading overlay after the submit click, if the page still holds it. */
   restoreSubmitOverlay: () => boolean;
   /** Creates Flow scenes and adds clips. */

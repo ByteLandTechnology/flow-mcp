@@ -24,6 +24,7 @@ mod errors;
 mod frontend_pin;
 mod frontend_snapshot;
 mod generation;
+mod generation_probe;
 mod http;
 mod instance;
 mod mcp;
