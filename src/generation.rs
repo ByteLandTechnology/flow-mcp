@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use tokio::sync::broadcast;
 use tokio::time::{Duration, Instant};
 
-use crate::assets::{FlowAsset, list_assets_with_project, match_one_asset};
+use crate::assets::{FlowAsset, list_assets_with_project, match_one_asset, read_project_assets};
 use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
 use crate::engine::{ChromeEngine, NetworkResponseEvent, ensure_runtime_ok, validate_local_files};
@@ -85,6 +85,8 @@ struct AssetWaitSpec<'a> {
     watch_updated: Option<(&'a str, Option<&'a str>, Option<&'a str>)>,
     /// Target number of generated outputs in the batch.
     expected_count: usize,
+    /// Time of the generation click. An edit can replace a tile without adding one.
+    generation_click: Option<Instant>,
     /// Maximum wait time in seconds before failing with timeout.
     timeout_secs: u64,
     /// Compact submission diagnostics included in progress updates.
@@ -144,7 +146,8 @@ async fn apply_generation_controls(
     engine: &ChromeEngine,
     scene: &SceneParams,
     enforce_settings: bool,
-) -> Result<serde_json::Value> {
+    net_rx: &mut broadcast::Receiver<NetworkResponseEvent>,
+) -> Result<(serde_json::Value, Instant)> {
     validate_local_files(scene.frames.as_deref(), "Reference image").await?;
 
     let mode = generation_mode(scene.mode.as_deref())?;
@@ -255,14 +258,28 @@ async fn apply_generation_controls(
             ),
         }
     }
-    engine.click_mutation(&submit_res).await?;
+    // Discard responses that arrived before the generation click.
+    if enforce_settings {
+        *net_rx = net_rx.resubscribe();
+    }
+    let clicked_at = Instant::now();
+    let click = engine.click_mutation(&submit_res).await;
+    // Restore after mouse release or a dispatch error. The page also has a fallback timer.
+    if submit_res["overlay_neutralized"] == true {
+        let _ = tokio::time::timeout(
+            Duration::from_secs(2),
+            engine.call_flow_js("restoreSubmitOverlay", json!([])),
+        )
+        .await;
+    }
+    click?;
     if let Some(obj) = submit_res.as_object_mut() {
         obj.insert("setup".to_string(), res);
         if let Some(settings) = setup_res.get("settings") {
             obj.insert("settings".to_string(), settings.clone());
         }
     }
-    Ok(submit_res)
+    Ok((submit_res, clicked_at))
 }
 
 /// Formats compact setup and submit diagnostics for generation progress logs.
@@ -282,6 +299,8 @@ fn format_submit_progress(prefix: &str, submit_res: &serde_json::Value) -> Strin
     let method = str_or(Some(submit_res), "method", "unknown");
     let hit_tag = str_or(Some(submit_res), "hit_tag", "none");
     let hit_inside_btn = bool_or(Some(submit_res), "hit_inside_btn");
+    let overlay_neutralized = bool_or(Some(submit_res), "overlay_neutralized");
+    let overlay_class = str_or(Some(submit_res), "overlay_class", "none");
     let composer = str_or(setup, "composer", "unknown");
     let qa_mode = str_or(setup, "qa_mode", "unknown");
     let prompt_tier = str_or(setup, "prompt_tier", "unknown");
@@ -304,20 +323,28 @@ fn format_submit_progress(prefix: &str, submit_res: &serde_json::Value) -> Strin
         .unwrap_or_else(|| "none".to_string());
 
     format!(
-        "{prefix} (method={method}, composer={composer}, qa_mode={qa_mode}, prompt_tier={prompt_tier}, prompt_len={prompt_len}, settings_open={settings_open}, settings={settings}, hit_tag={hit_tag}, hit_inside_btn={hit_inside_btn})"
+        "{prefix} (method={method}, composer={composer}, qa_mode={qa_mode}, prompt_tier={prompt_tier}, prompt_len={prompt_len}, settings_open={settings_open}, settings={settings}, hit_tag={hit_tag}, hit_inside_btn={hit_inside_btn}, overlay_neutralized={overlay_neutralized}, overlay_class={overlay_class})"
     )
 }
 
 /// Returns `true` when `url` matches a Flow generation API endpoint.
 fn is_generation_rpc_url(url: &str) -> bool {
-    url.contains("aisandbox-pa.googleapis.com")
-        || url.contains("FlowCreationAgentService")
-        || url.contains("flowMedia")
-        || url.contains("batchGenerate")
-        || url.contains("AsyncGenerate")
-        || url.contains("VideoFx")
-        || (url.contains("batchexecute")
-            && BATCH_GENERATION_RPC_IDS.iter().any(|id| url.contains(id)))
+    let Ok(url) = url::Url::parse(url) else {
+        return false;
+    };
+    let path = url.path();
+    path.contains("FlowCreationAgentService")
+        || path.contains("flowMedia")
+        || path.contains("batchGenerate")
+        || path.contains("AsyncGenerate")
+        || path.contains("VideoFx")
+        || (path.ends_with("/batchexecute")
+            && url.query_pairs().any(|(key, value)| {
+                key == "rpcids"
+                    && value
+                        .split(',')
+                        .any(|id| BATCH_GENERATION_RPC_IDS.contains(&id))
+            }))
 }
 
 /// Drains CDP network events to surface API HTTP errors, reCAPTCHA blocks, or request acceptance.
@@ -357,7 +384,7 @@ pub(crate) fn inspect_generation_network(
                             excerpt
                         );
                     }
-                    if ev.status > 0 {
+                    if (200..300).contains(&ev.status) {
                         accepted_status = Some(ev.status);
                         on_progress(format!("Flow API accepted request (HTTP {})", ev.status));
                     }
@@ -379,6 +406,7 @@ async fn wait_for_new_assets(
     on_progress: &ProgressCallback,
 ) -> Result<(Vec<FlowAsset>, Option<String>, Option<String>)> {
     let deadline = Instant::now() + Duration::from_secs(spec.timeout_secs);
+    let mut acceptance_deadline = spec.generation_click.map(|t| t + Duration::from_secs(25));
     let mut consecutive_errors = 0u32;
     let mut grace_deadline: Option<Instant> = None;
     let mut accepted_status: Option<u16> = None;
@@ -386,11 +414,44 @@ async fn wait_for_new_assets(
     let mut last_pending_info = String::from("none");
 
     while Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        let next_poll = Instant::now() + Duration::from_secs(3);
+        tokio::time::sleep_until(acceptance_deadline.map_or(next_poll, |t| t.min(next_poll))).await;
         if let Some(code) = inspect_generation_network(net_rx, on_progress)? {
             accepted_status = Some(code);
+            acceptance_deadline = None;
         }
-        let snap = match list_assets_with_project(engine).await {
+        let final_check = acceptance_deadline.is_some_and(|limit| Instant::now() >= limit);
+        let unconfirmed = |check: &str| {
+            OutcomeUnknown(format!(
+                "generation_acceptance_unconfirmed: No API acceptance, pending tile, or output \
+             asset was confirmed after 25 seconds (final check: {check}). No charge is confirmed. \
+             Check the project and credits before retrying. ({})",
+                spec.submit_summary
+            ))
+        };
+        let result = if final_check {
+            // Read tile IDs without waiting for media URLs. Check for responses during the read.
+            let last =
+                tokio::time::timeout(Duration::from_secs(2), read_project_assets(engine)).await;
+            accepted_status = inspect_generation_network(net_rx, on_progress)?;
+            if accepted_status.is_some() {
+                acceptance_deadline = None;
+            }
+            match last {
+                Ok(Ok(snap)) => Ok(snap),
+                _ if accepted_status.is_some() => continue,
+                Ok(Err(_)) => return Err(unconfirmed("failed").into()),
+                Err(_) => return Err(unconfirmed("timed out").into()),
+            }
+        } else if let Some(limit) = acceptance_deadline {
+            match tokio::time::timeout_at(limit, list_assets_with_project(engine)).await {
+                Ok(result) => result,
+                Err(_) => continue,
+            }
+        } else {
+            list_assets_with_project(engine).await
+        };
+        let snap = match result {
             Ok(s) => {
                 consecutive_errors = 0;
                 s
@@ -398,7 +459,11 @@ async fn wait_for_new_assets(
             Err(e) => {
                 consecutive_errors += 1;
                 if consecutive_errors >= 3 || e.downcast_ref::<NotSignedIn>().is_some() {
-                    return Err(e);
+                    return Err(OutcomeUnknown(format!(
+                        "outcome_unknown: Cannot read the project after submission. \
+                         Check the project and credits before retrying. ({e:#})"
+                    ))
+                    .into());
                 }
                 on_progress("retrying Flow snapshot read".to_string());
                 continue;
@@ -408,11 +473,12 @@ async fn wait_for_new_assets(
         if let (Some(want), Some(found)) = (spec.project_id, snap.project_id.as_deref())
             && want != found
         {
-            anyhow::bail!(
-                "project_changed: The page left project {want} and now shows project {found}. \
+            return Err(OutcomeUnknown(format!(
+                "outcome_unknown: project_changed: The page left project {want} and now shows project {found}. \
                  Flow continues the submitted job in project {want}. Open that project and \
                  list its assets to get the outputs. Do not submit the job again."
-            );
+            ))
+            .into());
         }
 
         let new_ones: Vec<FlowAsset> = snap
@@ -496,6 +562,11 @@ async fn wait_for_new_assets(
             }
         }
 
+        if last_pending_count > 0 || !new_ones.is_empty() {
+            acceptance_deadline = None;
+        } else if final_check && accepted_status.is_none() {
+            return Err(unconfirmed("empty").into());
+        }
         if new_ones.len() >= spec.expected_count.max(1) {
             on_progress(format!("created {} asset(s)", new_ones.len()));
             return Ok((new_ones, snap.project_id, snap.project_title));
@@ -526,7 +597,7 @@ async fn wait_for_new_assets(
         }
     }
     Err(OutcomeUnknown(format!(
-        "Timed out waiting for Flow generation to produce assets (accepted_status={}, pending_tiles={}, {}; {})",
+        "outcome_unknown: Timed out waiting for Flow generation to produce assets (accepted_status={}, pending_tiles={}, {}; {})",
         accepted_status.map_or_else(|| "none".to_string(), |c| c.to_string()),
         last_pending_count,
         last_pending_info,
@@ -630,7 +701,8 @@ pub(crate) async fn run_generation(
     let expected_count = scene.count.unwrap_or(2).clamp(1, 4) as usize;
 
     let mut net_rx = engine.subscribe_network().await?;
-    let submit_res = apply_generation_controls(engine, scene, true).await?;
+    let (submit_res, generation_click) =
+        apply_generation_controls(engine, scene, true, &mut net_rx).await?;
     let submit_summary = format_submit_progress("submitted generation", &submit_res);
     on_progress(submit_summary.clone());
 
@@ -640,6 +712,7 @@ pub(crate) async fn run_generation(
             before_ids: &before,
             project_id: submit_project.as_deref(),
             watch_updated: None,
+            generation_click: Some(generation_click),
             expected_count,
             timeout_secs: 420,
             submit_summary: &submit_summary,
@@ -760,7 +833,7 @@ pub(crate) async fn run_edit(
     };
     let mut net_rx = engine.subscribe_network().await?;
     // The edit job selects these settings, and the edit page does not show all of them.
-    let submit_res = apply_generation_controls(engine, &scene, false).await?;
+    let (submit_res, _) = apply_generation_controls(engine, &scene, false, &mut net_rx).await?;
     let submit_summary = format_submit_progress("submitted edit", &submit_res);
     on_progress(submit_summary.clone());
 
@@ -769,6 +842,7 @@ pub(crate) async fn run_edit(
         AssetWaitSpec {
             before_ids: &before,
             project_id: submit_project.as_deref(),
+            generation_click: None,
             watch_updated: Some((
                 target.id.as_str(),
                 target.primary_media_id.as_deref(),

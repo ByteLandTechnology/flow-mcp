@@ -7,62 +7,134 @@ import { readAngularTooltip } from "./angular";
 import { findComposerWarning } from "./composer";
 import { delay, elText, isVisibleEnabled } from "./dom";
 
+/** Holds the overlay and its original attributes until the CDP click ends. */
+let pendingOverlay: { restore: () => void; timer: number } | null = null;
+
+/** Restores the submit overlay once, even if the page removed it during the click. */
+export function restoreSubmitOverlay(): boolean {
+  const capture = pendingOverlay;
+  if (!capture) return false;
+  pendingOverlay = null;
+  window.clearTimeout(capture.timer);
+  capture.restore();
+  return true;
+}
+
 /** Finds the enabled Start generation button, uncovers it if needed, and returns its viewport point. */
 export async function submitGeneration(): Promise<unknown> {
   const isVisible = (b: Element | null | undefined): b is HTMLElement =>
     Boolean(b instanceof HTMLElement && b.getClientRects().length > 0);
 
+  const obscured = (detail: string) => ({
+    ok: false,
+    error: "submit_button_obscured",
+    detail,
+  });
+
   async function prepareTarget(
     btn: HTMLElement,
     method: string,
   ): Promise<unknown> {
-    btn.scrollIntoView({ block: "center", inline: "nearest" });
-    await delay(40);
-    let r = btn.getBoundingClientRect();
-    if (!(r.width > 0 && r.height > 0)) {
-      return {
-        ok: false,
-        error: "submit_button_zero_rect",
-        detail: method,
-      };
-    }
-    let cx = r.left + r.width / 2;
-    let cy = r.top + r.height / 2;
-    let hit = document.elementFromPoint(cx, cy);
-    if (hit && hit !== btn && !btn.contains(hit)) {
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Escape",
-          code: "Escape",
-          keyCode: 27,
-          which: 27,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      await delay(120);
-      btn.scrollIntoView({ block: "center", inline: "nearest" });
-      await delay(40);
-      r = btn.getBoundingClientRect();
+    const inside = (el: Element | null) => el === btn || btn.contains(el);
+    let dismissed = false;
+    let blocker: HTMLElement | null = null;
+    let blockedSince = 0;
+    let hit: Element | null = null;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      if (attempt > 0) await delay(120);
+      if (btn.isConnected) {
+        btn.scrollIntoView({ block: "center", inline: "nearest" });
+        await delay(40);
+      }
+      if (!btn.isConnected) {
+        const current = findStartButton();
+        if (!current?.isConnected) {
+          return { ok: false, error: "submit_button_detached", detail: method };
+        }
+        btn = current;
+        blocker = null;
+        continue;
+      }
+      const r = btn.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) {
+        return { ok: false, error: "submit_button_zero_rect", detail: method };
+      }
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      hit = document.elementFromPoint(cx, cy);
+      const overlay = hit?.closest<HTMLElement>(
+        "flow-loading-page, .projects-loading-container",
+      ) ?? null;
+      const fading = overlay?.className.includes("fade-out") ? overlay : null;
+      if (fading !== blocker) {
+        blocker = fading;
+        blockedSince = performance.now();
+      }
+      let overlayClass: string | null = null;
+      // A hidden tab can stop the fade animation before the overlay releases the button.
+      if (
+        fading &&
+        !inside(hit) &&
+        !fading.contains(btn) &&
+        isVisibleEnabled(btn) &&
+        performance.now() - blockedSince >= 2000
+      ) {
+        overlayClass = fading.className;
+        const pointerEvents = fading.style.pointerEvents;
+        const priority = fading.style.getPropertyPriority("pointer-events");
+        const ariaHidden = fading.getAttribute("aria-hidden");
+        const restore = () => {
+          fading.style.setProperty("pointer-events", pointerEvents, priority);
+          if (ariaHidden === null) fading.removeAttribute("aria-hidden");
+          else fading.setAttribute("aria-hidden", ariaHidden);
+        };
+        let scheduled = false;
+        try {
+          fading.style.pointerEvents = "none";
+          fading.setAttribute("aria-hidden", "true");
+          hit = document.elementFromPoint(cx, cy);
+          if (!hit || !inside(hit) || !isVisibleEnabled(btn)) {
+            return obscured(
+              `${method}: overlay=${overlayClass}, hit_tag=${hit?.tagName.toLowerCase() ?? "none"}`,
+            );
+          }
+          // Allow 45 seconds for fallback cleanup. One CDP command can take 30 seconds.
+          const timer = window.setTimeout(() => {
+            if (pendingOverlay?.restore === restore) restoreSubmitOverlay();
+          }, 45000);
+          pendingOverlay = { restore, timer };
+          scheduled = true;
+        } finally {
+          if (!scheduled) restore();
+        }
+      }
+      if (hit && inside(hit) && isVisibleEnabled(btn)) {
         return {
-          ok: false,
-          error: "submit_button_zero_rect",
-          detail: method,
+          ok: true,
+          method,
+          x: cx,
+          y: cy,
+          hit_tag: hit.tagName.toLowerCase(),
+          hit_inside_btn: true,
+          overlay_neutralized: overlayClass !== null,
+          overlay_class: overlayClass,
         };
       }
-      cx = r.left + r.width / 2;
-      cy = r.top + r.height / 2;
-      hit = document.elementFromPoint(cx, cy);
+      if (hit && !overlay && !inside(hit) && !dismissed) {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            keyCode: 27,
+            which: 27,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        dismissed = true;
+      }
     }
-    return {
-      ok: true,
-      method,
-      x: cx,
-      y: cy,
-      hit_tag: hit ? hit.tagName?.toLowerCase() || null : null,
-      hit_inside_btn: Boolean(hit && (hit === btn || btn.contains(hit))),
-    };
+    return obscured(`${method}: hit_tag=${hit?.tagName.toLowerCase() ?? "none"}`);
   }
 
   const onEditPage = /\/edit\//.test(location.pathname || "");

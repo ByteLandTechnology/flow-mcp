@@ -551,15 +551,15 @@ impl JobQueue {
 
     /// Re-enqueues a `Failed` or `Cancelled` job with `retried_from` set to `id`.
     ///
-    /// Returns an error when `id` does not exist or is not terminal.
+    /// Returns an error for an unknown ID, an invalid status, or an unconfirmed outcome.
     pub(crate) async fn retry(&self, id: &str) -> Result<JobView> {
         let view = {
             let mut st = self.state.lock().await;
-            let (status, scene) = st
+            let job = st
                 .jobs
                 .get(id)
-                .map(|j| (j.status, j.scene.clone()))
                 .ok_or_else(|| anyhow::anyhow!("Unknown job ID: {}", id))?;
+            let status = job.status;
             if status != JobStatus::Failed && status != JobStatus::Cancelled {
                 anyhow::bail!(
                     "Job {} has status {}. Retry only failed or cancelled jobs.",
@@ -567,6 +567,18 @@ impl JobQueue {
                     status.as_str()
                 );
             }
+            if status == JobStatus::Failed
+                && job.error.as_deref().is_some_and(|error| {
+                    error.contains("generation_acceptance_unconfirmed")
+                        || error.contains("outcome_unknown")
+                })
+            {
+                anyhow::bail!(
+                    "Job {id} has an unconfirmed outcome. Check project assets and credits. \
+                     Use flow_generate again only if you need a new generation."
+                );
+            }
+            let scene = job.scene.clone();
             st.enqueue_job(scene, Some(id.to_string()))
         };
         self.bump_state_version();

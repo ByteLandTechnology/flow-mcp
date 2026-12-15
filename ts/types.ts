@@ -715,6 +715,8 @@ export interface FlowMcpRuntime {
   openEditAsset: (assetId: string, mediaUrl: string | null, primaryMediaId: string | null) => Promise<unknown>;
   /** Locates the enabled generation submit button and returns its viewport click point. */
   submitGeneration: () => Promise<unknown>;
+  /** Restores the loading overlay after the submit click, if the page still holds it. */
+  restoreSubmitOverlay: () => boolean;
   /** Creates Flow scenes and adds clips. */
   sceneOp: (req: SceneOpRequest) => Promise<unknown>;
   /** Applies video trim timestamps or drives the scene builder extend workflow. */

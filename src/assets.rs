@@ -246,7 +246,7 @@ pub(crate) async fn list_assets_with_project(
 }
 
 /// Reads project metadata and assets without requesting media URLs.
-async fn read_project_assets(engine: &ChromeEngine) -> Result<ProjectAssetsSnapshot> {
+pub(crate) async fn read_project_assets(engine: &ChromeEngine) -> Result<ProjectAssetsSnapshot> {
     let snap = read_snapshot(engine).await?;
     let project_id = snap
         .get("projectId")
