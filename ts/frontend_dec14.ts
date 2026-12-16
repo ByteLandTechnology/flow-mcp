@@ -109,7 +109,7 @@ const VOICE: CharacterVoiceFormat = {
 
 /** Custom voice save confirmation fields of build 20261214.08_p0. */
 const VOICE_CONFIRMATION: VoiceConfirmationFormat = {
-  editor: "av", entityQuery: "ma", savedVoice: "bTb", selectedVoice: "Dha",
+  editor: "nv", entityQuery: "ma", savedVoice: "bTb", selectedVoice: "Dha",
   previewSaved: "TW", pickerSelection: "dr",
 };
 
