@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use tokio::sync::{OwnedRwLockReadGuard, RwLock, watch};
+use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock, watch};
 use tokio::time::{Duration, Instant};
 
 use crate::agent::AgentChat;
@@ -280,6 +280,11 @@ impl BrowserActivity {
         if let Ok(mut slot) = self.skip.lock() {
             *slot = reason;
         }
+    }
+
+    /// Takes the idle lock when no lease exists. A held guard blocks new browser operations.
+    pub(crate) fn try_exclusive(&self) -> Option<OwnedRwLockWriteGuard<()>> {
+        Arc::clone(&self.gate).try_write_owned().ok()
     }
 
     /// Returns the first unresolved outcome, failing closed on lock errors.

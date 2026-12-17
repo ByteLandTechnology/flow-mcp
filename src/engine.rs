@@ -24,9 +24,6 @@ use crate::frontend_pin::FrontendPin;
 /// Browser engine identifier reported by status tools.
 pub(crate) const ENGINE_NAME: &str = "chrome-cdp";
 
-/// Compiled browser TypeScript runtime bundle exposing `window.__flowMcp`.
-const FLOW_RUNTIME_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/flow_runtime.js"));
-
 /// Default macOS Chrome `User-Agent` fallback before Chrome launches.
 #[cfg(target_os = "macos")]
 pub(crate) const DEFAULT_CHROME_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
@@ -566,22 +563,20 @@ impl ChromeEngine {
         } else {
             format!("rt[{method_json}](...{args_json})")
         };
-        let probe_expr = if await_promise {
-            format!(
-                "(async () => {{ const rt = window.__flowMcp; if (!rt || typeof rt[{method_json}] !== \"function\") return {{ __flowMcpHit: false }}; return {{ __flowMcpHit: true, value: {call_expr} }}; }})()"
-            )
-        } else {
-            format!(
-                "(() => {{ const rt = window.__flowMcp; if (!rt || typeof rt[{method_json}] !== \"function\") return {{ __flowMcpHit: false }}; return {{ __flowMcpHit: true, value: {call_expr} }}; }})()"
-            )
-        };
+        let package = crate::compat::active();
+        let id_json = serde_json::to_string(package.id())?;
+        let prefix = if await_promise { "async " } else { "" };
+        let probe_expr = format!(
+            "({prefix}() => {{ const rt = window.__flowMcp; if (!rt || rt.__compatId !== {id_json} || typeof rt[{method_json}] !== \"function\") return {{ __flowMcpHit: false }}; return {{ __flowMcpHit: true, value: {call_expr} }}; }})()"
+        );
 
         let probe = eval_runtime(cdp, &probe_expr, await_promise, timeout).await?;
         if probe.get("__flowMcpHit").and_then(Value::as_bool) == Some(true) {
             return Ok(probe.get("value").cloned().unwrap_or(Value::Null));
         }
 
-        eval_runtime(cdp, FLOW_RUNTIME_JS, false, Duration::from_secs(30)).await?;
+        let install = package.install_script();
+        eval_runtime(cdp, &install, false, Duration::from_secs(30)).await?;
         let direct_expr = if await_promise {
             format!("(async () => await window.__flowMcp[{method_json}](...{args_json}))()")
         } else {

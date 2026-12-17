@@ -35,6 +35,10 @@ pub(crate) struct Settings {
     pub(crate) no_frontend_pin: bool,
     /// Idle time before owned Flow pages park; zero disables parking.
     pub(crate) browser_idle_secs: u64,
+    /// True when `--no-compat-update` or `FLOW_MCP_NO_COMPAT_UPDATE` turns runtime package updates off.
+    pub(crate) no_compat_update: bool,
+    /// Release source of runtime packages from `--compat-source` or `FLOW_MCP_COMPAT_SOURCE`.
+    pub(crate) compat_source: Option<String>,
 }
 
 impl Default for Settings {
@@ -48,6 +52,8 @@ impl Default for Settings {
             headless: false,
             no_frontend_pin: false,
             browser_idle_secs: 120,
+            no_compat_update: false,
+            compat_source: None,
         }
     }
 }
@@ -113,6 +119,22 @@ pub(crate) fn frontend_snapshots_dir() -> PathBuf {
 /// Returns true unless `--no-frontend-pin` or `FLOW_MCP_NO_FRONTEND_PIN` turns the front-end pin off.
 pub(crate) fn frontend_pin_enabled() -> bool {
     !settings().no_frontend_pin
+}
+
+/// Default release source of runtime packages: a GitHub repository `OWNER/NAME`.
+pub(crate) const DEFAULT_COMPAT_SOURCE: &str = "ByteLandTechnology/flow-mcp-compat";
+
+/// Returns true unless `--no-compat-update` or `FLOW_MCP_NO_COMPAT_UPDATE` turns runtime package updates off.
+pub(crate) fn compat_update_enabled() -> bool {
+    !settings().no_compat_update
+}
+
+/// Returns the release source of runtime packages: a GitHub repository `OWNER/NAME` or an HTTPS directory URL.
+pub(crate) fn compat_source() -> String {
+    settings()
+        .compat_source
+        .filter(|source| !source.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_COMPAT_SOURCE.to_string())
 }
 
 /// Returns `true` when persisted session data exists in `<home_dir>/chrome-profile`.

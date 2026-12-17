@@ -55,7 +55,32 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!("esbuild failed ({}): {}", output.status, stderr.trim()).into());
     }
 
-    write_verified_builds(&manifest_dir, &out_dir)
+    write_verified_builds(&manifest_dir, &out_dir)?;
+    emit_compat_version(&manifest_dir)
+}
+
+/// Reads `COMPAT_VERSION` and `COMPAT_API` from `ts/compat_version.ts` and gives them to the compiler
+/// as the environment variables `FLOW_MCP_COMPAT_VERSION` and `FLOW_MCP_COMPAT_API`.
+fn emit_compat_version(manifest_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let source = fs::read_to_string(manifest_dir.join("ts").join("compat_version.ts"))?;
+    for (name, env_name) in [
+        ("COMPAT_VERSION", "FLOW_MCP_COMPAT_VERSION"),
+        ("COMPAT_API", "FLOW_MCP_COMPAT_API"),
+    ] {
+        let marker = format!("export const {name} = \"");
+        let value = source
+            .split_once(&marker)
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(value, _)| value)
+            .ok_or_else(|| format!("ts/compat_version.ts: missing `{marker}...\"`"))?;
+        if value.is_empty() || !value.split('.').all(|part| part.parse::<u32>().is_ok()) {
+            return Err(
+                format!("ts/compat_version.ts: {name} `{value}` is not a dotted number").into(),
+            );
+        }
+        println!("cargo:rustc-env={env_name}={value}");
+    }
+    Ok(())
 }
 
 /// Writes the build labels in `VERIFIED_BUILDS` to `$OUT_DIR/verified_builds.txt`, one on each line.
