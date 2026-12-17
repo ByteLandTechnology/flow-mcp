@@ -17,8 +17,8 @@ use crate::config::downloads_dir;
 use crate::db::{DownloadRecord, FlowDb, NewDownloadRecord};
 use crate::engine::{ChromeEngine, DEFAULT_CHROME_UA};
 use crate::media_files::{
-    MEDIA_KIND_MISMATCH_TAG, disambiguate_dest, labelled_filename, natural_asset_filename,
-    resolve_stored_path, validate_content_type_header, validate_downloaded_file,
+    MEDIA_KIND_MISMATCH_TAG, disambiguate_dest, natural_asset_filename, resolve_stored_path,
+    validate_content_type_header, validate_downloaded_file,
 };
 use crate::platform::create_private_dir_all;
 use crate::project::ensure_signed_in_flow_page;
@@ -563,20 +563,19 @@ pub(crate) async fn download_resolved_asset(
     save_resolved_asset(engine, db, target, (project_id, project_title), None).await
 }
 
-/// Returns the folder and file name for `save_as`, relative to `stage_dir` when not absolute.
+/// Returns the folder and file name for `save_as`, inside `stage_dir`.
 ///
-/// A name without an extension gets the extension of `natural`.
+/// `save_as` is relative to `stage_dir`. An absolute path, a drive prefix, and `..` are
+/// refused, so that all downloads stay in `<home>/downloads`. A name without an extension
+/// gets the extension of `natural`.
 fn save_as_target(stage_dir: &Path, raw: &str, natural: &str) -> Result<(PathBuf, String)> {
     let path = Path::new(raw.trim());
     anyhow::ensure!(
-        !path.components().any(|c| matches!(c, Component::ParentDir)),
-        "save_as must not contain '..'"
+        path.components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir)),
+        "save_as must be a relative path in the downloads folder, without '..'"
     );
-    let full = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        stage_dir.join(path)
-    };
+    let full = stage_dir.join(path);
     let name = full
         .file_name()
         .and_then(|n| n.to_str())
@@ -726,9 +725,9 @@ async fn save_resolved_asset(
                 return Err(e);
             }
         },
-        None => (stage_dir.clone(), labelled_filename(target, &natural)),
+        None => (stage_dir.clone(), natural.clone()),
     };
-    if let Err(e) = tokio::fs::create_dir_all(&dest_dir).await {
+    if let Err(e) = create_private_dir_all(&dest_dir) {
         let _ = tokio::fs::remove_file(&temp_path).await;
         return Err(e).with_context(|| format!("Cannot make folder {}", dest_dir.display()));
     }

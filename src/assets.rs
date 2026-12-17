@@ -158,8 +158,9 @@ pub(crate) struct DownloadParams {
     /// case-insensitive name substring to download.
     #[serde(rename = "match")]
     pub(crate) r#match: String,
-    /// File path for the download. A relative path is relative to the downloads folder.
-    /// Without an extension, the file gets the extension of the media. Missing folders are made.
+    /// File path for the download, relative to the downloads folder, such as
+    /// "ep01/shot03.mp4". An absolute path and ".." are refused. Without an extension,
+    /// the file gets the extension of the media. Missing folders are made.
     pub(crate) save_as: Option<String>,
 }
 
