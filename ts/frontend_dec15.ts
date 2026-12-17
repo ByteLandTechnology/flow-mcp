@@ -192,7 +192,8 @@ const AGENT: AgentChatFormat = {
     question: { fk: "Hk", dt: "Ym", cj: "Xk" },
     option: { zq: "Ek", recommended: "Zqa" },
     planBlock: "Mz",
-    plan: { XDa: "L3a", FOa: "JOa" },
+    // The plan card of this build has no ID field, so the tool uses the action ID `plan`.
+    plan: { FOa: "JOa" },
     errors: { IC: "YE" },
     sessionMethod: "hJ",
     decodeTurnObject: true,
