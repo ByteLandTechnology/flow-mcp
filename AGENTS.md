@@ -35,7 +35,7 @@ The command `cargo xtask ci` checks most of these rules.
 - Keep the `@flow-mcp/cli` launcher package in `npm/cli/` (`package.json`, `.npmrc`, and `bin/flow-mcp.js`).
 - Keep the Claude Code plugin in `.claude-plugin/` (`plugin.json` and `marketplace.json`), the Codex plugin in `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json`, the Antigravity plugin in `plugin.json` and `mcp_config.json`, and the files that the plugins share: `.mcp.json` and `skills/flow-mcp/` (`SKILL.md` and `references/`). Keep `mcp_config.json` equal to `.mcp.json`; `cargo xtask check` compares them.
 - Write plugin and skill text in ASD-STE100 English. Do not add scripts to the plugins. Keep the `version` in all three `plugin.json` files equal to the release version.
-- Bundle `ts/index.ts` with `esbuild` in `build.rs` to `$OUT_DIR/flow_runtime.js`, and embed that bundle once in `src/engine.rs` with `include_str!`.
+- Bundle `ts/index.ts` with `esbuild` in `build.rs` to `$OUT_DIR/flow_runtime.js`, and embed that bundle once in `src/compat.rs` with `include_str!`.
 - Use `src/main.rs` as the single binary entry point. Do not add `src/lib.rs`.
 - Keep multilingual user guides in `docs/en/`, `docs/zh-CN/`, and `docs/ja/`, and keep localized SVG diagrams in `docs/assets/`.
 
@@ -43,6 +43,9 @@ The command `cargo xtask ci` checks most of these rules.
 
 - When Google Flow ships a new front-end build, follow `.claude/skills/flow-frontend-compat/SKILL.md` to find the new names, verify them on the live site, and release.
 - `FrontendPin` saves each verified build that a signed-in page loads, and pins a signed-in page to the newest saved verified build when the live build is not verified. Use `--no-frontend-pin` when you verify a new build.
+- The `flow-mcp-compat` repository is the source of the files in `ts/`. Change the browser runtime there first, release a signed package, and then copy `ts/` from that release into this repository before a `flow-mcp` release.
+- `ts/compat_version.ts` holds the package version and the interface version of `window.__flowMcp`. When `src/` calls a new runtime method, increase the minor interface version in `flow-mcp-compat` and set the same minor version in `HOST_API` in `src/compat.rs`. When a method or its arguments or results change, increase the major version in both places.
+- `src/compat.rs` accepts a downloaded package only with a valid Ed25519 signature from a key in `PUBLIC_KEYS`. Do not put a private key in a repository, a workflow log, or a release.
 - `cargo xtask contracts` checks the build formats offline. The `Flow Contracts` workflow runs it and `flow-mcp doctor` every 6 hours, and opens the issue `Google Flow front-end drift` when a scheduled run fails.
 
 ## Disk use and cleanup

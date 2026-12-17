@@ -49,6 +49,18 @@ The `Flow Contracts` workflow runs the build format check and `doctor` without s
 
 The snapshots hold scripts that Google owns. Do not publish them.
 
+### Runtime package updates
+
+The browser runtime is the script that `flow-mcp` injects into the Flow page as `window.__flowMcp`. It holds the names of each verified Flow build. `flow-mcp` can replace its built-in runtime with a newer signed runtime package, so a new Flow build can get support without a new `flow-mcp` release.
+
+- **Source**: The [`flow-mcp-compat`](https://github.com/ByteLandTechnology/flow-mcp-compat) repository holds the runtime source and releases the packages. A release has three files: `manifest.json`, `manifest.json.sig`, and `runtime.js`.
+- **Check**: `flow-mcp serve` checks the latest release 20 seconds after it starts, and then each 6 hours. `flow-mcp doctor` checks one time and shows the result as `runtime-package`.
+- **Signature**: `flow-mcp` accepts a package only when the Ed25519 signature of `manifest.json` agrees with a public key in the binary, the SHA-256 digest of `runtime.js` agrees with the manifest, the interface version agrees with the binary, and the package version is higher than the active version. If one check fails, `flow-mcp` continues with the active runtime.
+- **Activation**: `flow-mcp` keeps a new package in `<home>/compat/` (`0600` files on Unix). It activates the package when no tool call and no job uses the browser. Then it injects the new runtime into the open Flow page. At the next start, it loads the package from `<home>/compat/` again and checks the signature again.
+- **State**: The `runtime_package` field of `flow_status` shows the active package, its origin (`built-in`, `cache`, or `download`), and the result of the last check.
+- **Private repository**: Set `FLOW_MCP_COMPAT_TOKEN` to a GitHub token that can read the repository.
+- **Off switch**: Start `flow-mcp` with `--no-compat-update` (or `FLOW_MCP_NO_COMPAT_UPDATE=1`). Then `flow-mcp` uses only the runtime in the binary and does not connect to GitHub.
+
 ### HTTP transport
 
 `flow-mcp serve --http <IP:PORT>` serves MCP over Streamable HTTP at `http://<IP:PORT>/mcp` instead of standard input and output. All HTTP clients share one Chrome process and one job queue.
@@ -76,6 +88,8 @@ You can write these options before or after the subcommand. A flag has priority 
 | `--headless` | `FLOW_MCP_HEADLESS` | Run background Chrome with `--headless=new` instead of a visible window. Use it on a computer without a display. Google Flow can reject generations from headless Chrome as unusual activity. | Off: Chrome shows a window. Do not close or use that window while jobs run. |
 | `--browser-idle-secs <SECS>` | `FLOW_MCP_BROWSER_IDLE_SECS` | Park owned Flow pages after a safe idle period. Set 0 to disable parking. | `120`; `0..=86400` |
 | `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | Do not save verified Flow front-end builds, and do not pin pages to a saved build. Refer to [Front-end pin](#front-end-pin). | Off: the pin is active. |
+| `--no-compat-update` | `FLOW_MCP_NO_COMPAT_UPDATE` | Do not download signed runtime packages, and use only the runtime in the binary. Refer to [Runtime package updates](#runtime-package-updates). | Off: updates are active. |
+| `--compat-source <SOURCE>` | `FLOW_MCP_COMPAT_SOURCE` | Set the release source of runtime packages: a GitHub repository `OWNER/NAME`, or an HTTPS directory URL that holds the three package files | `ByteLandTechnology/flow-mcp-compat` |
 | `-h`, `--help` | — | Print help and exit | — |
 | `-V`, `--version` | — | Print the version and exit | — |
 
