@@ -43,7 +43,7 @@ First open the project in the main page with `flow_projects` `{"action": "open",
    - `working`: call `{"action": "wait", ...}` again.
    - `finished`: go to step 3.
 3. For each media item in `turn.assistant.media`:
-   - `done`: `flow_download` with `{"match": "<media_id>", "save_as": "/abs/path/ep01/shot03.mp4"}`.
+   - `done`: `flow_download` with `{"match": "<media_id>", "save_as": "ep01/shot03.mp4"}`.
    - `not_created`: Flow refused it. Go to section 6.
 4. Send the next part of the shot list with `send_message` in the same session, so the Agent keeps the context.
 
@@ -51,7 +51,7 @@ First open the project in the main page with `flow_projects` `{"action": "open",
 
 1. Keyframe: `flow_generate` with `{"mode": "image", "count": 1, "aspect": "9:16", "characters": ["Meera"], "style_pack": "<style pack name>", "prompt": "..."}`. Wait with `flow_wait`. The finished job gives the new asset IDs in `created`.
 2. Clip: `flow_generate` with `{"mode": "video", "count": 1, "aspect": "9:16", "asset_ids": ["<keyframe asset id>"], "video_type": "frames", "prompt": "<action and dialogue>"}`. Wait with `flow_wait`.
-3. The job downloads its output: `files` in the job gives the paths. To put a clip in the episode folder, call `flow_download` with `{"match": "<asset id from created>", "save_as": "/abs/path/ep01/shot03.mp4"}`.
+3. The job downloads its output: `files` in the job gives the paths. To put a clip in the episode folder, call `flow_download` with `{"match": "<asset id from created>", "save_as": "ep01/shot03.mp4"}`.
 4. Rename the assets with `flow_rename` (for example `S03 clip`), so the project stays easy to read.
 
 ## 6. When Flow refuses a shot

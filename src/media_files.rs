@@ -213,38 +213,6 @@ pub(crate) fn natural_asset_filename(
     format!("{}.{}", sanitize_asset_id(&target.id), ext)
 }
 
-/// Most characters of a file name made from an asset name or prompt.
-const LABEL_NAME_LIMIT: usize = 60;
-
-/// Returns a readable file name from the asset name, or else the prompt, with the extension of `natural`.
-///
-/// Returns `natural` when the asset has no name and no prompt.
-pub(crate) fn labelled_filename(target: &FlowAsset, natural: &str) -> String {
-    let label = Some(target.name.as_str())
-        .filter(|n| !n.trim().is_empty())
-        .or(target.prompt.as_deref())
-        .unwrap_or_default();
-    let mut slug = String::new();
-    for c in label.chars() {
-        if c.is_alphanumeric() {
-            slug.extend(c.to_lowercase());
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
-        if slug.chars().count() >= LABEL_NAME_LIMIT {
-            break;
-        }
-    }
-    let slug = slug.trim_end_matches('-');
-    if slug.is_empty() {
-        return natural.to_string();
-    }
-    match Path::new(natural).extension().and_then(|e| e.to_str()) {
-        Some(ext) => format!("{slug}.{ext}"),
-        None => slug.to_string(),
-    }
-}
-
 /// Extracts the lowercased MIME essence (`type/subtype`) from a `Content-Type` header.
 fn mime_essence(ct: Option<&str>) -> String {
     ct.and_then(|raw| raw.split(';').next())

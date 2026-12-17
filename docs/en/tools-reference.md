@@ -463,11 +463,11 @@ Download a matching project media asset (image, video, audio, or character look)
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `match` | `string` | Yes | Asset ID, media ID (for example, `media_id` from a Flow Agent turn), exact name, or case-insensitive name substring. |
-| `save_as` | `string` | No | File path for the download. A relative path is relative to `<home>/downloads`. A name without an extension gets the extension of the media. The tool makes missing folders. It does not replace a file of a different asset: it adds a short ID to the name. |
+| `save_as` | `string` | No | File path for the download, relative to `<home>/downloads`, such as `ep01/shot03.mp4`. The tool refuses an absolute path and `..`. A name without an extension gets the extension of the media. The tool makes missing folders with private permissions. It does not replace a file of a different asset: it adds a short ID to the name. |
 
 When the main page shows no project (for example, after a restart, when only the Flow Agent opened the project), `match` must be a media ID: the tool opens Flow and downloads the media directly. When no asset matches, the tool opens the project again (if no job is active) and tries again. If still no asset matches, it looks up `match` as a media ID in Flow and downloads the media directly. For media that Flow still makes, the error tells you to wait. For a media ID that Flow does not have, the error tells you that Flow probably refused it.
 
-Without `save_as`, the file name comes from the asset name, or else from the prompt. `flow_downloads` deletes and prunes only files in `<home>/downloads`. MCP resource reads also work only for files in that folder.
+Without `save_as`, the file keeps its natural name: from `Content-Disposition`, the URL path, or `<asset_id>.<ext>`. `flow_downloads` deletes and prunes only files in `<home>/downloads`. MCP resource reads also work only for files in that folder.
 
 ### `flow_downloads`
 
