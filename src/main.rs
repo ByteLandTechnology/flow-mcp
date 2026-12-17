@@ -16,6 +16,8 @@ mod characters;
 mod chrome;
 mod cli;
 mod collections;
+mod compat;
+mod compat_update;
 mod config;
 mod cookies;
 mod db;

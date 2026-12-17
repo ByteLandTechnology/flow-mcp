@@ -97,6 +97,24 @@ pub(crate) struct Cli {
         default_value_t = 120, value_parser = clap::value_parser!(u64).range(0..=86400))]
     browser_idle_secs: u64,
 
+    /// Do not download signed runtime packages, and use only the runtime in this binary
+    #[arg(
+        long,
+        env = "FLOW_MCP_NO_COMPAT_UPDATE",
+        global = true,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    no_compat_update: bool,
+
+    /// Set the release source of runtime packages: a GitHub repository OWNER/NAME or an HTTPS directory URL
+    #[arg(
+        long,
+        value_name = "SOURCE",
+        env = "FLOW_MCP_COMPAT_SOURCE",
+        global = true
+    )]
+    compat_source: Option<String>,
+
     /// Subcommand to run.
     #[command(subcommand)]
     command: Command,
@@ -549,6 +567,7 @@ async fn run_doctor(as_json: bool) -> Result<ExitCode> {
     checks.extend(check_home());
     let (lock_check, locked) = check_instance_lock();
     checks.push(lock_check);
+    checks.push(check_runtime_package().await);
     let (flow_build_check, sign_in_check) = check_live_flow(chrome_ok, locked).await;
     checks.push(flow_build_check);
     checks.push(sign_in_check);
@@ -578,10 +597,43 @@ async fn run_doctor(as_json: bool) -> Result<ExitCode> {
     Ok(exit_code)
 }
 
+/// Checks for a newer signed browser runtime package, activates it, and reports the active package.
+async fn check_runtime_package() -> Value {
+    use crate::compat_update::CheckOutcome;
+    let outcome = crate::compat_update::check_now().await;
+    let _ = crate::compat_update::activate_now();
+    let status = crate::compat::status();
+    let active = status
+        .pointer("/active/version")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let origin = status
+        .pointer("/active/origin")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    match outcome {
+        CheckOutcome::UpToDate(latest) | CheckOutcome::Staged(latest) => check(
+            "runtime-package",
+            "ok",
+            format!("Package {active} ({origin}) is active; the newest signed package is {latest}"),
+        ),
+        CheckOutcome::Skipped(reason) => check(
+            "runtime-package",
+            if config::compat_update_enabled() && crate::compat::has_public_key() {
+                "warn"
+            } else {
+                "ok"
+            },
+            format!("Package {active} ({origin}) is active; no update check: {reason}"),
+        ),
+    }
+}
+
 /// Starts the MCP server over standard input and output, or over HTTP when `http` is set,
 /// and shuts down Chrome on exit or on a shutdown signal.
 async fn run_serve(http: Option<HttpOptions>) -> Result<()> {
     let engine = ChromeEngine::new();
+    crate::compat_update::start(&engine);
     let server = FlowMcpServer::new(FlowService::new(Arc::clone(&engine)));
     let result = match http {
         None => tokio::select! {
@@ -604,7 +656,10 @@ pub(crate) async fn run(cli: Cli) -> Result<ExitCode> {
         headless: cli.headless,
         no_frontend_pin: cli.no_frontend_pin,
         browser_idle_secs: cli.browser_idle_secs,
+        no_compat_update: cli.no_compat_update,
+        compat_source: cli.compat_source,
     });
+    crate::compat::init();
     match cli.command {
         Command::Serve { http, http_token } => {
             run_serve(http.map(|addr| HttpOptions {

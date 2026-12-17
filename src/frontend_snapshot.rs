@@ -22,9 +22,6 @@ const BUILD_PREFIX: &str = "boq_labs-ai-sandbox-frontend_";
 pub(crate) const SCRIPT_URL_PREFIX: &str =
     "https://www.gstatic.com/_/mss/boq-labs-ai-sandbox/_/js/";
 
-/// Build labels in `VERIFIED_BUILDS`, one on each line. `build.rs` writes this list.
-const VERIFIED_BUILD_LABELS: &str = include_str!(concat!(env!("OUT_DIR"), "/verified_builds.txt"));
-
 /// Number of snapshots that stay on disk after a capture.
 const KEPT_SNAPSHOTS: usize = 3;
 
@@ -43,9 +40,9 @@ const MODULES_FILE: &str = "modules.js";
 /// File name of the snapshot manifest. A capture writes this file last.
 const MANIFEST_FILE: &str = "manifest.json";
 
-/// Returns true when `label` is a build label in `VERIFIED_BUILDS`.
+/// Returns true when `label` is a verified build of the active browser runtime package.
 pub(crate) fn is_verified_build(label: &str) -> bool {
-    VERIFIED_BUILD_LABELS.lines().any(|line| line == label)
+    crate::compat::is_verified_build(label)
 }
 
 /// One HTTP response header.
