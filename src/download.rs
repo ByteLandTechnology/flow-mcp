@@ -572,8 +572,9 @@ fn save_as_target(stage_dir: &Path, raw: &str, natural: &str) -> Result<(PathBuf
     let path = Path::new(raw.trim());
     anyhow::ensure!(
         path.components()
-            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir)),
-        "save_as must be a relative path in the downloads folder, without '..'"
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+            && matches!(path.components().next_back(), Some(Component::Normal(_))),
+        "save_as must be a relative file path in the downloads folder, without '..'"
     );
     let full = stage_dir.join(path);
     let name = full
