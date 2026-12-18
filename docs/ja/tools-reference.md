@@ -53,7 +53,7 @@ Google Flow は新しいフロントエンドビルドを頻繁に公開し、�
 
 ブラウザランタイムは、`flow-mcp` が Flow ページに `window.__flowMcp` として注入するスクリプトです。検証済みの各 Flow ビルドの名前を含みます。`flow-mcp` は内蔵ランタイムを、より新しい署名済みランタイムパッケージに置き換えられます。そのため、新しい `flow-mcp` をリリースしなくても新しい Flow ビルドに対応できます。
 
-- **提供元**：[`flow-mcp-compat`](https://github.com/ByteLandTechnology/flow-mcp-compat) リポジトリがランタイムのソースを持ち、パッケージをリリースします。各リリースには `manifest.json`、`manifest.json.sig`、`runtime.js` の 3 ファイルがあります。
+- **提供元**：[`flow-mcp-runtime`](https://github.com/ByteLandTechnology/flow-mcp-runtime) リポジトリがランタイムのソースを持ち、パッケージをリリースします。各リリースには `manifest.json`、`manifest.json.sig`、`runtime.js` の 3 ファイルがあります。
 - **確認**：`flow-mcp serve` は起動の 20 秒後に最新リリースを確認し、その後 6 時間ごとに確認します。`flow-mcp doctor` は 1 回確認し、結果を `runtime-package` として表示します。
 - **署名**：`manifest.json` の Ed25519 署名がバイナリ内の公開鍵と一致し、`runtime.js` の SHA-256 ダイジェストがマニフェストと一致し、インターフェースのバージョンがバイナリと一致し、パッケージのバージョンが現在より新しい場合にだけ、`flow-mcp` はパッケージを受け入れます。どれかの確認に失敗すると、現在のランタイムを使い続けます。
 - **有効化**：`flow-mcp` は新しいパッケージを `<home>/compat/`（Unix では `0600` ファイル）に保存し、ツール呼び出しとジョブがブラウザを使っていないときに有効にします。その後、開いている Flow ページに新しいランタイムを注入します。次回の起動時には `<home>/compat/` から読み込み、署名を再確認します。
@@ -89,7 +89,7 @@ Google Flow は新しいフロントエンドビルドを頻繁に公開し、�
 | `--browser-idle-secs <SECS>` | `FLOW_MCP_BROWSER_IDLE_SECS` | 安全なアイドル期間の後に所有する Flow ページをパークする。0 で無効にする | `120`。`0..=86400` |
 | `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | 検証済みの Flow フロントエンドビルドを保存せず、ページを保存済みビルドに固定しない。[フロントエンドの固定](#フロントエンドの固定)を参照 | オフ：固定は有効。 |
 | `--no-compat-update` | `FLOW_MCP_NO_COMPAT_UPDATE` | 署名済みランタイムパッケージをダウンロードせず、バイナリ内蔵のランタイムだけを使う。[ランタイムパッケージの更新](#ランタイムパッケージの更新)を参照 | オフ：更新は有効。 |
-| `--compat-source <SOURCE>` | `FLOW_MCP_COMPAT_SOURCE` | ランタイムパッケージのリリース元を設定する：GitHub リポジトリ `OWNER/NAME`、または 3 つのパッケージファイルを置いた HTTPS ディレクトリの URL | `ByteLandTechnology/flow-mcp-compat` |
+| `--compat-source <SOURCE>` | `FLOW_MCP_COMPAT_SOURCE` | ランタイムパッケージのリリース元を設定する：GitHub リポジトリ `OWNER/NAME`、または 3 つのパッケージファイルを置いた HTTPS ディレクトリの URL | `ByteLandTechnology/flow-mcp-runtime` |
 | `-h`, `--help` | — | ヘルプを表示して終了する | — |
 | `-V`, `--version` | — | バージョンを表示して終了する | — |
 

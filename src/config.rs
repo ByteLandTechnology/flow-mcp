@@ -122,7 +122,7 @@ pub(crate) fn frontend_pin_enabled() -> bool {
 }
 
 /// Default release source of runtime packages: a GitHub repository `OWNER/NAME`.
-pub(crate) const DEFAULT_COMPAT_SOURCE: &str = "ByteLandTechnology/flow-mcp-compat";
+pub(crate) const DEFAULT_COMPAT_SOURCE: &str = "ByteLandTechnology/flow-mcp-runtime";
 
 /// Returns true unless `--no-compat-update` or `FLOW_MCP_NO_COMPAT_UPDATE` turns runtime package updates off.
 pub(crate) fn compat_update_enabled() -> bool {
