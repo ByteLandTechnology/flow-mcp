@@ -53,7 +53,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 
 浏览器运行时是 `flow-mcp` 注入 Flow 页面的脚本（`window.__flowMcp`），其中包含每个已验证 Flow 构建的名称。`flow-mcp` 可以用更新的已签名运行时包替换内置运行时，因此新的 Flow 构建无需发布新版 `flow-mcp` 即可获得支持。
 
-- **来源**：[`flow-mcp-compat`](https://github.com/ByteLandTechnology/flow-mcp-compat) 仓库保存运行时源码并发布运行时包。每个发布包含三个文件：`manifest.json`、`manifest.json.sig` 和 `runtime.js`。
+- **来源**：[`flow-mcp-runtime`](https://github.com/ByteLandTechnology/flow-mcp-runtime) 仓库保存运行时源码并发布运行时包。每个发布包含三个文件：`manifest.json`、`manifest.json.sig` 和 `runtime.js`。
 - **检查**：`flow-mcp serve` 启动 20 秒后检查最新发布，之后每 6 小时检查一次。`flow-mcp doctor` 检查一次，并以 `runtime-package` 显示结果。
 - **签名**：只有同时满足以下条件，`flow-mcp` 才接受运行时包：`manifest.json` 的 Ed25519 签名与程序内置的公钥一致，`runtime.js` 的 SHA-256 摘要与清单一致，接口版本与程序一致，且包版本高于当前版本。任一检查失败时，`flow-mcp` 继续使用当前运行时。
 - **启用**：`flow-mcp` 把新包保存在 `<home>/compat/`（Unix 上为 `0600` 文件），在没有工具调用和任务使用浏览器时启用它，然后把新运行时注入已打开的 Flow 页面。下次启动时，它会从 `<home>/compat/` 重新加载该包并再次验签。
@@ -89,7 +89,7 @@ Google Flow 经常发布新的前端构建，每个构建都会重命名 `flow-m
 | `--browser-idle-secs <SECS>` | `FLOW_MCP_BROWSER_IDLE_SECS` | 在安全空闲时间后停放受管 Flow 页面。设为 0 可关闭。 | `120`；`0..=86400` |
 | `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | 不保存已验证的 Flow 前端构建，也不把页面固定到已保存的构建。参见[前端固定](#前端固定)。 | 关闭：固定功能生效。 |
 | `--no-compat-update` | `FLOW_MCP_NO_COMPAT_UPDATE` | 不下载已签名的运行时包，只使用程序内置的运行时。参见[运行时包更新](#运行时包更新)。 | 关闭：更新生效。 |
-| `--compat-source <SOURCE>` | `FLOW_MCP_COMPAT_SOURCE` | 设置运行时包的发布来源：GitHub 仓库 `OWNER/NAME`，或包含三个包文件的 HTTPS 目录 URL | `ByteLandTechnology/flow-mcp-compat` |
+| `--compat-source <SOURCE>` | `FLOW_MCP_COMPAT_SOURCE` | 设置运行时包的发布来源：GitHub 仓库 `OWNER/NAME`，或包含三个包文件的 HTTPS 目录 URL | `ByteLandTechnology/flow-mcp-runtime` |
 | `-h`, `--help` | — | 输出帮助并退出 | — |
 | `-V`, `--version` | — | 输出版本并退出 | — |
 

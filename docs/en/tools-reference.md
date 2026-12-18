@@ -53,7 +53,7 @@ The snapshots hold scripts that Google owns. Do not publish them.
 
 The browser runtime is the script that `flow-mcp` injects into the Flow page as `window.__flowMcp`. It holds the names of each verified Flow build. `flow-mcp` can replace its built-in runtime with a newer signed runtime package, so a new Flow build can get support without a new `flow-mcp` release.
 
-- **Source**: The [`flow-mcp-compat`](https://github.com/ByteLandTechnology/flow-mcp-compat) repository holds the runtime source and releases the packages. A release has three files: `manifest.json`, `manifest.json.sig`, and `runtime.js`.
+- **Source**: The [`flow-mcp-runtime`](https://github.com/ByteLandTechnology/flow-mcp-runtime) repository holds the runtime source and releases the packages. A release has three files: `manifest.json`, `manifest.json.sig`, and `runtime.js`.
 - **Check**: `flow-mcp serve` checks the latest release 20 seconds after it starts, and then each 6 hours. `flow-mcp doctor` checks one time and shows the result as `runtime-package`.
 - **Signature**: `flow-mcp` accepts a package only when the Ed25519 signature of `manifest.json` agrees with a public key in the binary, the SHA-256 digest of `runtime.js` agrees with the manifest, the interface version agrees with the binary, and the package version is higher than the active version. If one check fails, `flow-mcp` continues with the active runtime.
 - **Activation**: `flow-mcp` keeps a new package in `<home>/compat/` (`0600` files on Unix). It activates the package when no tool call and no job uses the browser. Then it injects the new runtime into the open Flow page. At the next start, it loads the package from `<home>/compat/` again and checks the signature again.
@@ -89,7 +89,7 @@ You can write these options before or after the subcommand. A flag has priority 
 | `--browser-idle-secs <SECS>` | `FLOW_MCP_BROWSER_IDLE_SECS` | Park owned Flow pages after a safe idle period. Set 0 to disable parking. | `120`; `0..=86400` |
 | `--no-frontend-pin` | `FLOW_MCP_NO_FRONTEND_PIN` | Do not save verified Flow front-end builds, and do not pin pages to a saved build. Refer to [Front-end pin](#front-end-pin). | Off: the pin is active. |
 | `--no-compat-update` | `FLOW_MCP_NO_COMPAT_UPDATE` | Do not download signed runtime packages, and use only the runtime in the binary. Refer to [Runtime package updates](#runtime-package-updates). | Off: updates are active. |
-| `--compat-source <SOURCE>` | `FLOW_MCP_COMPAT_SOURCE` | Set the release source of runtime packages: a GitHub repository `OWNER/NAME`, or an HTTPS directory URL that holds the three package files | `ByteLandTechnology/flow-mcp-compat` |
+| `--compat-source <SOURCE>` | `FLOW_MCP_COMPAT_SOURCE` | Set the release source of runtime packages: a GitHub repository `OWNER/NAME`, or an HTTPS directory URL that holds the three package files | `ByteLandTechnology/flow-mcp-runtime` |
 | `-h`, `--help` | — | Print help and exit | — |
 | `-V`, `--version` | — | Print the version and exit | — |
 

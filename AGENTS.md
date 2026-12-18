@@ -43,8 +43,8 @@ The command `cargo xtask ci` checks most of these rules.
 
 - When Google Flow ships a new front-end build, follow `.claude/skills/flow-frontend-compat/SKILL.md` to find the new names, verify them on the live site, and release.
 - `FrontendPin` saves each verified build that a signed-in page loads, and pins a signed-in page to the newest saved verified build when the live build is not verified. Use `--no-frontend-pin` when you verify a new build.
-- The `flow-mcp-compat` repository is the source of the files in `ts/`. Change the browser runtime there first, release a signed package, and then copy `ts/` from that release into this repository before a `flow-mcp` release.
-- `ts/compat_version.ts` holds the package version and the interface version of `window.__flowMcp`. When `src/` calls a new runtime method, increase the minor interface version in `flow-mcp-compat` and set the same minor version in `HOST_API` in `src/compat.rs`. When a method or its arguments or results change, increase the major version in both places.
+- The `flow-mcp-runtime` repository is the source of the files in `ts/`. Change the browser runtime there first, release a signed package, and then copy `ts/` from that release into this repository before a `flow-mcp` release.
+- `ts/compat_version.ts` holds the package version and the interface version of `window.__flowMcp`. When `src/` calls a new runtime method, increase the minor interface version in `flow-mcp-runtime` and set the same minor version in `HOST_API` in `src/compat.rs`. When a method or its arguments or results change, increase the major version in both places.
 - `src/compat.rs` accepts a downloaded package only with a valid Ed25519 signature from a key in `PUBLIC_KEYS`. Do not put a private key in a repository, a workflow log, or a release.
 - `cargo xtask contracts` checks the build formats offline. The `Flow Contracts` workflow runs it and `flow-mcp doctor` every 6 hours, and opens the issue `Google Flow front-end drift` when a scheduled run fails.
 
