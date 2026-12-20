@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.20.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.19.0...v2.20.0) (2026-12-20)
+
+
+### Features
+
+* **flow:** require runtime interface 1.1 for the new methods ([0be14ef](https://github.com/ByteLandTechnology/flow-mcp/commit/0be14ef7c5f0102dccf9d7e2dbc62af5fb46103c))
+* **flow:** support Flow front end build 20261216.12_p0 ([a2d738b](https://github.com/ByteLandTechnology/flow-mcp/commit/a2d738bb40d9470fff40657f44bb5ac32e4227c2))
+* load signed browser runtime packages without a release ([001ae4d](https://github.com/ByteLandTechnology/flow-mcp/commit/001ae4d771ef483a71883987d540dd849a5b9458))
+* trust the runtime release key ([faecb18](https://github.com/ByteLandTechnology/flow-mcp/commit/faecb18ccaf728f8f23d27fdac2bbeb5e0a6e8d8))
+
 ## [2.19.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.18.0...v2.19.0) (2026-12-17)
 
 
