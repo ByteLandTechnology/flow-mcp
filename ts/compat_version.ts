@@ -5,7 +5,7 @@
 // The flow-mcp-runtime repository is the source of the files in ts/. Change the files there first.
 
 /** Version `MAJOR.MINOR.PATCH` of the browser runtime package. Each package release increases it. */
-export const COMPAT_VERSION = "1.1.0";
+export const COMPAT_VERSION = "1.2.0";
 
 /**
  * Interface version `MAJOR.MINOR` of `window.__flowMcp` that this runtime implements.
