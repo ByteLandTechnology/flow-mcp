@@ -264,7 +264,12 @@ function newErrorTile(op: Operation): string | null {
   // higher count than at the start is proof.
   const tiles = errorTiles();
   if (tiles.length <= op.errorTilesAtStart) return null;
-  const text = (tiles[0] as HTMLElement).innerText?.replace(/\s+/g, " ").trim();
+  // Icon names (ligature text) and buttons are not part of the message.
+  const copy = tiles[0].cloneNode(true) as Element;
+  copy
+    .querySelectorAll('mat-icon, .material-icons, [class*="material-symbols"], button, [aria-hidden="true"]')
+    .forEach((el) => el.remove());
+  const text = (copy.textContent ?? "").replace(/\s+/g, " ").trim();
   return text ? text.slice(0, 400) : "Flow shows a failed tile";
 }
 
