@@ -118,6 +118,8 @@ interface Operation {
   firstReady: number | null;
   /** Last tile text for diagnostics. */
   tiles: string;
+  /** Number of failure tiles in the page at the start. */
+  errorTilesAtStart: number;
 }
 
 /** Active operations by handle. */
@@ -203,6 +205,7 @@ export function operationBegin(req: OperationRequest): unknown {
     failingSince: null,
     firstReady: null,
     tiles: "none",
+    errorTilesAtStart: errorTiles().length,
   });
   return { ok: true, handle, schema: OPERATION_SCHEMA, poll_ms: pollMs(kind) };
 }
@@ -237,11 +240,32 @@ function summary(op: Operation): string {
   }
   if (op.recaptcha) parts.push("recaptcha_report=yes");
   parts.push(`tiles=${op.tiles}`);
+  parts.push(`error_tiles=${errorTiles().length}/${op.errorTilesAtStart}`);
   const notices = op.notices.entries.map((n) => `"${n.text}"@${n.at_ms}`).join(" ");
   parts.push(`notices=${notices || "none"}`);
   const excerpt = op.answers.at(-1)?.answer.excerpt;
   if (excerpt) parts.push(`answer="${excerpt}"`);
   return redact(parts.join("; "), 1200);
+}
+
+/** Selector of the failure tiles that Flow draws in the grid for a job that it did not run. */
+const ERROR_TILE_SELECTOR = "flow-error-tile";
+
+/** Returns the visible failure tiles of the page outside the character editor. */
+function errorTiles(): Element[] {
+  return Array.from(document.querySelectorAll(ERROR_TILE_SELECTOR)).filter(
+    (el) => el.getClientRects().length > 0 && !el.closest("flow-character-image-preview"),
+  );
+}
+
+/** Returns the text of a failure tile that appeared after the start, or null. */
+function newErrorTile(op: Operation): string | null {
+  // Flow draws the tile only in the page, and a new render keeps the count. So only a
+  // higher count than at the start is proof.
+  const tiles = errorTiles();
+  if (tiles.length <= op.errorTilesAtStart) return null;
+  const text = (tiles[0] as HTMLElement).innerText?.replace(/\s+/g, " ").trim();
+  return text ? text.slice(0, 400) : "Flow shows a failed tile";
 }
 
 /** Returns the failure proof of an operation, or null. */
@@ -283,6 +307,15 @@ function failureProof(op: Operation): { code: string; message: string } | null {
         `Flow refused the generation request (${refused.answer.error ?? "error"}). ` +
         (refused.answer.excerpt ? `Answer: ${refused.answer.excerpt}. ` : "") +
         "Do not submit the same request again before you check the cause.",
+    };
+  }
+  const tileText = op.kind === "generate" || op.kind === "edit" ? newErrorTile(op) : null;
+  if (tileText) {
+    return {
+      code: "generation_failed",
+      message:
+        `Flow did not make the media and shows a failed tile: "${tileText}". Do not submit ` +
+        "the same request again before you check the cause.",
     };
   }
   return null;
