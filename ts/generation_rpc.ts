@@ -41,8 +41,10 @@ const EXCERPT_LIMIT = 600;
 export interface GenerationAnswer {
   /** `accepted` (IDs found), `refused` (error proof), or `unread` (no proof either way). */
   verdict: "accepted" | "refused" | "unread";
-  /** Workflow (tile) IDs that Flow made, in answer order. */
+  /** Workflow (tile) IDs that Flow made or changed, in answer order. */
   ids: string[];
+  /** Media IDs of the new outputs, in answer order. */
+  mediaIds: string[];
   /** Error status or code of a refused request. */
   error: string | null;
   /** Short text without tokens for diagnostics. */
@@ -92,14 +94,17 @@ function batchEntries(body: string): unknown[][] {
   return entries;
 }
 
-/** Returns the tile IDs in a generation payload `[media[], workflows[]]`. */
-function payloadIds(payload: unknown): string[] {
-  if (!Array.isArray(payload) || !Array.isArray(payload[0])) return [];
+/** Returns the tile IDs and media IDs in a generation payload `[media[], workflows[]]`. */
+function payloadIds(payload: unknown): { ids: string[]; mediaIds: string[] } {
   const ids: string[] = [];
+  const mediaIds: string[] = [];
+  if (!Array.isArray(payload) || !Array.isArray(payload[0])) return { ids, mediaIds };
   for (const media of payload[0]) {
-    if (Array.isArray(media) && typeof media[2] === "string" && media[2]) ids.push(media[2]);
+    if (!Array.isArray(media) || typeof media[2] !== "string" || !media[2]) continue;
+    ids.push(media[2]);
+    if (typeof media[0] === "string" && media[0]) mediaIds.push(media[0]);
   }
-  return ids;
+  return { ids, mediaIds };
 }
 
 /** Reads a batch answer. */
@@ -110,13 +115,13 @@ function readBatch(body: string, rpcs: string[]): GenerationAnswer | null {
       // A batch error has no payload and a status list such as [3] or [8].
       const status = Array.isArray(entry[5]) ? entry[5][0] : null;
       if (typeof status === "number") {
-        return { verdict: "refused", ids: [], error: `rpc_status ${status}`, excerpt: "" };
+        return { verdict: "refused", ids: [], mediaIds: [], error: `rpc_status ${status}`, excerpt: "" };
       }
       return null;
     }
     try {
-      const ids = payloadIds(JSON.parse(String(entry[2])));
-      if (ids.length > 0) return { verdict: "accepted", ids, error: null, excerpt: "" };
+      const found = payloadIds(JSON.parse(String(entry[2])));
+      if (found.ids.length > 0) return { verdict: "accepted", ...found, error: null, excerpt: "" };
     } catch {
       return null;
     }
@@ -131,7 +136,7 @@ function readJson(body: string): GenerationAnswer | null {
     const parsed = JSON.parse(body) as { error?: { code?: unknown; status?: unknown } };
     if (parsed && typeof parsed === "object" && parsed.error && typeof parsed.error === "object") {
       const code = String(parsed.error.status ?? parsed.error.code ?? "error");
-      return { verdict: "refused", ids: [], error: `api_error ${code}`, excerpt: "" };
+      return { verdict: "refused", ids: [], mediaIds: [], error: `api_error ${code}`, excerpt: "" };
     }
   } catch {
     // Not JSON.
@@ -143,9 +148,9 @@ function readJson(body: string): GenerationAnswer | null {
 export function readGenerationAnswer(rec: NetworkRecord): GenerationAnswer {
   const excerpt = rec.body ? redact(rec.body) : "";
   if (rec.status >= 400) {
-    return { verdict: "refused", ids: [], error: `http ${rec.status}`, excerpt };
+    return { verdict: "refused", ids: [], mediaIds: [], error: `http ${rec.status}`, excerpt };
   }
-  if (!rec.body) return { verdict: "unread", ids: [], error: null, excerpt };
+  if (!rec.body) return { verdict: "unread", ids: [], mediaIds: [], error: null, excerpt };
   let answer: GenerationAnswer | null = null;
   if (rec.url.includes("batchexecute")) {
     const rpcs = (new URL(rec.url, location.href).searchParams.get("rpcids") ?? "").split(",");
@@ -153,5 +158,7 @@ export function readGenerationAnswer(rec: NetworkRecord): GenerationAnswer {
   } else {
     answer = readJson(rec.body);
   }
-  return answer ? { ...answer, excerpt } : { verdict: "unread", ids: [], error: null, excerpt };
+  return answer
+    ? { ...answer, excerpt }
+    : { verdict: "unread", ids: [], mediaIds: [], error: null, excerpt };
 }

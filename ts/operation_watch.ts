@@ -346,9 +346,23 @@ function tileStatus(op: Operation): OperationStatus {
   const byId = new Map(snap.assets.map((a) => [a.id, a]));
   // The IDs in the answer are exact. If the page does not show them (for example after a
   // format change), the new tiles since the start are the outputs.
-  const known = accepted.flatMap((id) => (byId.has(id) ? [byId.get(id) as SnapshotAssetItem] : []));
-  const targets = known.length ? known : snap.assets.filter((a) => !op.baseline.has(a.id));
+  // An answer can name a tile that existed before (an edit changes its tile in place).
+  // Such a tile is an output only after its media changed, and the watched tile of an edit
+  // has its own check below.
   const watch = op.req.watch;
+  const isOutput = (a: SnapshotAssetItem): boolean => {
+    if (watch && a.id === watch.id) return false;
+    const prior = op.baseline.get(a.id);
+    if (!prior) return true;
+    return Boolean(
+      a.primary_media_id && prior.primary_media_id && a.primary_media_id !== prior.primary_media_id,
+    );
+  };
+  const known = accepted.flatMap((id) => {
+    const a = byId.get(id);
+    return a && isOutput(a) ? [a] : [];
+  });
+  const targets = known.length ? known : snap.assets.filter((a) => !op.baseline.has(a.id) && isOutput(a));
   const watched = watch ? byId.get(watch.id) : undefined;
   op.tiles =
     [...targets, ...(watched ? [watched] : [])]
@@ -356,10 +370,20 @@ function tileStatus(op: Operation): OperationStatus {
       .join(",") || "none";
 
   if (watch && watched) {
+    // A change counts only against a known earlier value, so a missing value never
+    // makes the old media look new.
+    const prior = op.baseline.get(watch.id);
+    const priorPmid = watch.primary_media_id || prior?.primary_media_id || null;
+    const priorUrl = watch.url || prior?.url || null;
+    const newMedia = op.answers.flatMap((a) => a.answer.mediaIds);
+    const pmid = watched.primary_media_id;
     const pmidChanged = Boolean(
-      watched.primary_media_id && watched.primary_media_id !== (watch.primary_media_id ?? null),
+      pmid && ((priorPmid && pmid !== priorPmid) || newMedia.includes(pmid)),
     );
-    const urlChanged = Boolean(watched.url && watched.url !== (watch.url ?? null));
+    // A signed URL can change without new media, so the URL counts only without media IDs.
+    const urlChanged = Boolean(
+      !pmid && !priorPmid && watched.url && priorUrl && watched.url !== priorUrl,
+    );
     if (isReady(watched) && (pmidChanged || urlChanged)) {
       return done(op, [watched.id]);
     }
@@ -389,6 +413,7 @@ function tileStatus(op: Operation): OperationStatus {
       true,
     );
   }
+  // An accepted answer or a tile of the job shows that Flow started the work.
   const progress = targets.length > 0 || accepted.length > 0;
   const failure = confirmFailure(op, progress);
   if (failure) return failure;
