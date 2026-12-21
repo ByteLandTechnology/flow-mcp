@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use tokio::time::{Duration, Instant};
+use tokio::time::Duration;
 
 use crate::assets::{FlowAsset, list_assets_with_project, match_asset, trash_asset};
 use crate::character_bio::{edit_character_bio, set_character_bio};
@@ -17,7 +17,7 @@ use crate::download::download_resolved_asset;
 use crate::engine::{
     ChromeEngine, checked_runtime_result, ensure_runtime_ok, validate_local_files,
 };
-use crate::generation::inspect_generation_network;
+use crate::operation::{WaitSettings, begin_operation, end_operation, wait_operation};
 use crate::project::{
     ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_subroute_url,
     project_workspace_url,
@@ -436,11 +436,6 @@ pub(crate) async fn create_or_update_character_job(
         None
     };
     let editor_opened;
-    let mut net_rx = if look_prompt.is_some() || has_refs {
-        Some(engine.subscribe_network().await?)
-    } else {
-        None
-    };
 
     let (char_id, persisted_name, look_meta) = if !is_edit {
         let char_name = scene
@@ -649,50 +644,40 @@ pub(crate) async fn create_or_update_character_job(
                 .get("selector")
                 .and_then(Value::as_str)
                 .context("Flow did not return the character file input")?;
-            let check_request = json!([{
+            let check_request = json!({
                 "action": "check_upload",
                 "character_id": char_id,
                 "slot": slot,
                 "prev_src": opened.get("prev_src"),
                 "prev_media_id": opened.get("prev_media_id"),
-            }]);
-            engine
+            });
+            let op = begin_operation(
+                engine,
+                json!({ "kind": "character_upload", "check": check_request }),
+            )
+            .await?;
+            if let Err(err) = engine
                 .upload_files(selector, std::slice::from_ref(ref_path))
                 .await
-                .map_err(|err| {
-                    anyhow::anyhow!(
-                        "outcome_unknown (character '{char_id}', {slot} upload): {err}"
-                    )
-                })?;
-
-            let upload_deadline = Instant::now() + Duration::from_secs(45);
-            loop {
-                tokio::time::sleep(Duration::from_millis(400)).await;
-                if let Some(rx) = net_rx.as_mut() {
-                    inspect_generation_network(rx, &on_progress)?;
-                }
-                let result = engine
-                    .call_flow_async("characterMediaOp", check_request.clone())
-                    .await
-                    .map_err(|err| {
-                        anyhow::anyhow!(
-                            "outcome_unknown (character '{char_id}', {slot} upload): {err}"
-                        )
-                    })?;
-                let checked = checked_runtime_result(result).map_err(|err| {
-                    anyhow::anyhow!(
-                        "Failed to upload the {slot} reference image for character '{char_id}': {err}"
-                    )
-                })?;
-                if checked.get("done").and_then(Value::as_bool) == Some(true) {
-                    break;
-                }
-                if Instant::now() >= upload_deadline {
-                    anyhow::bail!(
-                        "outcome_unknown (character '{char_id}', {slot} upload): Flow did not confirm the upload"
-                    );
-                }
+            {
+                end_operation(engine, &op).await;
+                anyhow::bail!("outcome_unknown (character '{char_id}', {slot} upload): {err}");
             }
+            wait_operation(
+                engine,
+                &op,
+                WaitSettings {
+                    timeout: Duration::from_secs(45),
+                    label: "character upload",
+                    submit_summary: &format!("character '{char_id}', {slot} upload"),
+                    update: None,
+                },
+                &on_progress,
+            )
+            .await
+            .with_context(|| {
+                format!("Failed to upload the {slot} reference image for character '{char_id}'")
+            })?;
         }
         Ok(())
     }
@@ -709,92 +694,87 @@ pub(crate) async fn create_or_update_character_job(
             .clone()
             .unwrap_or_else(|| ("portrait".to_string(), String::new(), String::new()));
         on_progress("waiting for character look generation".to_string());
-        let deadline = Instant::now() + Duration::from_secs(180);
-        loop {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            if let Some(rx) = net_rx.as_mut()
-                && let Err(err) = inspect_generation_network(rx, &on_progress)
-            {
-                look_err = Some(err);
-                break;
-            }
-            let chk = engine
-                .call_flow_async(
-                    "characterMediaOp",
-                    json!([{
-                        "action": "check_look",
-                        "character_id": char_id,
-                        "slot": look_slot,
-                        "prev_media_id": prev_look_media_id,
-                        "prev_src": prev_look_src,
-                    }]),
+        let check = json!({
+            "action": "check_look",
+            "character_id": char_id,
+            "slot": look_slot,
+            "prev_media_id": prev_look_media_id,
+            "prev_src": prev_look_src,
+        });
+        let waited = match begin_operation(
+            engine,
+            json!({ "kind": "character_look", "check": check }),
+        )
+        .await
+        {
+            Ok(op) => {
+                wait_operation(
+                    engine,
+                    &op,
+                    WaitSettings {
+                        timeout: Duration::from_secs(180),
+                        label: "character look generation",
+                        submit_summary: &format!("character '{char_id}' look"),
+                        update: None,
+                    },
+                    &on_progress,
                 )
-                .await;
-            if let Ok(chk) = chk {
-                if chk.get("ok").and_then(|v| v.as_bool()) == Some(false) {
-                    look_err = Some(anyhow::anyhow!(
-                        "Failed to generate character look: {}",
-                        chk.get("error")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("unknown")
-                    ));
-                    break;
-                }
-                if chk.get("done").and_then(|v| v.as_bool()) == Some(true) {
-                    let media_id = chk
-                        .get("media_id")
-                        .and_then(|v| v.as_str())
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string);
-                    let src = chk
-                        .get("src")
-                        .and_then(|v| v.as_str())
-                        .map(str::trim)
-                        .filter(|s| s.starts_with("http") || s.starts_with("data:"))
-                        .map(str::to_string);
-                    if media_id.is_some() || src.is_some() {
-                        let temp_asset = FlowAsset {
-                            id: media_id.clone().unwrap_or_else(|| char_id.clone()),
-                            name: persisted_name.clone(),
-                            kind: "image".to_string(),
-                            prompt: None,
-                            url: src,
-                            collection_id: None,
-                            collection_name: None,
-                            width: None,
-                            height: None,
-                            duration: None,
-                            primary_media_id: media_id,
-                            personality_notes: None,
-                            voice: None,
-                            trim_start_seconds: None,
-                            trim_end_seconds: None,
-                            media_status: None,
-                            media_error: None,
-                            created_at: None,
-                        };
-                        if let Ok(rec) = download_resolved_asset(
-                            engine,
-                            db,
-                            &temp_asset,
-                            project_id.clone(),
-                            project_title.clone(),
-                        )
-                        .await
-                        {
-                            files.push(rec.file_path);
-                            resources.push(rec.resource_uri);
-                        }
-                    }
-                    break;
-                }
+                .await
             }
-            if Instant::now() >= deadline {
-                look_err = Some(crate::errors::OutcomeUnknown::error(
-                    "Timed out waiting for character look generation",
-                ));
-                break;
+            Err(err) => Err(crate::errors::OutcomeUnknown::error(&format!(
+                "outcome_unknown: Could not watch the character look generation: {err:#}"
+            ))),
+        };
+        match waited {
+            Err(err) => look_err = Some(err.context("Failed to generate character look")),
+            Ok(done) => {
+                let chk = done.result;
+                let media_id = chk
+                    .get("media_id")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let src = chk
+                    .get("src")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| s.starts_with("http") || s.starts_with("data:"))
+                    .map(str::to_string);
+                if media_id.is_some() || src.is_some() {
+                    let temp_asset = FlowAsset {
+                        id: media_id.clone().unwrap_or_else(|| char_id.clone()),
+                        name: persisted_name.clone(),
+                        kind: "image".to_string(),
+                        prompt: None,
+                        url: src,
+                        collection_id: None,
+                        collection_name: None,
+                        width: None,
+                        height: None,
+                        duration: None,
+                        primary_media_id: media_id,
+                        personality_notes: None,
+                        voice: None,
+                        trim_start_seconds: None,
+                        trim_end_seconds: None,
+                        media_status: None,
+                        media_error: None,
+                        created_at: None,
+                    };
+                    if let Ok(rec) = download_resolved_asset(
+                        engine,
+                        db,
+                        &temp_asset,
+                        project_id.clone(),
+                        project_title.clone(),
+                    )
+                    .await
+                    {
+                        files.push(rec.file_path);
+                        resources.push(rec.resource_uri);
+                    }
+                }
             }
         }
     }

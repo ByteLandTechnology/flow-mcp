@@ -10,24 +10,17 @@ use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
-use std::collections::HashSet;
-use tokio::sync::broadcast;
-use tokio::time::{Duration, Instant};
+use tokio::time::Duration;
 
 use crate::assets::{FlowAsset, list_assets_with_project, match_one_asset};
 use crate::db::FlowDb;
 use crate::download::download_resolved_asset;
-use crate::engine::{ChromeEngine, NetworkResponseEvent, ensure_runtime_ok, validate_local_files};
-use crate::errors::{NotSignedIn, OutcomeUnknown};
+use crate::engine::{ChromeEngine, ensure_runtime_ok, validate_local_files};
+use crate::errors::OutcomeUnknown;
+use crate::operation::{Operation, WaitSettings, begin_operation, wait_operation};
 use crate::project::{ensure_flow_store, ensure_project_workspace_root};
 use crate::queue::{JobResult, ProgressCallback, SceneParams};
 use crate::window_state::keep_page_rendering;
-
-/// Batchexecute RPC IDs associated with Google Flow generation requests.
-const BATCH_GENERATION_RPC_IDS: &[&str] = &[
-    "Z9cAtf", "ogiZ0b", "YhhmEf", "MZZa6b", "eb1hJf", "nprQif", "jIps6", "fZytfe", "p0UkFb",
-    "IJhj9c", "xNyCid",
-];
 
 /// Parameters for `flow_generate`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -80,33 +73,6 @@ pub(crate) struct EditParams {
     pub(crate) prompt: String,
 }
 
-/// Specification controlling asset polling during generation and edit jobs.
-struct AssetWaitSpec<'a> {
-    /// Asset IDs already present before submission.
-    before_ids: &'a HashSet<String>,
-    /// ID of the project that received the submission, when the page showed one.
-    project_id: Option<&'a str>,
-    /// Optional existing tile `(asset_id, primary_media_id, url)` watched for replacement updates.
-    watch_updated: Option<(&'a str, Option<&'a str>, Option<&'a str>)>,
-    /// Target number of generated outputs in the batch.
-    expected_count: usize,
-    /// Maximum wait time in seconds before failing with timeout.
-    timeout_secs: u64,
-    /// Compact submission diagnostics included in progress updates.
-    submit_summary: &'a str,
-    /// Failure notices that the page showed before submission.
-    notices_before: &'a [String],
-}
-
-/// Reads the snackbar texts that tell of a failed or refused generation.
-async fn generation_notices(engine: &ChromeEngine) -> Vec<String> {
-    let value = engine
-        .call_flow_js("generationNotices", json!([]))
-        .await
-        .unwrap_or_default();
-    serde_json::from_value(value).unwrap_or_default()
-}
-
 /// Returns the settings mode (`"image"` or `"video"`) for the `mode` parameter of a job.
 ///
 /// Fails for an unknown mode, so that a job does not start in video mode by mistake.
@@ -155,12 +121,14 @@ fn ensure_given_settings(scene: &SceneParams, setup: &serde_json::Value) -> Resu
 /// Configures generation controls, uploads reference frames, writes prompt text, and submits.
 ///
 /// With `enforce_settings`, the job stops before the submit when the settings panel did
-/// not apply a setting that `scene` gives.
+/// not apply a setting that `scene` gives. The runtime starts to watch `operation` just
+/// before the submit click.
 async fn apply_generation_controls(
     engine: &ChromeEngine,
     scene: &SceneParams,
     enforce_settings: bool,
-) -> Result<serde_json::Value> {
+    operation: serde_json::Value,
+) -> Result<(serde_json::Value, Operation)> {
     validate_local_files(scene.frames.as_deref(), "Reference image").await?;
     let page_hidden = keep_page_rendering(engine).await.unwrap_or(false);
 
@@ -279,6 +247,7 @@ async fn apply_generation_controls(
             ),
         }
     }
+    let op = begin_operation(engine, operation).await?;
     engine.click_mutation(&submit_res).await?;
     if let Some(obj) = submit_res.as_object_mut() {
         obj.insert("setup".to_string(), res);
@@ -287,7 +256,7 @@ async fn apply_generation_controls(
             obj.insert("settings".to_string(), settings.clone());
         }
     }
-    Ok(submit_res)
+    Ok((submit_res, op))
 }
 
 /// Formats compact setup and submit diagnostics for generation progress logs.
@@ -334,239 +303,27 @@ fn format_submit_progress(prefix: &str, submit_res: &serde_json::Value) -> Strin
     )
 }
 
-/// Returns `true` when `url` matches a Flow generation API endpoint.
-fn is_generation_rpc_url(url: &str) -> bool {
-    url.contains("aisandbox-pa.googleapis.com")
-        || url.contains("FlowCreationAgentService")
-        || url.contains("flowMedia")
-        || url.contains("batchGenerate")
-        || url.contains("AsyncGenerate")
-        || url.contains("VideoFx")
-        || (url.contains("batchexecute")
-            && BATCH_GENERATION_RPC_IDS.iter().any(|id| url.contains(id)))
-}
-
-/// Drains CDP network events to surface API HTTP errors, reCAPTCHA blocks, or request acceptance.
-pub(crate) fn inspect_generation_network(
-    net_rx: &mut broadcast::Receiver<NetworkResponseEvent>,
-    on_progress: &ProgressCallback,
-) -> Result<Option<u16>> {
-    let mut accepted_status: Option<u16> = None;
-    loop {
-        match net_rx.try_recv() {
-            Ok(ev) => {
-                if ev.url.contains("/AiSandboxAngularFrontend/jserror")
-                    && ev.url.to_ascii_lowercase().contains("recaptcha")
-                {
-                    anyhow::bail!(
-                        "Google Flow blocked generation in ChromeEngine due to a reCAPTCHA Enterprise error ({})",
-                        ev.url
-                    );
-                }
-                if ev.method.eq_ignore_ascii_case("POST") && is_generation_rpc_url(&ev.url) {
-                    if ev.status >= 400 {
-                        let excerpt = ev.error_excerpt.as_deref().unwrap_or("no error body");
-                        if excerpt.to_ascii_lowercase().contains("recaptcha")
-                            || ev.url.to_ascii_lowercase().contains("recaptcha")
-                        {
-                            anyhow::bail!(
-                                "Google Flow blocked generation in ChromeEngine due to a reCAPTCHA Enterprise error (HTTP {} {}: {})",
-                                ev.status,
-                                ev.url,
-                                excerpt
-                            );
-                        }
-                        anyhow::bail!(
-                            "Flow generation API returned HTTP {} ({}): {}",
-                            ev.status,
-                            ev.url,
-                            excerpt
-                        );
-                    }
-                    if ev.status > 0 {
-                        accepted_status = Some(ev.status);
-                        on_progress(format!("Flow API accepted request (HTTP {})", ev.status));
-                    }
-                }
-            }
-            Err(broadcast::error::TryRecvError::Lagged(_)) => continue,
-            Err(broadcast::error::TryRecvError::Empty)
-            | Err(broadcast::error::TryRecvError::Closed) => break,
-        }
-    }
-    Ok(accepted_status)
-}
-
-/// Polls project snapshots until expected generated outputs resolve or fail.
-async fn wait_for_new_assets(
+/// Reads the project assets with the IDs `ids`, in the order of `ids`.
+///
+/// Fails with an unknown result when the page shows none of them, because Flow made them.
+pub(crate) async fn assets_from_ids(
     engine: &ChromeEngine,
-    spec: AssetWaitSpec<'_>,
-    net_rx: &mut broadcast::Receiver<NetworkResponseEvent>,
-    on_progress: &ProgressCallback,
+    ids: &[String],
 ) -> Result<(Vec<FlowAsset>, Option<String>, Option<String>)> {
-    let deadline = Instant::now() + Duration::from_secs(spec.timeout_secs);
-    let mut consecutive_errors = 0u32;
-    let mut grace_deadline: Option<Instant> = None;
-    let mut accepted_status: Option<u16> = None;
-    let mut last_pending_count = 0usize;
-    let mut last_pending_info = String::from("none");
-
-    while Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        if let Some(code) = inspect_generation_network(net_rx, on_progress)? {
-            accepted_status = Some(code);
-        }
-        let snap = match list_assets_with_project(engine).await {
-            Ok(s) => {
-                consecutive_errors = 0;
-                s
-            }
-            Err(e) => {
-                consecutive_errors += 1;
-                if consecutive_errors >= 3 || e.downcast_ref::<NotSignedIn>().is_some() {
-                    return Err(e);
-                }
-                on_progress("retrying Flow snapshot read".to_string());
-                continue;
-            }
-        };
-        // The tiles of a different project are not outputs of this job.
-        if let (Some(want), Some(found)) = (spec.project_id, snap.project_id.as_deref())
-            && want != found
-        {
-            anyhow::bail!(
-                "project_changed: The page left project {want} and now shows project {found}. \
-                 Flow continues the submitted job in project {want}. Open that project and \
-                 list its assets to get the outputs. Do not submit the job again."
-            );
-        }
-
-        let new_ones: Vec<FlowAsset> = snap
-            .assets
-            .iter()
-            .filter(|a| {
-                if !spec.before_ids.contains(&a.id) && a.url.is_some() {
-                    return true;
-                }
-                if let Some((tid, prev_pmid, prev_url)) = spec.watch_updated
-                    && a.id == tid
-                    && a.url.is_some()
-                {
-                    let pmid_changed = a
-                        .primary_media_id
-                        .as_deref()
-                        .is_some_and(|p| Some(p) != prev_pmid);
-                    let url_changed = a.url.as_deref() != prev_url;
-                    return pmid_changed || url_changed;
-                }
-                false
-            })
-            .cloned()
-            .collect();
-
-        if new_ones.is_empty() {
-            let notices = generation_notices(engine).await;
-            if let Some(text) = notices.iter().find(|t| !spec.notices_before.contains(t)) {
-                anyhow::bail!(
-                    "generation_refused: Flow did not make the media and shows: \"{text}\". \
-                     Flow charges no credits for a refused generation. Change the prompt or \
-                     the reference images. Do not submit the same request again."
-                );
-            }
-            let new_tiles: Vec<&FlowAsset> = snap
-                .assets
-                .iter()
-                .filter(|a| !spec.before_ids.contains(&a.id))
-                .collect();
-            last_pending_count = new_tiles.len();
-            last_pending_info = if new_tiles.is_empty() {
-                if let Some((tid, _, _)) = spec.watch_updated {
-                    snap.assets
-                        .iter()
-                        .find(|a| a.id == tid)
-                        .map(|a| {
-                            format!("{}:{}", a.id, a.media_status.as_deref().unwrap_or("none"))
-                        })
-                        .unwrap_or_else(|| "none".to_string())
-                } else {
-                    "none".to_string()
-                }
-            } else {
-                new_tiles
-                    .iter()
-                    .map(|a| format!("{}:{}", a.id, a.media_status.as_deref().unwrap_or("none")))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            };
-            if !new_tiles.is_empty()
-                && new_tiles
-                    .iter()
-                    .all(|a| matches!(a.media_status.as_deref(), Some("failed" | "canceled")))
-            {
-                let first = new_tiles[0];
-                anyhow::bail!(
-                    "Flow generation failed on tile {}: {}",
-                    first.id,
-                    first
-                        .media_error
-                        .as_deref()
-                        .unwrap_or(first.media_status.as_deref().unwrap_or("failed"))
-                );
-            }
-            if let Some((tid, prev_pmid, _)) = spec.watch_updated
-                && let Some(watched) = snap.assets.iter().find(|a| a.id == tid)
-                && matches!(watched.media_status.as_deref(), Some("failed" | "canceled"))
-                && (watched.primary_media_id.as_deref() != prev_pmid
-                    || watched.media_error.is_some())
-            {
-                anyhow::bail!(
-                    "Flow edit failed on {}: {}",
-                    tid,
-                    watched
-                        .media_error
-                        .as_deref()
-                        .unwrap_or(watched.media_status.as_deref().unwrap_or("failed"))
-                );
-            }
-        }
-
-        if new_ones.len() >= spec.expected_count.max(1) {
-            on_progress(format!("created {} asset(s)", new_ones.len()));
-            return Ok((new_ones, snap.project_id, snap.project_title));
-        }
-
-        if !new_ones.is_empty() {
-            let g_deadline = grace_deadline
-                .get_or_insert_with(|| (Instant::now() + Duration::from_secs(15)).min(deadline));
-            if Instant::now() >= *g_deadline {
-                on_progress(format!("created {} asset(s)", new_ones.len()));
-                return Ok((new_ones, snap.project_id, snap.project_title));
-            }
-            on_progress(format!(
-                "created {}/{} asset(s), waiting for batch",
-                new_ones.len(),
-                spec.expected_count
-            ));
-        } else if let Some(code) = accepted_status {
-            on_progress(format!(
-                "waiting for Flow generation (API HTTP {}, pending={}, tiles={}, {})",
-                code, last_pending_count, last_pending_info, spec.submit_summary
-            ));
-        } else {
-            on_progress(format!(
-                "waiting for Flow generation (pending={}, tiles={}, {})",
-                last_pending_count, last_pending_info, spec.submit_summary
-            ));
-        }
+    let snap = list_assets_with_project(engine).await?;
+    let assets: Vec<FlowAsset> = ids
+        .iter()
+        .filter_map(|id| snap.assets.iter().find(|a| &a.id == id).cloned())
+        .collect();
+    if assets.is_empty() {
+        return Err(OutcomeUnknown(format!(
+            "outcome_unknown: Flow made the outputs {}, but the project list does not show \
+             them. List the project assets before you submit the job again.",
+            ids.join(", ")
+        ))
+        .into());
     }
-    Err(OutcomeUnknown(format!(
-        "Timed out waiting for Flow generation to produce assets (accepted_status={}, pending_tiles={}, {}; {})",
-        accepted_status.map_or_else(|| "none".to_string(), |c| c.to_string()),
-        last_pending_count,
-        last_pending_info,
-        spec.submit_summary
-    ))
-    .into())
+    Ok((assets, snap.project_id, snap.project_title))
 }
 
 /// Downloads and indexes produced assets into SQLite when `should_download` is enabled.
@@ -659,31 +416,33 @@ pub(crate) async fn run_generation(
     };
     on_progress("preparing Flow UI".to_string());
     let snap = list_assets_with_project(engine).await?;
-    let submit_project = snap.project_id;
-    let before: HashSet<String> = snap.assets.into_iter().map(|a| a.id).collect();
-    let expected_count = scene.count.unwrap_or(2).clamp(1, 4) as usize;
+    let before: Vec<String> = snap.assets.into_iter().map(|a| a.id).collect();
+    let expected_count = scene.count.unwrap_or(2).clamp(1, 4);
+    let operation = json!({
+        "kind": "generate",
+        "expected_count": expected_count,
+        "project_id": snap.project_id,
+        "before_ids": before,
+    });
 
-    let notices_before = generation_notices(engine).await;
-    let mut net_rx = engine.subscribe_network().await?;
-    let submit_res = apply_generation_controls(engine, scene, true).await?;
+    let (submit_res, op) = apply_generation_controls(engine, scene, true, operation).await?;
     let submit_summary = format_submit_progress("submitted generation", &submit_res);
     on_progress(submit_summary.clone());
 
-    let (new_assets, project_id, project_title) = wait_for_new_assets(
+    let done = wait_operation(
         engine,
-        AssetWaitSpec {
-            before_ids: &before,
-            project_id: submit_project.as_deref(),
-            watch_updated: None,
-            expected_count,
-            timeout_secs: 420,
+        &op,
+        WaitSettings {
+            timeout: Duration::from_secs(420),
+            label: "generation to produce assets",
             submit_summary: &submit_summary,
-            notices_before: &notices_before,
+            update: None,
         },
-        &mut net_rx,
         &on_progress,
     )
     .await?;
+    on_progress(format!("created {} asset(s)", done.asset_ids.len()));
+    let (new_assets, project_id, project_title) = assets_from_ids(engine, &done.asset_ids).await?;
     let should_dl = scene.download.unwrap_or(true);
     Ok(collect_created_assets(
         engine,
@@ -711,7 +470,7 @@ pub(crate) async fn run_edit(
         .cloned()
         .with_context(|| format!("No asset matches '{}' for edit", match_str))?;
     let submit_project = snap.project_id.clone();
-    let before: HashSet<String> = snap.assets.into_iter().map(|a| a.id).collect();
+    let before: Vec<String> = snap.assets.iter().map(|a| a.id.clone()).collect();
 
     let label = if target.name.is_empty() {
         target.id.clone()
@@ -794,32 +553,35 @@ pub(crate) async fn run_edit(
         count: Some(1),
         ..Default::default()
     };
-    let notices_before = generation_notices(engine).await;
-    let mut net_rx = engine.subscribe_network().await?;
+    let operation = json!({
+        "kind": "edit",
+        "expected_count": 1,
+        "project_id": submit_project,
+        "before_ids": before,
+        "watch": {
+            "id": target.id,
+            "primary_media_id": target.primary_media_id,
+            "url": target.url,
+        },
+    });
     // The edit job selects these settings, and the edit page does not show all of them.
-    let submit_res = apply_generation_controls(engine, &scene, false).await?;
+    let (submit_res, op) = apply_generation_controls(engine, &scene, false, operation).await?;
     let submit_summary = format_submit_progress("submitted edit", &submit_res);
     on_progress(submit_summary.clone());
 
-    let (created, project_id, project_title) = wait_for_new_assets(
+    let done = wait_operation(
         engine,
-        AssetWaitSpec {
-            before_ids: &before,
-            project_id: submit_project.as_deref(),
-            watch_updated: Some((
-                target.id.as_str(),
-                target.primary_media_id.as_deref(),
-                target.url.as_deref(),
-            )),
-            expected_count: 1,
-            timeout_secs: 420,
+        &op,
+        WaitSettings {
+            timeout: Duration::from_secs(420),
+            label: "edit to produce assets",
             submit_summary: &submit_summary,
-            notices_before: &notices_before,
+            update: None,
         },
-        &mut net_rx,
         &on_progress,
     )
     .await?;
+    let (created, project_id, project_title) = assets_from_ids(engine, &done.asset_ids).await?;
     ensure_project_workspace_root(engine).await?;
     Ok(collect_created_assets(
         engine,
