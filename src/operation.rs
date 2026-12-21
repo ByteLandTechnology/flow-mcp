@@ -228,7 +228,7 @@ async fn poll_operation(
         }
     }
     Err(OutcomeUnknown(format!(
-        "Timed out waiting for Flow {} ({summary}; {})",
+        "outcome_unknown: Timed out waiting for Flow {} ({summary}; {})",
         settings.label, settings.submit_summary
     ))
     .into())
