@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.21.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.20.0...v2.21.0) (2026-12-21)
+
+
+### Features
+
+* let the browser runtime judge submitted operations ([0e43596](https://github.com/ByteLandTechnology/flow-mcp/commit/0e435965c0980f03d238e8f7afaa8ab7af72935a))
+
+
+### Bug Fixes
+
+* **flow:** copy the runtime fix for edits of a tile in place ([ccfa3a6](https://github.com/ByteLandTechnology/flow-mcp/commit/ccfa3a69769e374795ea948a921f87eb57fa6e98))
+* **flow:** copy the runtime message fix for character media ([77ab4ae](https://github.com/ByteLandTechnology/flow-mcp/commit/77ab4ae1d9d810320fe673f2d009ac191d330ed4))
+* **flow:** copy the runtime text fix for failed tiles ([08908e9](https://github.com/ByteLandTechnology/flow-mcp/commit/08908e9847af7b43fa9d67493a5e92468bf0fc63))
+* **flow:** start the timeout message with outcome_unknown ([6c4ee40](https://github.com/ByteLandTechnology/flow-mcp/commit/6c4ee40fac188f8d8c22c2688c22b1a9077ac882))
+
 ## [2.20.0](https://github.com/ByteLandTechnology/flow-mcp/compare/v2.19.0...v2.20.0) (2026-12-20)
 
 
