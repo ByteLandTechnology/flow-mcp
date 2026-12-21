@@ -31,6 +31,7 @@ mod http;
 mod instance;
 mod mcp;
 mod media_files;
+mod operation;
 mod platform;
 mod project;
 mod project_route;

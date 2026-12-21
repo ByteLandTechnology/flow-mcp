@@ -709,8 +709,14 @@ export interface FlowMcpRuntime {
   ) => Promise<ResolvedMediaResult>;
   /** Reads the server state (done, pending, or not created) of media IDs and the credit balance. */
   lookupMedia: (queries: import("./media_lookup").MediaQuery[]) => Promise<unknown>;
-  /** Returns visible snackbar texts that tell of a failed or refused generation. */
+  /** Returns visible notice texts that tell of a failed or refused generation. */
   generationNotices: () => string[];
+  /** Starts to watch a submitted operation. Call it just before the submit click. */
+  operationBegin: typeof import("./operation_watch").operationBegin;
+  /** Returns the state (`pending`, `done`, or `failed`) of a watched operation. */
+  operationStatus: typeof import("./operation_watch").operationStatus;
+  /** Stops the watch of an operation. */
+  operationEnd: typeof import("./operation_watch").operationEnd;
   /** Lists the style packs of the account. */
   listStylePacks: typeof import("./style_packs").listStylePacks;
   /** Configures generation mode, video type, aspect ratio, count, duration, resolution, and model. */

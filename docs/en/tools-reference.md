@@ -271,6 +271,8 @@ Before the submit, `flow-mcp` reads the settings panel. If the panel does not sh
 
 If Flow shows a refusal or failure notice after the submission (for example, "This generation might violate our policies"), the job fails at once with `generation_refused` and the text of the notice. Flow charges no credits for a refused generation. Do not submit the same request again.
 
+When Flow shows "unusual activity", the job fails with `account_flagged`. Stop all jobs on the account for some time before you try again. A job fails at once only when Flow gives proof (an error answer, a notice, or a failed tile) and no tile shows that Flow started the work. When the page gives no answer, the job ends at its time limit as `outcome_unknown`, and the message has the page diagnostics.
+
 ### `flow_agent`
 
 Manage Flow Agent settings and chat in a Google Flow project. Each call requires `project_id`. Use `session_id` for an existing session. Flow saves a new session when it accepts the first message.

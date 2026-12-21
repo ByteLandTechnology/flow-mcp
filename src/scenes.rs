@@ -7,7 +7,6 @@ use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashMap;
 use tokio::time::{Duration, Instant};
 
 use crate::assets::{
@@ -16,43 +15,14 @@ use crate::assets::{
 };
 use crate::db::FlowDb;
 use crate::engine::{ChromeEngine, checked_runtime_result, ensure_runtime_ok};
-use crate::errors::{CdpError, OutcomeUnknown};
-use crate::generation::{collect_created_assets, inspect_generation_network};
+use crate::errors::CdpError;
+use crate::generation::{assets_from_ids, collect_created_assets};
+use crate::operation::{WaitSettings, begin_operation, wait_operation};
 use crate::project::{
     ensure_flow_store, ensure_project_workspace_root, project_id_from_url, project_workspace_url,
     read_snapshot,
 };
 use crate::queue::{JobResult, ProgressCallback};
-
-/// Pre-submit state of a video tile or scene clip used to detect extension updates and failures.
-struct ClipBaseline {
-    /// Primary media ID recorded before extension submission.
-    primary_media_id: Option<String>,
-    /// Resolved media URL recorded before extension submission.
-    url: Option<String>,
-    /// Media status recorded before extension submission, cleared if a failed clip restarts.
-    media_status: Option<String>,
-    /// Media error recorded before extension submission, cleared if a failed clip restarts.
-    media_error: Option<String>,
-}
-
-impl ClipBaseline {
-    /// Captures the baseline fields of one project asset.
-    fn from_asset(asset: &FlowAsset) -> Self {
-        Self {
-            primary_media_id: asset.primary_media_id.clone(),
-            url: asset.url.clone(),
-            media_status: asset.media_status.clone(),
-            media_error: asset.media_error.clone(),
-        }
-    }
-
-    /// Returns `true` when the baseline already held a failed or canceled state.
-    fn was_failed(&self) -> bool {
-        matches!(self.media_status.as_deref(), Some("failed" | "canceled"))
-            || self.media_error.is_some()
-    }
-}
 
 /// Checks whether an observed start trim bound matches the requested start time.
 fn start_bound_matches(actual: Option<f64>, expected: Option<f64>) -> bool {
@@ -115,27 +85,6 @@ async fn confirm_trimmed_video(
         "Failed to confirm updated trim bounds in the Flow project store for video '{}'",
         before.id
     )
-}
-
-/// Returns `true` when `asset` currently holds a failed or canceled media state.
-fn clip_is_failed(asset: &FlowAsset) -> bool {
-    matches!(asset.media_status.as_deref(), Some("failed" | "canceled"))
-        || asset.media_error.is_some()
-}
-
-/// Returns `true` when `asset` is a video tile or clip that entered an error state since `before`.
-fn clip_entered_error(asset: &FlowAsset, before: &HashMap<String, ClipBaseline>) -> bool {
-    if asset.kind != "video" || !clip_is_failed(asset) {
-        return false;
-    }
-    match before.get(&asset.id) {
-        None => true,
-        Some(prior) => {
-            !prior.was_failed()
-                || asset.primary_media_id != prior.primary_media_id
-                || asset.media_error != prior.media_error
-        }
-    }
 }
 
 /// Operation of `flow_scenes`.
@@ -407,99 +356,32 @@ pub(crate) async fn run_video_extend(
         prepared.project_id == project_id,
         "The Flow project changed"
     );
-    let mut before: HashMap<String, ClipBaseline> = prepared
-        .assets
-        .iter()
-        .map(|asset| (asset.id.clone(), ClipBaseline::from_asset(asset)))
-        .collect();
-    let mut net_rx = engine.subscribe_network().await?;
     anyhow::ensure!(
         point.get("x").and_then(Value::as_f64).is_some()
             && point.get("y").and_then(Value::as_f64).is_some(),
         "Video extend submit button has no valid click point"
     );
+    let op = begin_operation(
+        engine,
+        json!({ "kind": "extend", "project_id": project_id }),
+    )
+    .await?;
     engine.mark_mutation();
     engine.click_point(point).await?;
 
     on_progress("extending video in Flow scene editor".to_string());
-    let deadline = Instant::now() + Duration::from_secs(420);
-    let mut new_assets = Vec::new();
-    let mut extend_err = None;
-    loop {
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        if let Err(err) = inspect_generation_network(&mut net_rx, &on_progress) {
-            extend_err = Some(err);
-            break;
-        }
-        let poll_res = engine
-            .call_flow_async("videoOp", json!([{ "action": "poll_extend" }]))
-            .await
-            .unwrap_or_default();
-        let extending = poll_res
-            .get("extending")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        if extending {
-            on_progress("extending video...".to_string());
-        }
-
-        if let Ok(cur_snap) = list_assets_with_project(engine).await {
-            for asset in &cur_snap.assets {
-                if asset.kind == "video"
-                    && !clip_is_failed(asset)
-                    && let Some(prior) = before.get_mut(&asset.id)
-                    && prior.was_failed()
-                {
-                    prior.media_status = asset.media_status.clone();
-                    prior.media_error = None;
-                }
-            }
-            if let Some(failed_tile) = cur_snap
-                .assets
-                .iter()
-                .find(|a| clip_entered_error(a, &before))
-            {
-                extend_err = Some(anyhow::anyhow!(
-                    "Flow video extend failed on tile {}: {}",
-                    failed_tile.id,
-                    failed_tile
-                        .media_error
-                        .as_deref()
-                        .or(failed_tile.media_status.as_deref())
-                        .unwrap_or("failed")
-                ));
-                break;
-            }
-            if !extending {
-                let fresh: Vec<FlowAsset> = cur_snap
-                    .assets
-                    .iter()
-                    .filter(|a| {
-                        a.kind == "video"
-                            && a.url.is_some()
-                            && before.get(&a.id).is_none_or(|prior| {
-                                a.primary_media_id.as_deref().map_or_else(
-                                    || a.url != prior.url,
-                                    |media_id| prior.primary_media_id.as_deref() != Some(media_id),
-                                )
-                            })
-                    })
-                    .cloned()
-                    .collect();
-                if !fresh.is_empty() {
-                    new_assets = fresh;
-                    break;
-                }
-            }
-        }
-        if Instant::now() >= deadline {
-            if new_assets.is_empty() && extend_err.is_none() {
-                extend_err =
-                    Some(OutcomeUnknown("Timed out waiting for video extend".to_string()).into());
-            }
-            break;
-        }
-    }
+    let waited = wait_operation(
+        engine,
+        &op,
+        WaitSettings {
+            timeout: Duration::from_secs(420),
+            label: "video extend",
+            submit_summary: "submitted video extend",
+            update: None,
+        },
+        &on_progress,
+    )
+    .await;
 
     let _ = engine
         .call_flow_async("videoOp", json!([{ "action": "done_scene" }]))
@@ -515,10 +397,7 @@ pub(crate) async fn run_video_extend(
     }
     let _ = ensure_flow_store(engine).await;
 
-    if let Some(err) = extend_err {
-        return Err(err);
-    }
-
+    let new_assets = assets_from_ids(engine, &waited?.asset_ids).await?.0;
     let mut result = collect_created_assets(
         engine,
         db,

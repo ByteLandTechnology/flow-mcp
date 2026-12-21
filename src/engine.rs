@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::sync::{Mutex, MutexGuard, broadcast};
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::browser_lifecycle::{
     BrowserActivity, check_restored_route, install_activity_probe, navigate_page,
@@ -35,19 +35,6 @@ pub(crate) const DEFAULT_CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64;
 /// Default Linux Chrome `User-Agent` fallback before Chrome launches.
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
 pub(crate) const DEFAULT_CHROME_UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
-
-/// HTTP network response captured from the active page via CDP `Network` events.
-#[derive(Debug, Clone)]
-pub(crate) struct NetworkResponseEvent {
-    /// Request URL reported by Chrome.
-    pub(crate) url: String,
-    /// HTTP request method (for example `"GET"` or `"POST"`).
-    pub(crate) method: String,
-    /// HTTP response status code.
-    pub(crate) status: u16,
-    /// Optional truncated response body returned on HTTP error responses.
-    pub(crate) error_excerpt: Option<String>,
-}
 
 /// Verifies that every optional file path exists on disk and points to a regular file.
 pub(crate) async fn validate_local_files(paths: Option<&[String]>, label: &str) -> Result<()> {
@@ -106,8 +93,6 @@ pub(crate) struct ChromeEngine {
     project_store_lock: Mutex<()>,
     /// True while a visible interactive sign-in window is open.
     visible: AtomicBool,
-    /// Broadcast channel for captured CDP `Network` responses.
-    pub(crate) network_tx: broadcast::Sender<NetworkResponseEvent>,
     /// Cached Chrome `User-Agent` string observed from `/json/version` or the active page.
     user_agent: Mutex<Option<String>>,
     /// Front-end pin for all pages, or `None` when `--no-frontend-pin` is set.
@@ -119,14 +104,12 @@ pub(crate) struct ChromeEngine {
 impl ChromeEngine {
     /// Creates a new [`ChromeEngine`] controller with no active browser process.
     pub(crate) fn new() -> Arc<Self> {
-        let (network_tx, _) = broadcast::channel(512);
         Arc::new(Self {
             inner: Mutex::new(None),
             login_chrome: Mutex::new(None),
             ensure_lock: Mutex::new(()),
             project_store_lock: Mutex::new(()),
             visible: AtomicBool::new(false),
-            network_tx,
             user_agent: Mutex::new(None),
             pin: crate::config::frontend_pin_enabled().then(FrontendPin::new),
             activity_state: BrowserActivity::new(),
@@ -250,16 +233,13 @@ impl ChromeEngine {
                 return Err(err);
             }
         };
-        let cdp =
-            match CdpConnection::connect_page(&ws_url, self.network_tx.clone(), self.pin.clone())
-                .await
-            {
-                Ok(conn) => Arc::new(conn),
-                Err(err) => {
-                    managed.shutdown().await;
-                    return Err(err);
-                }
-            };
+        let cdp = match CdpConnection::connect_page(&ws_url, self.pin.clone()).await {
+            Ok(conn) => Arc::new(conn),
+            Err(err) => {
+                managed.shutdown().await;
+                return Err(err);
+            }
+        };
 
         if !managed.user_agent.is_empty() {
             *self.user_agent.lock().await = Some(managed.user_agent.clone());
@@ -403,9 +383,8 @@ impl ChromeEngine {
             .context("Chrome did not return a target ID")?;
         let result = async {
             let socket = page_target_socket(&endpoint, id).await?;
-            let (network_tx, _) = broadcast::channel(16);
             let connection =
-                Arc::new(CdpConnection::connect_page(&socket, network_tx, self.pin.clone()).await?);
+                Arc::new(CdpConnection::connect_page(&socket, self.pin.clone()).await?);
             install_activity_probe(&connection).await?;
             Ok(BackgroundPage {
                 cdp: connection,

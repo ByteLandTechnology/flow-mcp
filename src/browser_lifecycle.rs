@@ -13,7 +13,7 @@ use tokio::time::{Duration, Instant};
 use crate::agent::AgentChat;
 use crate::cdp::{CdpConnection, page_target_socket};
 use crate::config;
-use crate::engine::{ChromeEngine, NetworkResponseEvent, bind_browser_instances, set_local_files};
+use crate::engine::{ChromeEngine, bind_browser_instances, set_local_files};
 use crate::frontend_pin::FrontendPin;
 use crate::queue::JobQueue;
 
@@ -339,14 +339,6 @@ impl ChromeEngine {
         set_local_files(&cdp, query_expr, files, Some(self)).await
     }
 
-    /// Subscribes to CDP network response events captured from the active page.
-    pub(crate) async fn subscribe_network(
-        &self,
-    ) -> Result<tokio::sync::broadcast::Receiver<NetworkResponseEvent>> {
-        self.ensure_page().await?;
-        Ok(self.network_tx.subscribe())
-    }
-
     /// Inserts exact automation text without marking it as an unsaved manual edit.
     pub(crate) async fn insert_automation_text(&self, text: &str) -> Result<()> {
         let value = serde_json::to_string(text)?;
@@ -566,7 +558,7 @@ impl ChromeEngine {
             activity.set_skip(Some(error.to_string()));
             return false;
         }
-        match replace_main_page(active, self.network_tx.clone(), self.frontend_pin(), idle).await {
+        match replace_main_page(active, self.frontend_pin(), idle).await {
             Ok(changed) => {
                 if changed {
                     activity.parks.fetch_add(1, Ordering::Relaxed);
@@ -732,7 +724,6 @@ pub(crate) async fn page_safe_to_park(
 /// Replaces only the owned main target with one blank keeper and saves its route.
 async fn replace_main_page(
     active: &mut crate::engine::ActiveChrome,
-    network_tx: tokio::sync::broadcast::Sender<crate::engine::NetworkResponseEvent>,
     pin: Option<Arc<FrontendPin>>,
     idle: Duration,
 ) -> Result<bool> {
@@ -764,7 +755,7 @@ async fn replace_main_page(
         .to_string();
     let connected = async {
         let socket = page_target_socket(&active.managed.http_endpoint, &id).await?;
-        let cdp = Arc::new(CdpConnection::connect_page(&socket, network_tx, pin).await?);
+        let cdp = Arc::new(CdpConnection::connect_page(&socket, pin).await?);
         install_activity_probe(&cdp).await?;
         Ok::<_, anyhow::Error>(cdp)
     }

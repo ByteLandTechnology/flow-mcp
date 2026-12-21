@@ -34,6 +34,7 @@ import { tileDomOp } from "./tile_dom";
 import { locatePoint } from "./locate";
 import { lookupMedia } from "./media_lookup";
 import { generationNotices } from "./generation_notice";
+import { operationBegin, operationEnd, operationStatus } from "./operation_watch";
 import { listStylePacks } from "./style_packs";
 import { projectNav } from "./project_nav";
 import { projectUpload, stageMediaFiles } from "./project_upload";
@@ -80,6 +81,9 @@ if (!window.__flowMcp) {
     resolveVideoUrl,
     lookupMedia,
     generationNotices,
+    operationBegin,
+    operationStatus,
+    operationEnd,
     listStylePacks,
     setupGeneration,
     attachIngredients,
