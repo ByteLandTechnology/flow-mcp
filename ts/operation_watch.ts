@@ -509,10 +509,16 @@ async function characterStatus(op: Operation): Promise<OperationStatus> {
   const res = (await characterMediaOp({
     ...(op.req.check ?? {}),
     action: op.kind === "character_upload" ? "check_upload" : "check_look",
-  })) as { ok?: boolean; done?: boolean; error?: string; busy?: boolean } | null;
+  })) as { ok?: boolean; done?: boolean; error?: string; detail?: string; busy?: boolean } | null;
   if (res?.ok === false) {
     const code = op.kind === "character_upload" ? "character_upload_failed" : "character_look_failed";
-    return failed(op, code, String(res.error ?? code), true);
+    // Give the caller the words of Flow, not only the code.
+    const parts = [res.error && res.error !== code ? res.error : null, res.detail ?? null];
+    for (const n of op.notices.entries) parts.push(`Flow shows "${n.text}"`);
+    const last = op.answers.at(-1);
+    if (last?.answer.verdict === "refused") parts.push(`answer ${last.answer.error ?? ""}`.trim());
+    const text = parts.filter(Boolean).join("; ") || "Flow did not finish the character media";
+    return failed(op, code, text, true);
   }
   if (res?.done) return done(op, [], res);
   const failure = confirmFailure(op, Boolean(res?.busy));
